@@ -1,0 +1,540 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Гейм-дизайн доска</title>
+<style>
+:root{
+  --bg:#f3f0e8; --dot:#d6cfbf; --panel:#fffdf8; --ink:#1d1b26; --muted:#6b6577; --line:#e2dccd;
+  --card:#ffffff; --accent:#2f6fe4; --band:rgba(0,0,0,.025); --shadow:0 1px 2px rgba(0,0,0,.06),0 6px 16px rgba(0,0,0,.06);
+  --link:#9a93a8;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#14151b; --dot:#2a2c36; --panel:#1c1e26; --ink:#ecebf2; --muted:#9a97a8; --line:#30323d;
+  --card:#22242e; --accent:#6c9cff; --band:rgba(255,255,255,.03); --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35);
+  --link:#5d5a6b;
+}}
+:root[data-theme="dark"]{
+  --bg:#14151b; --dot:#2a2c36; --panel:#1c1e26; --ink:#ecebf2; --muted:#9a97a8; --line:#30323d;
+  --card:#22242e; --accent:#6c9cff; --band:rgba(255,255,255,.03); --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35);
+  --link:#5d5a6b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI",Roboto,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:300px 1fr;grid-template-rows:auto 1fr;height:100%}
+#top{grid-column:1/3;display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);min-width:0}
+#top h1{font-size:15px;margin:0 8px 0 0;white-space:nowrap}
+#tabs{display:flex;gap:4px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:thin}
+.tab{border:1px solid var(--line);background:transparent;border-radius:999px;padding:5px 12px;cursor:pointer;white-space:nowrap}
+.tab.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tbtn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.tbtn:hover{border-color:var(--accent)}
+#side{background:var(--panel);border-right:1px solid var(--line);overflow:auto;padding:12px;min-height:0}
+#side input{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit}
+.sh{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 6px}
+.filters{display:flex;flex-wrap:wrap;gap:5px}
+.fchip{border:1px solid var(--line);border-radius:999px;padding:3px 9px;font-size:12px;cursor:pointer;background:var(--card);display:flex;gap:5px;align-items:center}
+.fchip.off{opacity:.35}
+.dotc{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.tree a{display:block;padding:3px 6px;border-radius:6px;color:inherit;text-decoration:none;cursor:pointer;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree a:hover{background:var(--band)}
+.tree .tc{font-weight:600;margin-top:6px}
+.tree .tk{padding-left:16px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.res a{display:block;padding:6px 8px;border-radius:8px;border:1px solid var(--line);margin-bottom:5px;cursor:pointer;background:var(--card);font-size:13px}
+.res small{color:var(--muted);display:block}
+#stage{position:relative;overflow:hidden;cursor:grab;touch-action:none;
+  background-color:var(--bg);background-image:radial-gradient(var(--dot) 1px,transparent 1.2px);background-size:24px 24px}
+#stage.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}
+#links{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+#links path{fill:none;stroke:var(--link);stroke-width:2;stroke-dasharray:6 5}
+.colband{position:absolute;border-radius:28px;background:var(--band)}
+.colhead{position:absolute;padding:0 6px;transform:translateY(-100%)}
+.pagetitle{transform:translateY(-100%)}
+.colhead .t{font-weight:800;font-size:var(--hfs,26px);line-height:1.1;letter-spacing:-.01em;hyphens:auto;overflow-wrap:break-word}
+.colhead .s{color:var(--muted);font-size:var(--hsfs,14px);margin-top:4px}
+.rowhead{position:absolute;display:flex;flex-direction:column;justify-content:center;padding-right:18px;border-right:3px solid var(--line)}
+.rowhead .t{font-weight:800;font-size:var(--rfs,20px);line-height:1.15}
+.rowhead .s{color:var(--muted);font-size:13px;margin-top:4px}
+.rowband{position:absolute;border-top:1px dashed var(--line)}
+.pagetitle{position:absolute;font-weight:900;font-size:var(--pfs,40px);letter-spacing:-.02em;line-height:1.05;white-space:nowrap}
+.pageintro{position:absolute;color:var(--muted);font-size:16px;max-width:900px}
+.card{position:absolute;background:var(--card);border-radius:14px;box-shadow:var(--shadow);border:1px solid var(--line);
+  border-left:6px solid var(--sc,#999);padding:12px 14px;cursor:pointer;overflow:hidden;transition:opacity .2s, box-shadow .2s}
+.card:hover{box-shadow:0 0 0 2px var(--accent),var(--shadow)}
+.card.sel{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.card.dim{opacity:.13}
+.card.flash{animation:flash 1.4s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 8px var(--accent)}100%{box-shadow:var(--shadow)}}
+.card .ct{font-weight:700;font-size:15px;line-height:1.25}
+.card .meta{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.card .body{margin-top:8px;color:var(--ink);font-size:13px}
+.card .body p{margin:4px 0}
+.card .body ul{margin:4px 0;padding-left:18px}
+.card .body h4{margin:8px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;padding:2px 7px;border-radius:999px;background:var(--band);border:1px solid var(--line);white-space:nowrap}
+.chip.st{color:#fff;border:none;background:var(--sc)}
+.chip.q{background:#f59e0b;color:#1d1b26;border:none}
+.chip.prop{background:transparent;border:1px dashed var(--accent);color:var(--accent)}
+/* уровни масштаба */
+#world.far .card .meta,#world.far .card .body,#world.mid .card .body{display:none}
+#world.far .card .ct{font-size:var(--tfs,30px);line-height:1.12;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--lc,3);overflow:hidden}
+#world.far .card{display:flex;align-items:center}
+#world.mid .card .ct{font-size:var(--tfs2,18px)}
+#world.far .colhead .s,#world.far .pageintro,#world.far .pagetitle{opacity:0}
+#world.far #links{opacity:.5}
+#zoomlbl{min-width:52px;text-align:center;color:var(--muted);font-size:12px}
+#detail{position:absolute;right:12px;top:12px;bottom:12px;width:400px;max-width:calc(100% - 24px);background:var(--panel);border:1px solid var(--line);
+  border-radius:16px;box-shadow:var(--shadow);padding:18px;overflow:auto;display:none;cursor:auto}
+#detail.on{display:block}
+#detail h2{margin:0 30px 8px 0;font-size:20px;line-height:1.2}
+#detail .x{position:absolute;right:10px;top:10px;border:none;background:var(--band);border-radius:8px;width:30px;height:30px;cursor:pointer}
+#detail .body p{margin:6px 0}
+#detail .body ul{padding-left:20px}
+#detail .body h4{margin:12px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+#detail .lk{display:block;color:var(--accent);cursor:pointer;margin:3px 0}
+#legend{position:absolute;left:12px;bottom:12px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:8px;max-width:calc(100% - 24px);cursor:auto}
+#legend span{display:flex;align-items:center;gap:5px}
+#hint{position:absolute;right:12px;bottom:12px;color:var(--muted);font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+#sidebtn{display:none}
+@media (max-width:820px){
+  #app{grid-template-columns:1fr}
+  #side{position:fixed;z-index:20;left:0;top:50px;bottom:0;width:86%;max-width:330px;transform:translateX(-105%);transition:transform .2s;box-shadow:var(--shadow)}
+  #side.open{transform:none}
+  #sidebtn{display:inline-block}
+  #top h1{display:none}
+  #top{flex-wrap:wrap;padding:8px 16px}
+  #tabs{order:10;flex-basis:100%}
+  #fit{display:none}
+  #side{top:96px}
+  #hint{display:none}
+  #detail{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:60%}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="top">
+    <button class="tbtn" id="sidebtn" title="Меню">☰</button>
+    <h1 id="ttl"></h1>
+    <div id="tabs"></div>
+    <button class="tbtn" id="qbtn" title="Открытые вопросы на всех страницах"></button>
+    <button class="tbtn" id="zout" title="Отдалить">−</button>
+    <span id="zoomlbl"></span>
+    <button class="tbtn" id="zin" title="Приблизить">+</button>
+    <button class="tbtn" id="fit" title="Показать всю страницу (F)">Вся страница</button>
+  </div>
+  <div id="side">
+    <input id="q" placeholder="Поиск по всем страницам  ( / )" autocomplete="off">
+    <div id="results" class="res"></div>
+    <div class="sh">Статусы</div>
+    <div class="filters" id="filters"></div>
+    <div class="sh">Содержание страницы</div>
+    <div class="tree" id="tree"></div>
+    <div class="sh" id="updated"></div>
+  </div>
+  <div id="stage">
+    <div id="world"><svg id="links"></svg></div>
+    <div id="legend"></div>
+    <div id="hint">Колесо — масштаб · тянуть — двигать · клик — подробно · двойной клик — приблизить</div>
+    <div id="detail"></div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script>
+(function(){
+"use strict";
+const GD = window.GD;
+const ST = GD.statuses;
+const $ = id => document.getElementById(id);
+const world = $('world'), stage = $('stage'), svg = $('links'), detail = $('detail');
+const COLW = 340, GAP = 64, CARDGAP = 16, ROWHEADW = 230, HEADH = 150, ROWGAP = 70, MINH = 96;
+let view = {x: 40, y: 40, z: 1}, pageId = null, boxes = {}, bounds = {w: 1, h: 1};
+let activeStatus = new Set(Object.keys(ST)), searchHits = null;
+
+const store = {
+  get(k){ try { return localStorage.getItem('gd.' + k); } catch(e){ return null; } },
+  set(k, v){ try { localStorage.setItem('gd.' + k, v); } catch(e){} }
+};
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+
+// Страница «В трекер» собирается сама из карточек с полем propose
+function buildProposalPage(){
+  // колонки — недели (поле deploy), внутри — задачи; источник виден в карточке
+  const cards = [], weeks = new Map();
+  GD.pages.forEach(p => p.cards.filter(c => c.propose).forEach(c => {
+    const w = c.deploy || 'Без срока';
+    if (!weeks.has(w)) weeks.set(w, 0);
+    weeks.set(w, weeks.get(w) + 1);
+    cards.push({
+      id: '_t_' + c.id, col: 'w_' + w, title: c.propose, status: 'idea', src: c.id, generated: true,
+      body: ['Источник: **' + c.title + '** · страница «' + p.title + '»']
+    });
+  }));
+  const cols = [...weeks.keys()].sort((a, b) => a.localeCompare(b, 'ru'))
+    .map(w => ({id: 'w_' + w, title: (GD.weeks && GD.weeks[w]) || w, sub: weeks.get(w) + ' задач'}));
+  return {id: '_tasks', title: 'В трекер', generated: true,
+    intro: 'Задачи, которые появятся в трекере после вашего апрува. Собираются автоматически из карточек на остальных страницах.',
+    columns: cols, cards};
+}
+const proposalPage = buildProposalPage();
+const pages = proposalPage.cards.length ? GD.pages.concat([proposalPage]) : GD.pages.slice();
+const allCards = [];
+pages.forEach(p => p.cards.forEach(c => { c._page = p.id; allCards.push(c); }));
+const byId = id => allCards.find(c => c.id === id);
+
+function chipTask(k){
+  const t = GD.tracker[k];
+  const cat = t ? (GD.trackerColors[t.s] || '#888') : '#888';
+  return '<span class="chip" title="' + esc(t ? t.t : 'нет в снимке трекера') + '"><span class="dotc" style="background:' + cat + '"></span>' + esc(k) + (t ? ' · ' + esc(t.s) : '') + '</span>';
+}
+function bodyHtml(lines){
+  let h = '', inList = false;
+  (lines || []).forEach(l => {
+    if (l.startsWith('- ')) { if (!inList) { h += '<ul>'; inList = true; } h += '<li>' + inline(l.slice(2)) + '</li>'; return; }
+    if (inList) { h += '</ul>'; inList = false; }
+    if (l.startsWith('## ')) h += '<h4>' + inline(l.slice(3)) + '</h4>';
+    else h += '<p>' + inline(l) + '</p>';
+  });
+  if (inList) h += '</ul>';
+  return h;
+}
+function metaHtml(c){
+  const s = ST[c.status] || {label: c.status, color: '#888'};
+  let m = '<span class="chip st" style="--sc:' + s.color + '">' + esc(s.label) + '</span>';
+  if (c.time) m += '<span class="chip">⏱ ' + esc(c.time) + '</span>';
+  if (c.q) m += '<span class="chip q">❓ обсудить</span>';
+  (c.tasks || []).forEach(k => m += chipTask(k));
+  if (c.propose) m += '<span class="chip prop">＋ задача' + (c.deploy ? ' · ' + esc(c.deploy) : '') + '</span>';
+  return m;
+}
+
+function render(id){
+  const p = pages.find(x => x.id === id) || pages[0];
+  pageId = p.id; store.set('page', pageId);
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.id === pageId));
+  world.querySelectorAll(':scope > :not(svg)').forEach(n => n.remove());
+  boxes = {};
+  const rows = (p.rows && p.rows.length) ? p.rows : [{id: '_', title: ''}];
+  const hasRows = rows[0].id !== '_';
+  const x0 = hasRows ? ROWHEADW + 40 : 0;
+  const titleH = 150;
+  const colX = {};
+  p.columns.forEach((c, i) => colX[c.id] = x0 + i * (COLW + GAP));
+
+  const add = (cls, html, x, y, w, h) => {
+    const d = document.createElement('div'); d.className = cls; d.innerHTML = html;
+    d.style.left = x + 'px'; d.style.top = y + 'px';
+    if (w) d.style.width = w + 'px'; if (h) d.style.height = h + 'px';
+    world.appendChild(d); return d;
+  };
+  add('pagetitle', esc(p.title), 0, 56);
+  if (p.intro) add('pageintro', inline(p.intro), 0, 66, Math.max(600, p.columns.length * (COLW + GAP) - GAP));
+
+  // карточки: сначала меряем высоту
+  const els = {};
+  p.cards.forEach(c => {
+    const s = ST[c.status] || {color: '#888'};
+    const d = document.createElement('div');
+    d.className = 'card'; d.dataset.id = c.id; d.style.setProperty('--sc', s.color);
+    d.style.width = COLW + 'px'; d.style.left = '-9999px'; d.style.top = '0';
+    d.innerHTML = '<div><div class="ct">' + inline(c.title) + '</div><div class="meta">' + metaHtml(c) + '</div><div class="body">' + bodyHtml(c.body) + '</div></div>';
+    world.appendChild(d); els[c.id] = d;
+  });
+  const hOf = id => Math.max(MINH, els[id].offsetHeight);
+
+  let y = titleH + HEADH;
+  const colTop = titleH;
+  rows.forEach((r, ri) => {
+    let rowH = 0;
+    const cellCards = {};
+    p.columns.forEach(col => {
+      const list = p.cards.filter(c => c.col === col.id && (hasRows ? c.row === r.id : true));
+      cellCards[col.id] = list;
+      let h = 0; list.forEach(c => h += hOf(c.id) + CARDGAP);
+      rowH = Math.max(rowH, h);
+    });
+    rowH = Math.max(rowH, hasRows ? 120 : 0);
+    if (hasRows) {
+      if (ri > 0) add('rowband', '', 0, y - ROWGAP / 2, x0 + p.columns.length * (COLW + GAP));
+      add('rowhead', '<div class="t">' + inline(r.title) + '</div>' + (r.sub ? '<div class="s">' + inline(r.sub) + '</div>' : ''), 0, y, ROWHEADW, Math.max(rowH - CARDGAP, 60));
+    }
+    p.columns.forEach(col => {
+      let cy = y;
+      cellCards[col.id].forEach(c => {
+        const h = hOf(c.id), d = els[c.id];
+        d.style.left = colX[col.id] + 'px'; d.style.top = cy + 'px'; d.style.height = h + 'px';
+        boxes[c.id] = {x: colX[col.id], y: cy, w: COLW, h, el: d, c};
+        cy += h + CARDGAP;
+      });
+    });
+    y += rowH + ROWGAP;
+  });
+  const totalH = y;
+  const totalW = x0 + p.columns.length * (COLW + GAP);
+  p.columns.forEach(col => {
+    const band = add('colband', '', colX[col.id] - 16, colTop - 10, COLW + 32, totalH - colTop);
+    world.insertBefore(band, svg.nextSibling);
+    add('colhead', '<div class="t">' + inline(col.title) + '</div>' + (col.sub ? '<div class="s">' + inline(col.sub) + '</div>' : ''), colX[col.id], titleH + HEADH - 18, COLW);
+  });
+  // карточки без колонки (ошибка в данных) — не теряем, складываем справа
+  p.cards.filter(c => !boxes[c.id]).forEach((c, i) => {
+    const d = els[c.id], h = hOf(c.id);
+    d.style.left = totalW + 'px'; d.style.top = (titleH + HEADH + i * (h + CARDGAP)) + 'px';
+    boxes[c.id] = {x: totalW, y: titleH + HEADH, w: COLW, h, el: d, c};
+  });
+  bounds = {w: totalW + COLW, h: totalH};
+  drawLinks(p);
+  p.cards.forEach(c => {
+    const d = els[c.id];
+    d.addEventListener('click', e => { if (moved) return; openDetail(c.id); });
+    d.addEventListener('dblclick', e => { e.stopPropagation(); flyToCard(c.id); });
+  });
+  buildTree(p);
+  applyFilters();
+  const saved = store.get('view.' + pageId);
+  if (saved) { try { view = JSON.parse(saved); apply(); } catch(e){ fit(false); } } else fit(false);
+  closeDetail();
+}
+
+function drawLinks(p){
+  svg.innerHTML = '';
+  svg.setAttribute('width', bounds.w); svg.setAttribute('height', bounds.h);
+  p.cards.forEach(c => (c.links || []).forEach(t => {
+    const a = boxes[c.id], b = boxes[t]; if (!a || !b) return;
+    let x1, y1, x2, y2, d;
+    if (Math.abs(a.x - b.x) < 5) { // одна колонка — дуга сбоку
+      x1 = a.x + a.w; y1 = a.y + a.h / 2; x2 = b.x + b.w; y2 = b.y + b.h / 2;
+      d = 'M' + x1 + ',' + y1 + ' C' + (x1 + 50) + ',' + y1 + ' ' + (x2 + 50) + ',' + y2 + ' ' + x2 + ',' + y2;
+    } else {
+      const fwd = b.x > a.x;
+      x1 = fwd ? a.x + a.w : a.x; y1 = a.y + Math.min(a.h / 2, 60);
+      x2 = fwd ? b.x : b.x + b.w; y2 = b.y + Math.min(b.h / 2, 60);
+      const dx = Math.max(40, Math.abs(x2 - x1) / 2) * (fwd ? 1 : -1);
+      d = 'M' + x1 + ',' + y1 + ' C' + (x1 + dx) + ',' + y1 + ' ' + (x2 - dx) + ',' + y2 + ' ' + x2 + ',' + y2;
+    }
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d); svg.appendChild(path);
+    const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    arrow.setAttribute('cx', x2); arrow.setAttribute('cy', y2); arrow.setAttribute('r', 5);
+    arrow.setAttribute('fill', 'var(--link)'); svg.appendChild(arrow);
+  }));
+}
+
+// ---- масштаб и уровни детализации ----
+let raf = 0;
+function apply(){
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    const z = view.z;
+    world.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + z + ')';
+    stage.style.backgroundSize = (24 * z) + 'px ' + (24 * z) + 'px';
+    stage.style.backgroundPosition = view.x + 'px ' + view.y + 'px';
+    const lvl = z < 0.42 ? 'far' : z < 0.75 ? 'mid' : 'near';
+    world.classList.toggle('far', lvl === 'far'); world.classList.toggle('mid', lvl === 'mid');
+    // заголовки на экране не меньше ~13–16 px, но и не больше разумного в мире
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const tfs = clamp(15 / z, 15, 44);
+    world.style.setProperty('--tfs', tfs + 'px');
+    world.style.setProperty('--tfs2', clamp(13 / z, 15, 22) + 'px');
+    world.style.setProperty('--hfs', clamp(24 / z, 26, 64) + 'px');
+    world.style.setProperty('--hsfs', clamp(12 / z, 14, 24) + 'px');
+    world.style.setProperty('--rfs', clamp(18 / z, 20, 44) + 'px');
+    world.style.setProperty('--pfs', clamp(30 / z, 40, 160) + 'px');
+    if (lvl === 'far') Object.values(boxes).forEach(b => b.el.style.setProperty('--lc', Math.max(1, Math.floor((b.h - 24) / (tfs * 1.12)))));
+    $('zoomlbl').textContent = Math.round(z * 100) + '%';
+    store.set('view.' + pageId, JSON.stringify(view));
+  });
+}
+function zoomAt(sx, sy, nz){
+  nz = Math.max(0.06, Math.min(2.5, nz));
+  const wx = (sx - view.x) / view.z, wy = (sy - view.y) / view.z;
+  view.z = nz; view.x = sx - wx * nz; view.y = sy - wy * nz; apply();
+}
+let anim = 0, pendingFly = null;
+// Окно ещё без размера (скрытая вкладка, панель только открывается) — ждём размер
+new ResizeObserver(() => {
+  const r = stage.getBoundingClientRect();
+  if (pendingFly && r.width > 100 && r.height > 100) { const p = pendingFly; pendingFly = null; flyTo(p, false); }
+}).observe(stage);
+function flyTo(rect, animate = true){
+  const r = stage.getBoundingClientRect(), pad = 60;
+  if (r.width < 100 || r.height < 100) { pendingFly = rect; return; }
+  const dw = detail.classList.contains('on') && r.width > 820 ? 420 : 0;
+  const z = Math.max(0.06, Math.min(1.4, Math.min((r.width - dw - pad * 2) / rect.w, (r.height - pad * 2) / rect.h)));
+  const target = {z, x: (r.width - dw - rect.w * z) / 2 - rect.x * z, y: (r.height - rect.h * z) / 2 - rect.y * z};
+  if (!animate) { view = target; apply(); return; }
+  const from = {...view}, t0 = performance.now(); cancelAnimationFrame(anim);
+  const step = t => {
+    const k = Math.min(1, (t - t0) / 380), e = 1 - Math.pow(1 - k, 3);
+    view = {x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, z: from.z + (target.z - from.z) * e};
+    apply(); if (k < 1) anim = requestAnimationFrame(step);
+  };
+  anim = requestAnimationFrame(step);
+}
+function fit(a = true){ flyTo({x: -20, y: -20, w: bounds.w + 40, h: bounds.h + 40}, a); }
+function flyToCard(id){
+  const b = boxes[id]; if (!b) return;
+  flyTo({x: b.x - 40, y: b.y - 40, w: b.w + 80, h: Math.max(b.h, 300) + 80});
+  b.el.classList.remove('flash'); void b.el.offsetWidth; b.el.classList.add('flash');
+}
+function goCard(id){
+  const c = byId(id); if (!c) return;
+  if (c._page !== pageId) { render(c._page); }
+  setTimeout(() => { flyToCard(id); openDetail(id); }, 30);
+}
+
+// ---- мышь, тач, клавиатура ----
+const pts = new Map(); let moved = false, start = null, pinch = null;
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('#detail,#legend')) return;
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  moved = false; start = {x: e.clientX, y: e.clientY, vx: view.x, vy: view.y};
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()];
+    pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), z: view.z};
+  }
+});
+stage.addEventListener('pointermove', e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  const r = stage.getBoundingClientRect();
+  if (pts.size === 2 && pinch) {
+    const [a, b] = [...pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, pinch.z * d / pinch.d);
+    if (!moved) { moved = true; pts.forEach((_, id) => { try { stage.setPointerCapture(id); } catch(err){} }); }
+    return;
+  }
+  const dx = e.clientX - start.x, dy = e.clientY - start.y;
+  if (!moved && Math.abs(dx) + Math.abs(dy) > 4) {
+    moved = true; stage.classList.add('drag');
+    try { stage.setPointerCapture(e.pointerId); } catch(err){}
+  }
+  if (moved) { view.x = start.vx + dx; view.y = start.vy + dy; apply(); }
+});
+const up = e => {
+  pts.delete(e.pointerId); stage.classList.remove('drag');
+  if (pts.size < 2) pinch = null;
+  if (pts.size === 1) { const p = [...pts.values()][0]; start = {x: p.x, y: p.y, vx: view.x, vy: view.y}; }
+  setTimeout(() => { if (!pts.size) moved = false; }, 0);
+};
+stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+stage.addEventListener('wheel', e => {
+  if (e.target.closest('#detail')) return;
+  e.preventDefault();
+  const r = stage.getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+    zoomAt(e.clientX - r.left, e.clientY - r.top, view.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)));
+  } else { view.x -= e.deltaX; apply(); }
+}, {passive: false});
+stage.addEventListener('click', e => { if (!moved && !e.target.closest('.card,#detail,#legend')) closeDetail(); });
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === '/') { e.preventDefault(); $('side').classList.add('open'); $('q').focus(); }
+  else if (e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') fit();
+  else if (e.key === 'Escape') closeDetail();
+  else if (e.key === '+' || e.key === '=') zoomCenter(1.25);
+  else if (e.key === '-') zoomCenter(0.8);
+});
+function zoomCenter(k){ const r = stage.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, view.z * k); }
+$('zin').onclick = () => zoomCenter(1.25);
+$('zout').onclick = () => zoomCenter(0.8);
+$('fit').onclick = () => fit();
+$('sidebtn').onclick = () => $('side').classList.toggle('open');
+
+// ---- подробности ----
+function openDetail(id){
+  const c = byId(id); if (!c) return;
+  document.querySelectorAll('.card.sel').forEach(n => n.classList.remove('sel'));
+  if (boxes[id]) boxes[id].el.classList.add('sel');
+  let h = '<button class="x" title="Закрыть (Esc)">✕</button><h2>' + inline(c.title) + '</h2><div class="meta" style="display:flex;flex-wrap:wrap;gap:4px">' + metaHtml(c) + '</div>';
+  if (c.propose) h += '<p style="margin-top:10px"><b>Задача после апрува:</b> ' + inline(c.propose) + (c.deploy ? ' · когда: ' + esc(c.deploy) : '') + '</p>';
+  h += '<div class="body">' + bodyHtml(c.body) + '</div>';
+  const out = (c.links || []).map(byId).filter(Boolean);
+  const inc = allCards.filter(x => (x.links || []).includes(c.id));
+  if (c.src) out.unshift(byId(c.src));
+  if (out.length) h += '<h4 style="margin:14px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase">Дальше / связано</h4>' + out.map(x => '<a class="lk" data-id="' + x.id + '">→ ' + inline(x.title) + '</a>').join('');
+  if (inc.length) h += '<h4 style="margin:14px 0 4px;font-size:12px;color:var(--muted);text-transform:uppercase">Ведёт сюда</h4>' + inc.map(x => '<a class="lk" data-id="' + x.id + '">← ' + inline(x.title) + '</a>').join('');
+  detail.innerHTML = h; detail.classList.add('on');
+  detail.querySelector('.x').onclick = closeDetail;
+  detail.querySelectorAll('.lk').forEach(a => a.onclick = () => goCard(a.dataset.id));
+}
+function closeDetail(){ detail.classList.remove('on'); document.querySelectorAll('.card.sel').forEach(n => n.classList.remove('sel')); }
+
+// ---- боковая панель ----
+function buildTree(p){
+  let h = '';
+  p.columns.forEach(col => {
+    h += '<a class="tc" data-col="' + col.id + '">' + inline(col.title) + '</a>';
+    p.cards.filter(c => c.col === col.id).forEach(c => {
+      const s = ST[c.status] || {color: '#888'};
+      h += '<a class="tk" data-id="' + c.id + '"><span class="dotc" style="background:' + s.color + '"></span>' + esc(c.title) + (c.q ? ' ❓' : '') + '</a>';
+    });
+  });
+  $('tree').innerHTML = h;
+  $('tree').querySelectorAll('.tk').forEach(a => a.onclick = () => { goCard(a.dataset.id); $('side').classList.remove('open'); });
+  $('tree').querySelectorAll('.tc').forEach(a => a.onclick = () => {
+    const ids = p.cards.filter(c => c.col === a.dataset.col).map(c => boxes[c.id]).filter(Boolean);
+    if (!ids.length) return;
+    const x = ids[0].x, y = Math.min(...ids.map(b => b.y)) - 140, y2 = Math.max(...ids.map(b => b.y + b.h));
+    flyTo({x: x - 20, y, w: COLW + 40, h: y2 - y + 20});
+  });
+}
+function buildFilters(){
+  const counts = {}; allCards.forEach(c => { if (!c.generated) counts[c.status] = (counts[c.status] || 0) + 1; });
+  $('filters').innerHTML = Object.entries(ST).map(([k, s]) => '<span class="fchip" data-k="' + k + '"><span class="dotc" style="background:' + s.color + '"></span>' + esc(s.label) + ' <small>' + (counts[k] || 0) + '</small></span>').join('');
+  $('filters').querySelectorAll('.fchip').forEach(f => f.onclick = () => {
+    const k = f.dataset.k;
+    if (activeStatus.size === Object.keys(ST).length) { activeStatus = new Set([k]); }
+    else if (activeStatus.has(k)) { activeStatus.delete(k); if (!activeStatus.size) activeStatus = new Set(Object.keys(ST)); }
+    else activeStatus.add(k);
+    applyFilters();
+  });
+  $('legend').innerHTML = Object.values(ST).map(s => '<span><span class="dotc" style="background:' + s.color + '"></span>' + esc(s.label) + '</span>').join('');
+}
+function applyFilters(){
+  $('filters').querySelectorAll('.fchip').forEach(f => f.classList.toggle('off', !activeStatus.has(f.dataset.k)));
+  Object.values(boxes).forEach(b => {
+    const okS = activeStatus.has(b.c.status);
+    const okQ = !searchHits || searchHits.has(b.c.id);
+    b.el.classList.toggle('dim', !(okS && okQ));
+  });
+}
+const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е');
+function textOf(c){ return norm([c.title, c.propose, (c.body || []).join(' '), (c.tasks || []).join(' '), c.time].join(' ')); }
+$('q').addEventListener('input', () => {
+  const q = norm($('q').value.trim());
+  if (!q) { searchHits = null; $('results').innerHTML = ''; applyFilters(); return; }
+  const hits = allCards.filter(c => textOf(c).includes(q));
+  searchHits = new Set(hits.map(c => c.id));
+  showList(hits, 'Нашлось: ' + hits.length);
+  applyFilters();
+});
+function showList(list, head){
+  const pt = id => (pages.find(p => p.id === id) || {}).title;
+  $('results').innerHTML = '<div class="sh">' + esc(head) + '</div>' + list.slice(0, 60).map(c => '<a data-id="' + c.id + '">' + esc(c.title) + '<small>' + esc(pt(c._page)) + '</small></a>').join('');
+  $('results').querySelectorAll('a').forEach(a => a.onclick = () => { goCard(a.dataset.id); $('side').classList.remove('open'); });
+}
+const qs = allCards.filter(c => c.q && !c.generated);
+$('qbtn').textContent = '❓ Вопросы: ' + qs.length;
+$('qbtn').onclick = () => { $('side').classList.add('open'); showList(qs, 'Открытые вопросы: ' + qs.length); };
+
+// ---- старт ----
+$('ttl').textContent = GD.meta.title;
+document.title = GD.meta.title;
+$('updated').textContent = 'Обновлено: ' + GD.meta.updated;
+$('tabs').innerHTML = pages.map(p => '<button class="tab" data-id="' + p.id + '">' + esc(p.title) + (p.generated ? ' (' + p.cards.length + ')' : '') + '</button>').join('');
+$('tabs').querySelectorAll('.tab').forEach(t => t.onclick = () => render(t.dataset.id));
+buildFilters();
+const hash = decodeURIComponent(location.hash.slice(1));
+render(pages.some(p => p.id === hash) ? hash : (store.get('page') || pages[0].id));
+window.addEventListener('resize', () => apply());
+})();
+</script>
+</body>
+</html>
