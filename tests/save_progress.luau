@@ -92,6 +92,7 @@ local function personal(name, db)
 	local function section(a, b) return Mock.section(name, a, b) end
 	local src
 	if name == "Quests/QuestState" then
+		e.RunService = e.game:GetService("RunService")
 		e.QuestRun = require("../src/ServerScriptService/Quests/QuestRun")
 		src = section("local function freshState", "-- ── ЦЕПОЧКА") ..
 			section("local loading = {}", "-- ─── Daily roll")
@@ -139,7 +140,8 @@ for _, name in {"Quests/QuestState", "InventoryManager", "Mercenarys/DnaResearch
 	local p = Mock.player(1, {loadSave = true})
 	p.Parent = true
 	db.values[personalKey], db.fail[personalKey] = {Log = 25}, true
-	load(p)
+	e.task.spawn(load, p)
+	e.task.step(5)
 	p.attrs.RaftSaveApplied = true
 	e.markDirty(p)
 	save(p)
@@ -152,6 +154,19 @@ for _, name in {"Quests/QuestState", "InventoryManager", "Mercenarys/DnaResearch
 	e.markDirty(q)
 	save(q)
 	assert(db.writes[personalKey] == 1, name .. " не записывает после успешного чтения")
+end
+
+do -- Разовый сбой чтения квестов не выгоняет игрока из мира.
+	local db = Mock.store()
+	local e, load = personal("Quests/QuestState", db)
+	local p, state = Mock.player(1), nil
+	p.Parent = true
+	db.values[personalKey], db.fail[personalKey] = {permanentlyCompleted = {old = true}}, true
+	e.task.spawn(function() state = load(p) end)
+	e.task.step(0.5)
+	db.fail[personalKey] = nil
+	e.task.step(3)
+	assert(state and state.permanentlyCompleted.old and e.writable[state])
 end
 
 do
