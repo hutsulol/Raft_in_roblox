@@ -178,8 +178,8 @@ local UPGRADE_ACTIONS = {
 }
 
 phoneMenuEvent.OnServerEvent:Connect(function(player, action)
-	-- DEV: grant 25 XP for testing level-ups
-	if action == "devAddXP" then
+	-- За уровень выдаются брёвна. Тестовая прокачка доступна только в Studio.
+	if action == "devAddXP" and game:GetService("RunService"):IsStudio() then
 		addXP(player, 25)
 		return
 	end

@@ -127,6 +127,9 @@ recruitEvent.OnServerEvent:Connect(function(player, action, pirate)
 	-- act on, and so we can validate proximity + downed state.
 	local rigInWorkspace = pirate:IsDescendantOf(workspace)
 	if action ~= "recruit" and not rigInWorkspace then return end
+	-- Исчезнувшее тело уже вне game. Заготовку из ReplicatedStorage никто не
+	-- побеждал: без этой проверки её можно было завербовать прямым запросом.
+	if not rigInWorkspace and pirate:IsDescendantOf(game) then return end
 
 	-- Accept if Downed attribute is set, OR if the Humanoid is ragdolled
 	if rigInWorkspace and not pirate:GetAttribute("Downed") then
