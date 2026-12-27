@@ -26,17 +26,19 @@
 	нет. В этом случае замок не запирается вовсе: выгонять игрока из-за того, что
 	мы не смогли прочитать его данные, — худшее из возможных поведений.
 
-	⚠️ СЧИТАЕМ МЕСТА, А НЕ ИМЁНА.
-	Список UserId группы лобби не передаёт, да он и не нужен: сервер закрытый,
-	снаружи в него никто не приедет. Задача замка — не пустить ЛИШНЕГО, и для
-	этого достаточно числа занятых мест. Заодно это правильно ведёт себя при
-	перезаходе: игрок вышел — место освободилось, вернулся — сел на своё.
+	⚠️ МЕСТА СЧИТАЕМ ВНУТРИ СВОЕЙ ПАРТИИ (RoomParty).
+	Если резерв не выдался, свободное место доставалось посторонней группе, и её
+	капитан становился вторым хозяином чужого плота. Поэтому сверяем хозяина и
+	слот, а место капитана держим. Это же решение читает RaftSaveSystem: чужому
+	не создаётся сессия, и чужой плот не уйдёт в его слот.
 ]]
 
 local Players         = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
 local Workspace       = game:GetService("Workspace")
 
+local RaftShared = require(game:GetService("ReplicatedStorage"):WaitForChild("RaftSaveShared"))
+local RoomParty = require(script.Parent:WaitForChild("RoomParty"))
 local LOG = "[Комната]"
 
 -- Сколько мест в этой комнате. 0 — размер неизвестен, замок выключен.
@@ -56,7 +58,8 @@ end
 local function joinData(player)
 	local ok, data = pcall(function() return player:GetJoinData() end)
 	if not ok or type(data) ~= "table" then return nil end
-	return data.TeleportData
+	-- Данные приходят через клиент: вместо таблицы может оказаться что угодно.
+	return type(data.TeleportData) == "table" and data.TeleportData or nil
 end
 
 -- Сколько раз игрока уже перекидывали. Защита от карусели: если своё место
@@ -67,13 +70,18 @@ local MAX_HOPS = 2
 local function sendBack(player, why)
 	local placeId = lobbyPlaceId()
 	if not placeId then
-		warn(("%s %s лишний (%s), но лобби неизвестно — оставляем его здесь")
-			:format(LOG, player.Name, why))
+		-- Остаться ему нельзя: прав и сохранения у него здесь нет.
+		warn(("%s %s лишний (%s), лобби неизвестно"):format(LOG, player.Name, why))
+		player:Kick("Эта комната занята. Зайди снова через лобби.")
 		return
 	end
 	warn(("%s %s → обратно в лобби (%s)"):format(LOG, player.Name, why))
 	pcall(function()
 		TeleportService:TeleportAsync(placeId, { player })
+	end)
+	-- Телепорт может сорваться уже после успешного вызова.
+	task.delay(20, function()
+		if player.Parent then player:Kick("Эта комната занята. Зайди снова через лобби.") end
 	end)
 end
 
@@ -84,6 +92,21 @@ end
 -- он собирался: резервируем ему свежий сервер и пересылаем ТЕ ЖЕ данные
 -- телепорта, с которыми он приехал, — иначе потеряется и выбранный сейв, и
 -- размер комнаты, и он приедет в чужой по смыслу мир.
+-- Чужая группа приезжает по одному: код общий, иначе друзья разъедутся по разным мирам.
+local codes = {}
+local function reserveFor(player, td)
+	local id = player.UserId
+	if type(td) == "table" and td.raftOwnerId and not RoomParty.isOwn(td) then
+		id = tostring(td.raftOwnerId) .. ":" .. tostring(td.saveSlot)
+	end
+	while codes[id] == "wait" do task.wait() end
+	if codes[id] then return true, codes[id] end
+	codes[id] = "wait"
+	local ok, code = pcall(function() return TeleportService:ReserveServer(game.PlaceId) end)
+	codes[id] = ok and code or nil
+	return ok, code
+end
+
 local function forwardToOwnServer(player, td)
 	local hops = (td and tonumber(td.roomHop)) or 0
 	if hops >= MAX_HOPS then
@@ -91,9 +114,7 @@ local function forwardToOwnServer(player, td)
 		return
 	end
 
-	local okReserve, code = pcall(function()
-		return TeleportService:ReserveServer(game.PlaceId)
-	end)
+	local okReserve, code = reserveFor(player, td)
 	if not (okReserve and code) then
 		-- В Studio резерва нет вовсе, и это нормально: там просто в лобби.
 		sendBack(player, "ReserveServer не дал сервер: " .. tostring(code))
@@ -118,7 +139,11 @@ local function forwardToOwnServer(player, td)
 	if not ok then
 		warn(("%s переслать %s не вышло: %s"):format(LOG, player.Name, tostring(err)))
 		sendBack(player, "телепорт не прошёл")
+		return
 	end
+	task.delay(20, function()
+		if player.Parent then sendBack(player, "своё место не открылось") end
+	end)
 end
 
 -- ⚠️ ГЛАВНАЯ СТРОКА ДЛЯ РАЗБОРА «ПОЧЕМУ Я ПОПАЛ К ЧУЖОМУ».
@@ -157,26 +182,19 @@ local function onPlayer(player)
 	local td = joinData(player)
 	logArrival(player, td)
 
-	-- ⚠️ ЗАПИРАЕМ ПО ПЕРВОМУ, У КОГО ЕСТЬ ДАННЫЕ, А НЕ ПО ПЕРВОМУ ВОШЕДШЕМУ.
-	-- Порядок прибытия группы не гарантирован, и первым может оказаться тот, чьи
-	-- данные почему-то не прочитались. Тогда размер возьмём у следующего.
-	if capacity == 0 then
-		local want = td and tonumber(td.playerCount)
-		if want and want > 0 then
-			capacity = want
-			Workspace:SetAttribute("RoomCapacity", capacity)
-			print(("%s комната заперта на %d игрок(ов) — по данным телепорта от %s")
-				:format(LOG, capacity, player.Name))
-		end
-		return   -- тот, кто задал размер, всегда свой
+	-- Комнату занимает первый, у кого есть данные: порядок прибытия группы не гарантирован.
+	local accepted, _, seats = RoomParty.admit(player, RaftShared.MAX_SLOTS)
+	if seats and capacity ~= seats then
+		capacity = seats
+		Workspace:SetAttribute("RoomCapacity", capacity)
+		print(("%s комната заперта на %d игрок(ов) — по данным телепорта"):format(LOG, capacity))
 	end
-
-	-- Место есть — проходи. Считаем ПОСЛЕ входа, поэтому текущий уже в списке.
-	if #Players:GetPlayers() <= capacity then return end
+	if accepted then return end
 
 	forwardToOwnServer(player, td)
 end
 
+Players.PlayerRemoving:Connect(RoomParty.leave)
 Players.PlayerAdded:Connect(onPlayer)
 -- Кто-то мог войти, пока скрипт грузился.
 for _, p in ipairs(Players:GetPlayers()) do

@@ -54,6 +54,7 @@ local function autosaveSlot(player, forcedSlot)
 end
 
 local Guard = require(script.Parent:WaitForChild("RaftSaveGuard"))
+local RoomParty = require(script.Parent:WaitForChild("RoomParty"))
 -- Разрешение на запись появляется только после чтения И применения снимка.
 local sessions = {}
 
@@ -2443,31 +2444,14 @@ end
 
 local function initPlayer(player)
 	if sessions[player] or not player.Parent then return end
+	local accepted, teleportData = RoomParty.admit(player, RaftShared.MAX_SLOTS)
+	if not accepted then return end
 	local session = { versions = { writer = game:GetService("HttpService"):GenerateGUID(false) },
 		runId = SESSION_ID }
 	player:SetAttribute("RaftSaveApplied", nil)
 	sessions[player] = session
 	watchToolsOf(player)
-	local joinData = player:GetJoinData()
-	local teleportData = joinData and joinData.TeleportData
 
-	--[[ ⚠️ TeleportData ИДЁТ ЧЕРЕЗ КЛИЕНТ — ЕГО МОЖНО ПОДДЕЛАТЬ (аудит 2026-11-22, п.4).
-	     Клиент вправе сам вызвать TeleportService:Teleport в это место со своими
-	     данными. С `{loadSave=true, raftOwnerId=<свой id>, saveOwnerId=<id жертвы>}`
-	     поднимался чужой плот, а игрок считался его ВЛАДЕЛЬЦЕМ — и автосейв писал
-	     чужой плот со всеми сундуками в его собственный ключ.
-	     Лобби всегда кладёт saveOwnerId == raftOwnerId (сейв грузит хозяин пати),
-	     поэтому расхождение — только подделка: такие данные не грузим вовсе. ]]
-	if type(teleportData) == "table" and teleportData.saveOwnerId ~= nil
-		and teleportData.saveOwnerId ~= teleportData.raftOwnerId then
-		warn(("[RaftSave] %s: TeleportData не сходится (saveOwnerId=%s, raftOwnerId=%s) — подделка, сейв не грузим")
-			:format(player.Name, tostring(teleportData.saveOwnerId), tostring(teleportData.raftOwnerId)))
-		local safe = {}
-		for k, v in pairs(teleportData) do safe[k] = v end
-		safe.loadSave = false
-		safe.saveOwnerId = nil
-		teleportData = safe
-	end
 	if raftStore then
 		task.spawn(function()
 			local ok, rep = pcall(function() return raftStore:GetAsync("exitlog_" .. player.UserId) end)

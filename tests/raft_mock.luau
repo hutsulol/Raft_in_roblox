@@ -43,7 +43,9 @@ local function node(kind, name, parent)
 	return n
 end
 
-local function server(db, early)
+local lockSource = Mock.section("RoomLock")
+local partySource = require("@lune/fs").readFile("src/ServerScriptService/RoomParty.lua")
+local function server(db, early, lock)
 	local e = Mock.environment(db)
 	local game, g = e.game, e._G
 	local ws = node("Workspace", "World")
@@ -63,6 +65,7 @@ local function server(db, early)
 		return n
 	end }
 	local modules = {
+		RoomParty = Mock.run(e, partySource),
 		HammerTabs = require("../src/ReplicatedStorage/HammerTabs"),
 		OceanBootstrap = {}, RaftSaveShared = shared, ToolSave = toolSave, RaftReinforce = { KIND = "iron" },
 		RaftWallDefs = { EdgeWalls = {}, heightOf = function() return 0 end },
@@ -94,13 +97,17 @@ local function server(db, early)
 		e.islands = {m}
 		return true, nil, m
 	end
-	function e:join(id, slot, load)
-		local p = Mock.player(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
-			saveSlot = slot or 1, loadSave = load ~= false })
+	function e:arrive(id, td)
+		local p = Mock.player(id, td)
+		function p:Kick() self.kicked = true end
 		p.Character, p.bp, p.inv = node("Model", "Character", ws), node("Backpack", "Backpack"), { Log = 0 }
 		function p:FindFirstChild(k) if k == "Backpack" then return self.bp end end
 		game.Players:add(p)
 		return p
+	end
+	function e:join(id, slot, load)
+		return self:arrive(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
+			saveSlot = slot or 1, loadSave = load ~= false })
 	end
 	function e:manual(p)
 		p.reply = nil
@@ -110,7 +117,22 @@ local function server(db, early)
 		self.task.spawn(function() game.close() self.closed = true end)
 	end
 	if early then e.early = e:join(1) end
-	Mock.run(e, source)
+	-- Чужих отправляет RoomLock, запуск раньше или позже сохранений.
+	game.Workspace, game.PlaceId, game.PrivateServerId, e.sent = ws, 10, "", {}
+	game.TeleportService = {
+		ReserveServer = function() if e.noReserve then error("нет резерва") end e.codes = (e.codes or 0) + 1 return "code" .. e.codes end,
+		TeleportAsync = function(_, place, list, options)
+			table.insert(e.sent, { place = place, player = list[1], options = options })
+		end,
+	}
+	local make = e.Instance.new
+	e.Instance = { new = function(kind)
+		if kind ~= "TeleportOptions" then return make(kind) end
+		return { SetTeleportData = function(self, d) self.data = d end }
+	end }
+	if lock == "before" then Mock.run(e, lockSource) end
+	e.sessions = Mock.run(e, source .. "\nreturn sessions")
+	if lock == "after" then Mock.run(e, lockSource) end
 	return e
 end
 
