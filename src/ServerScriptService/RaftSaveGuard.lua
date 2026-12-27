@@ -38,8 +38,18 @@ function Guard.retired(name)
 	return name == "Raft_repair_station" or name == "OilBarrel_SCENE"
 end
 
+local function toolState(rec)
+	if not named(rec) or not tables(rec, {"attrs", "cfg", "numbers"}) then return false end
+	if rec.icon ~= nil and type(rec.icon) ~= "string" then return false end
+	for k, v in rec.cfg or {} do
+		if type(k) ~= "string" or not finite(v) then return false end
+	end
+	return true
+end
+
 local function placed(rec)
-	return named(rec) and (Guard.retired(rec.name) or (vector(rec.cf, 12) and tables(rec, {"attrs"})))
+	return named(rec) and (Guard.retired(rec.name) or (vector(rec.cf, 12) and tables(rec, {"attrs"})
+		and list(rec.storedTools, toolState)))
 end
 
 local grid = {
@@ -50,8 +60,10 @@ local grid = {
 
 function Guard.valid(data)
 	if data == nil then return true end
-	if type(data) ~= "table" or not tables(data, {"raft", "inventory", "slotLayout", "world", "extra", "strength"}) then return false end
+	if type(data) ~= "table" or not tables(data, {"raft", "inventory", "slotLayout", "world", "extra", "strength", "quests"}) then return false end
 	if data.runId ~= nil and type(data.runId) ~= "string" then return false end
+	if data.quests and not tables(data.quests, {"active", "permanentlyCompleted", "pendingRewards", "historyLog", "unlocked"}) then return false end
+	if data.villagers ~= nil and not finite(data.villagers) then return false end
 	for _, k in {"hasBackpack", "backpackTaken", "backpackHintHidden", "guestsCanDemolish"} do
 		if data[k] ~= nil and type(data[k]) ~= "boolean" then return false end
 	end
@@ -59,13 +71,7 @@ function Guard.valid(data)
 		if not finite(count) then return false end
 	end
 	if not list(data.tools, function(name) return type(name) == "string" end) then return false end
-	if not list(data.toolsState, function(rec)
-		if not named(rec) or not tables(rec, {"attrs", "cfg"}) then return false end
-		for k, v in rec.cfg or {} do
-			if type(k) ~= "string" or not finite(v) then return false end
-		end
-		return true
-	end) then return false end
+	if not list(data.toolsState, toolState) then return false end
 	local r = data.raft or {}
 	if not list(r.placed, placed) or not list(r.objects, placed) then return false end
 	if r.raftPosition ~= nil and not vector(r.raftPosition, 12) then return false end
@@ -81,6 +87,8 @@ function Guard.valid(data)
 	for _, name in {"islands", "houses", "rigs", "farms"} do
 		if not list(w[name], function(rec)
 			return type(rec) == "table" and vector(rec.cf, 12) and (rec.rel == nil or vector(rec.rel, 12))
+				and (rec.burntCrops == nil or type(rec.burntCrops) == "string")
+				and (rec.stationDisabled == nil or type(rec.stationDisabled) == "boolean")
 		end) then return false end
 	end
 	local e = data.extra or {}

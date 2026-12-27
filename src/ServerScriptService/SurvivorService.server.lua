@@ -315,6 +315,17 @@ local function clearHut(b)
 	respawnWorker(b)
 end
 
+local function clearMissingWorker(hut, kind)
+	local key = hut:GetAttribute("SurvivorKey")
+	if type(key) ~= "string" then return end
+	local id, uid = key:match("^(%-?%d+):(.+)$")
+	local owner = id and Players:GetPlayerByUserId(tonumber(id))
+	-- Гость может прийти позже постройки или ещё ждать свою команду.
+	if owner and crews[owner] and owner:GetAttribute("RaftSaveApplied") and not findSurvivor(owner, uid) then
+		clearHut({ hut = hut, kind = kind })
+	end
+end
+
 -- ═══════════ состояние для окна ═══════════
 --[[ ⚠️ ОДИН КАПИТАН — ОДНА ЗАПИСЬ. Выжившие из каталога — именные персонажи:
      двух Капитанов Роз в команде быть не может. Нигде это не проверялось, и
@@ -551,6 +562,7 @@ task.spawn(function()
 		task.wait(4)
 		if typeof(_G.RaftFarmList) == "function" and typeof(_G.RaftFarmRespawnWorker) == "function" then
 			for _, f in ipairs(_G.RaftFarmList()) do
+				clearMissingWorker(f.hut, "farm")
 				local want = f.hut:GetAttribute("WorkerModel")
 				local isSurvivor = f.worker and f.worker:GetAttribute("SurvivorWorker") ~= nil
 				if want and not isSurvivor and _G.SurvivorTemplate(want) then
@@ -560,6 +572,7 @@ task.spawn(function()
 		end
 		if typeof(_G.RaftFishingList) == "function" and typeof(_G.RaftFishingRespawn) == "function" then
 			for _, f in ipairs(_G.RaftFishingList()) do
+				clearMissingWorker(f.spot, "fishing")
 				local want = f.spot:GetAttribute("WorkerModel")
 				local cur = f.npc and f.npc:GetAttribute("SurvivorWorker")
 				if want and f.npc and cur ~= want and _G.SurvivorTemplate(want) then

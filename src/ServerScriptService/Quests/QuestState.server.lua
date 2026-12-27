@@ -39,6 +39,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
 local Plan = require(script.Parent:WaitForChild("QuestPlan"))
 local Radio = require(script.Parent:WaitForChild("PlanRadio"))
+local QuestRun = require(script.Parent:WaitForChild("QuestRun"))
 local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
@@ -162,7 +163,7 @@ local CHAIN_THOUGHT = {
 --   1) пока сцена ИДЁТ, эксклюзив онбординга пускает такой квест рядом с собой
 --      (спрятать его значило бы спрятать то, что прямо сейчас на экране);
 --   2) пока сцены НЕТ — квест не показываем вовсе, даже открытым.
--- Второе не придирка. s.unlocked не сохраняется, но самолечение цепочки ВЫВОДИТ
+-- Второе не придирка: в старых сейвах самолечение цепочки ВЫВОДИТ
 -- его из сохранённого «предыдущее звено закрыто»: игрок, добравшийся вчера до
 -- острова, на первом же снапшоте нового сервера получал открытую «Дикую корову»
 -- — в мире, где нет ни острова, ни коровы, и событие kill:Cow неоткуда взяться.
@@ -293,63 +294,12 @@ local function isIssued(s, questId, def)
 	return true
 end
 
--- ═══ НОВАЯ ИГРА = КВЕСТЫ С НУЛЯ ═══
--- Прогресс квестов привязан к ЗАБЕГУ, а не к аккаунту: новая игра начинается с
--- пустым плотом и пустым инвентарём, значит и сюжетная линия должна начинаться
--- заново. Раньше состояние грузилось из DataStore безусловно, и игрок, начавший
--- с нуля, видел все квесты уже выполненными — пройти их было нельзя.
---
--- Забег определяем по TeleportData из лобби: loadSave = «продолжить сохранение»,
--- его отсутствие = новая игра. Тот же флаг читает RaftSaveSystem, решая, грузить
--- плот или ставить стартовый, — так что решение всегда согласовано с плотом.
---
--- НЕ сбрасываем набор дневных заданий (dailySelection / lastDailyDate): он
--- привязан к календарю, а не к забегу. Иначе перезапуск игры превращался бы в
--- бесплатный реролл дневных.
--- ⚠️ ПРЯМОЙ ЗАХОД — ЭТО НОВАЯ ИГРА, А НЕ ПРОДОЛЖЕНИЕ.
--- Здесь раньше стояло обратное: без TeleportData состояние считалось
--- продолжением, «чтобы случайный вход не стирал прогресс». Но плот и инвентарь
--- при том же заходе уже стартуют с нуля (InventoryManager: «прямой заход =
--- новая игра», RaftSaveSystem ставит стартовый плот) — и квесты оставались
--- единственными, кто помнил прошлый забег. Выходило, что игрок начинает с
--- пустым рюкзаком и голым плотом, а сюжетные квесты у него уже пройдены и
--- пройти их заново нельзя.
--- Решение должно быть ОДНО на всю тройку, иначе они и дальше будут расходиться.
-local joinedGuests = {}
-local function isNewRun(player)
-	local ok, joinData = pcall(function() return player:GetJoinData() end)
-	if not ok then return true end
-	local td = joinData and joinData.TeleportData
-	if type(td) ~= "table" then return true end   -- без лобби = новый забег
-	-- Гость может вернуться на тот же сервер без loadSave. Плот и вещи
-	-- продолжают этот забег, заново зарабатывать награды здесь нельзя.
-	if td.raftOwnerId and td.raftOwnerId ~= player.UserId then
-		local returning = joinedGuests[player.UserId] == td.raftOwnerId
-		joinedGuests[player.UserId] = td.raftOwnerId
-		if returning then return false end
-	end
-	return not td.loadSave
-end
-
--- Сброс всего, что относится к ЗАБЕГУ. Активные записи дневных пересоздаются
--- ниже (seedDailyActiveEntries), сюжетные — в ensureStoryActiveEntries.
-local function resetForNewRun(s)
-	s.chosenQuest, s.untrackedByUser = nil, nil
-	s.radioDay, s.radioReply = 0, nil
-	s.active               = {}
-	s.permanentlyCompleted = {}
-	s.pendingRewards       = {}
-	s.historyLog           = {}
-	-- новая игра = чистый лист: открытые по событию квесты снова закрыты
-	s.unlocked             = {}
-end
-
 -- Идёт ли прямо сейчас GetAsync по этому игроку.
 local loading = {}
 local leaving = setmetatable({}, { __mode = "k" })
 
 local writable = setmetatable({}, { __mode = "k" })
-local function loadState(player)
+local function loadState(player, record, key)
 	if leaving[player] then return nil end
 	if states[player] then return states[player] end
 
@@ -371,14 +321,31 @@ local function loadState(player)
 	local loaded = freshState()
 
 	if store then
-		local ok, data = pcall(function()
-			return store:GetAsync("Player_" .. player.UserId)
+		local ok, data, first
+		for attempt = 1, 3 do
+		ok, data, first = pcall(function()
+			local profileKey = "Player_" .. player.UserId
+			local old = store:GetAsync(profileKey)
+			if old ~= nil and type(old) ~= "table" then error("Повреждён профиль квестов") end
+			local profile = QuestRun.profile(old or {}, nil, _G.QuestCatalog, archivedQuests)
+			if record and not record.quests and profile.legacyQuests and not profile.legacyRun then
+				profile = store:UpdateAsync(profileKey, function(latest)
+					local current = QuestRun.profile(latest or {}, nil, _G.QuestCatalog, archivedQuests)
+					current.legacyRun = current.legacyRun or key
+					return current
+				end)
+			end
+			return QuestRun.combine(profile, record, key), old == nil
 		end)
+		-- Без квестов вход останавливается целиком, поэтому разовый сбой переспрашиваем.
+		if ok or leaving[player] or _G.__RaftSaveDisabled or RunService:IsStudio() then break end
+		if attempt < 3 then task.wait(attempt) end
+		end
 		-- До сброса квестов новой игры. Ошибка чтения не означает первый вход.
-		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "NewQuests", ok and data == nil) end
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "NewQuests", ok and first) end
 		-- Пустое состояние после сбоя чтения остаётся только в памяти.
 		if ok and (data == nil or type(data) == "table") then
-			writable[loaded] = true
+			writable[loaded] = { key = key, migrated = record and record.quests ~= nil }
 		else
 			warn("[QuestState] Не удалось прочитать данные, запись отключена: " .. player.Name)
 		end
@@ -415,6 +382,11 @@ local function loadState(player)
 					if type(id) == "string" and v == true then
 						loaded.pendingRewards[id] = true
 					end
+				end
+			end
+			if type(data.unlocked) == "table" then
+				for id, v in pairs(data.unlocked) do
+					if type(id) == "string" and v == true then loaded.unlocked[id] = true end
 				end
 			end
 			local cove = loaded.active.poisoncove_pirate
@@ -456,11 +428,6 @@ local function loadState(player)
 
 	loading[player] = nil
 	if leaving[player] then return nil end
-	-- Пока мы ждали DataStore, состояние могли создать другой веткой. Она главнее:
-	-- к ней уже успели применить сброс забега, а у нас на руках нетронутая копия
-	-- прошлой игры. Свою — выбрасываем.
-	if states[player] then return states[player] end
-
 	states[player] = loaded
 	return loaded
 end
@@ -478,7 +445,12 @@ local function saveState(player)
 
 	saving[player] = true
 	local ok = pcall(function()
-		store:SetAsync("Player_" .. player.UserId, s)
+		store:UpdateAsync("Player_" .. player.UserId, function(old)
+			local profile = QuestRun.profile(old or {}, s, _G.QuestCatalog, archivedQuests)
+			local source = writable[s]
+			if source.migrated and profile.legacyRun == source.key then profile.legacyQuests = nil end
+			return profile
+		end)
 	end)
 	saving[player] = nil
 	if ok and dirty[player] == version then dirty[player] = nil end
@@ -540,7 +512,7 @@ local function rollDailiesIfNeeded(player)
 	-- use crafting dailies fall out here automatically.
 	local pool = {}
 	for _, q in ipairs(catalog.getByKind("daily")) do
-		if not s.permanentlyCompleted[q.id] then
+		if not s.permanentlyCompleted[q.id] and not s.pendingRewards[q.id] then
 			table.insert(pool, q.id)
 		end
 	end
@@ -557,7 +529,6 @@ local function rollDailiesIfNeeded(player)
 	-- active entries survive the swap.
 	for _, oldId in ipairs(s.dailySelection) do
 		s.active[oldId] = nil
-		s.pendingRewards[oldId] = nil
 	end
 
 	s.dailySelection = {}
@@ -637,26 +608,22 @@ local function ensureStoryActiveEntries(player)
 	end
 end
 
--- Player-init helper that loadState calls into below.
-local function initPlayerQuestState(player)
-	if not loadState(player) then return end
-	local freshRun = isNewRun(player)
-
-	-- НОВАЯ ИГРА — стираем прогресс забега ДО раскатки дневных и сюжетных:
-	-- ниже они пересоздадутся с нулевым прогрессом, как при первом заходе.
-	if states[player] and freshRun then
-		resetForNewRun(states[player])
-		markDirty(player)
-		print("[QuestState] новая игра — квесты сброшены для " .. player.Name)
+-- Снимок выбирает RaftSaveSystem после сверки владельца, слота и забега.
+local function initPlayerQuestState(player, record, key)
+	if not waitForCatalog(15) then return false end
+	local state = loadState(player, record, key)
+	if not state then return false end
+	if not writable[state] and not _G.__RaftSaveDisabled then
+		if record or not RunService:IsStudio() then return false end
+		_G.__RaftSaveDisabled = true
 	end
-
-	if STUDIO_RESET and states[player] and freshRun then
+	if STUDIO_RESET and not record then
 		resetOnboarding(states[player])
 		markDirty(player)
 		print("[QuestState] Studio: онбординг-квест сброшен для " .. player.Name)
 	end
 	rollDailiesIfNeeded(player)
-	seedDailyActiveEntries(player) -- вернуть дневные, если их снёс сброс
+	seedDailyActiveEntries(player)
 	ensureStoryActiveEntries(player)
 
 	-- ⚠️ ПЕРВЫЙ КВЕСТ ВЫДАЁТСЯ СРАЗУ ПРИ ВХОДЕ (2026-11-24, решение владельца).
@@ -701,13 +668,21 @@ local function initPlayerQuestState(player)
 		markDirty(player)
 		schedulePush(player)
 	end)
+	return true
 end
 
 -- ─── Lifecycle hooks ─────────────────────────────────────────────────
-Players.PlayerAdded:Connect(initPlayerQuestState)
+local departed = setmetatable({}, { __mode = "k" })
+local function exportRunQuests(player)
+	local s = states[player]
+	if not s then return departed[player] end
+	return (QuestRun.split(s, _G.QuestCatalog, archivedQuests))
+end
 
 Players.PlayerRemoving:Connect(function(player)
 	leaving[player] = true
+	-- PlayerRemoving может сработать раньше сбора вещей.
+	departed[player] = exportRunQuests(player)
 	initialized[player] = nil
 	radioReady[player] = nil
 	saveState(player)
@@ -716,11 +691,6 @@ Players.PlayerRemoving:Connect(function(player)
 	dirty[player]   = nil
 	loading[player] = nil   -- иначе ожидающая ветка зависла бы на вышедшем игроке
 end)
-
--- Already-in-game players (live-reload / Studio Play Solo).
-for _, player in ipairs(Players:GetPlayers()) do
-	task.spawn(initPlayerQuestState, player)
-end
 
 task.spawn(function()
 	while true do
@@ -971,6 +941,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 					s.pendingRewards[questId] = true
 					if def.permanent then
 						s.permanentlyCompleted[questId] = true
+						if questId == "startisle_cow" then workspace:SetAttribute("StartIsleHuntDone", true) end
 					end
 					-- Auto-untrack on completion (T10) so the corner
 					-- tracker card slides out cleanly. The menu's
@@ -1279,7 +1250,7 @@ end
 
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
-	local s = states[player] or loadState(player)
+	local s = states[player]
 	if not s then return nil end
 	local catalog = _G.QuestCatalog
 	if not catalog then
@@ -1290,9 +1261,7 @@ local function buildSnapshot(player)
 	-- Следующее звено открывается ОДНИМ событием — в момент закрытия предыдущего
 	-- (см. CHAIN в onQuestEvent). Стоит этот момент пропустить, и звено теряется
 	-- НАВСЕГДА: gated-квест без unlocked скрыт, а «закрой предыдущий» второй раз уже
-	-- не случится. Пропустить его легко — s.unlocked НЕ СОХРАНЯЕТСЯ (loadState знает
-	-- только про permanentlyCompleted и pendingRewards), так что любой перезаход по
-	-- продолжению забега стирал открытость, оставляя закрытым предыдущий квест.
+	-- не случится. В старых сейвах флаг выдачи мог отсутствовать.
 	-- Именно так пропадало «Расширение плота».
 	-- Здесь то же правило выводится ИЗ СОСТОЯНИЯ: предыдущий закрыт → следующий
 	-- открыт. Событие продолжает работать как было — оно просто перестало быть
@@ -1411,7 +1380,7 @@ local function buildSnapshot(player)
 		-- ⚠️ СНАЧАЛА СПРАШИВАЕМ МИР, И ТОЛЬКО ПОТОМ АНКЕТУ ИГРОКА.
 		-- Отступать эксклюзиву есть смысл ровно тогда, когда сцена ИДЁТ на этом
 		-- сервере. По одному состоянию квестов это не определить, и вот почему:
-		-- s.unlocked не сохраняется, зато самолечение цепочки выше ВЫВОДИТ его из
+		-- в старых сейвах самолечение цепочки выше ВЫВОДИТ его из
 		-- сохранённого permanentlyCompleted предыдущего звена. То есть игрок,
 		-- закрывший «Землю по курсу» вчера, на первом же снапшоте нового сервера
 		-- получал открытую «Дикую корову» — и эксклюзив выключался у него с нуля
@@ -1581,11 +1550,9 @@ end
 
 local function grantPendingReward(player, questId)
 	local s = states[player]
-	if not s or not s.pendingRewards[questId] then return end
+	if not s or s.granting or not s.pendingRewards[questId] then return end
 	local def = archivedQuests[questId] or (_G.QuestCatalog and _G.QuestCatalog.get(questId))
 	if not def then return end
-	if (questId == "story_farm_build" or questId == "story_tavern_build" or questId == "poisoncove_pirate")
-		and not player:GetAttribute("RaftSaveApplied") then return false end
 
 	-- Grant the reward via the existing inventory pipeline.
 	-- Resource rewards route through _G.AddResourceToInventory
@@ -1593,26 +1560,20 @@ local function grantPendingReward(player, questId)
 	-- inventory-full overflow handling); item rewards fall back
 	-- to the same path with the item's name string.
 	if def.reward and def.reward.kind and def.reward.name then
-		-- Обычная выдача выбрасывает излишек на палубу. Награду плана
-		-- оставляем целиком до освобождения места, включая перезаход.
-		if def.planDay and (not player:GetAttribute("RaftSaveApplied")
-			or not _G.GetInventoryCapacity
-			or _G.GetInventoryCapacity(player, def.reward.name) < def.reward.count) then
-			return false
-		end
+		-- Не дробим награду: излишек обычной выдачи падает на палубу.
+		if not player:GetAttribute("RaftSaveApplied") then return false end
+		local count = rewardFor(player, def).count or 1
 		local fn = _G.AddResourceToInventory
-		if typeof(fn) == "function" then
-			-- Consume before calling the inventory API, which may yield.
-			s.pendingRewards[questId] = nil
-			local ok, err = pcall(fn, player, def.reward.name, rewardFor(player, def).count or 1, nil)
-			if not ok then
-				s.pendingRewards[questId] = true
-				warn("[QuestState] Reward grant failed: " .. tostring(err))
-				return false
-			end
-		else
-			return false -- Keep pending until the inventory system is ready.
-		end
+		if not fn or not _G.GetInventoryCapacity then return false end
+		s.granting = true
+		local ok, added = pcall(function()
+			if _G.GetInventoryCapacity(player, def.reward.name) < count then return 0 end
+			return fn(player, def.reward.name, count, nil)
+		end)
+		s.granting = nil
+		if not ok then warn("[QuestState] Ошибка выдачи: " .. tostring(added)) end
+		if not ok or added ~= count then return false end
+		s.pendingRewards[questId] = nil
 
 		-- Экранная анимация выдачи (RewardReveal.client): предмет впрыгивает с
 		-- отскоком, иконка предмета вместо глифа-заглушки ⚔.
@@ -1888,27 +1849,13 @@ event.OnServerEvent:Connect(function(player, action, ...)
 	end
 end)
 
--- Push a snapshot once initPlayerQuestState has finished so the
--- client controller's getState round-trip isn't the only path that
--- delivers state. Wrap in task.spawn so we don't block the join
--- handler chain.
-Players.PlayerAdded:Connect(function(player)
-	task.spawn(function()
-		-- Wait one tick so initPlayerQuestState (also bound to
-		-- PlayerAdded) finishes before we snapshot.
-		task.wait(0)
-		fireSnapshot(player)
-	end)
-end)
-for _, player in ipairs(Players:GetPlayers()) do
-	task.spawn(fireSnapshot, player)
-end
-
 -- ─── Read-only globals ───────────────────────────────────────────────
 -- Other server scripts can read state via these accessors. Mutations
 -- always go through helpers (added in C7-C9) so the dirty flag stays
 -- accurate.
-_G.GetQuestState     = function(player) return states[player] or loadState(player) end
+_G.GetQuestState     = function(player) return states[player] end
+_G.ExportRunQuests   = exportRunQuests
+_G.RestoreRunQuests  = initPlayerQuestState
 _G.MarkQuestDirty    = markDirty
 _G.SaveQuestState    = saveState
 _G.QuestStateEvent   = event

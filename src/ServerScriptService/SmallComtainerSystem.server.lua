@@ -297,26 +297,7 @@ end
 -- values on attributes, and restore them when the tool is handed back.
 local HIDDEN_TAG = "ChestHidden"
 
-local function hideStoredTool(tool)
-	if tool:GetAttribute(HIDDEN_TAG) then return end
-	tool:SetAttribute(HIDDEN_TAG, true)
-	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then
-			d:SetAttribute("__ct", d.Transparency)
-			d:SetAttribute("__cc", d.CanCollide)
-			d:SetAttribute("__cq", d.CanQuery)
-			d:SetAttribute("__ch", d.CanTouch)
-			d:SetAttribute("__ca", d.Anchored)
-			d.Transparency = 1
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-			-- Anchor so the Handle can't fall past FallenPartsDestroyHeight
-			-- and get reaped by the engine while it's sitting in the chest.
-			d.Anchored = true
-		end
-	end
-end
+local hideStoredTool = require(script.Parent:WaitForChild("ToolSave")).hide
 
 local function revealStoredTool(tool)
 	if not tool:GetAttribute(HIDDEN_TAG) then return end
@@ -447,6 +428,7 @@ containerAction.OnServerEvent:Connect(function(player, action, container, slotIn
 					moved = moved + 1
 				end
 			end
+			if _G.RefreshToolSnapshot then _G.RefreshToolSnapshot(player) end
 			-- Re-count matching tools actually left in storage rather than
 			-- subtracting from the attribute count: if the engine destroyed
 			-- some Tool instances (e.g. Handle fell past FallenPartsDestroy
@@ -553,6 +535,7 @@ containerAction.OnServerEvent:Connect(function(player, action, container, slotIn
 				tools[i].Parent = storage
 				hideStoredTool(tools[i])
 			end
+			if _G.RefreshToolSnapshot then _G.RefreshToolSnapshot(player) end
 
 			container:SetAttribute("Slot" .. targetSlot .. "_Name", itemName)
 			container:SetAttribute("Slot" .. targetSlot .. "_Count", existingCount + toPut)
@@ -708,9 +691,15 @@ end)
 
 -- Setup existing containers on script load (after raft restore) and
 -- reconcile the visual model to whatever slot counts survived the save.
-for _, child in workspace:GetDescendants() do
+local function setupContainer(child)
 	if child:IsA("Model") and child.Name == "SmallContainer" then
 		setupContainerPrompt(child)
 		swapContainerModel(child)
 	end
 end
+
+local raft = workspace:WaitForChild("Raft")
+raft.ChildAdded:Connect(function(child)
+	if child:GetAttribute("SlotCount") then setupContainer(child) end
+end)
+for _, child in workspace:GetDescendants() do setupContainer(child) end

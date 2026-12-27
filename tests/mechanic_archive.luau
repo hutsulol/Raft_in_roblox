@@ -22,33 +22,39 @@ local function section(first, last)
 	local start = assert(source:find(first, 1, true), first)
 	return source:sub(start, assert(source:find(last, start + 1, true), last) - 1)
 end
-local player = {Name = "QuestRegression", UserId = 1, GetAttribute = function() end}
+local player = {Name = "QuestRegression", UserId = 1, GetAttribute = function(p, key) return p[key] end}
 local old = {
 	active = {onboarding_diver = {tracked = true}, outpost_flamer = {tracked = true},
 		outpost_clear = {progress = {1}}},
 	pendingRewards = {onboarding_diver = true, outpost_flamer = true},
 }
 local inventory = {}
+globals.GetInventoryCapacity = function() return 30 end
 globals.AddResourceToInventory = function(_, name, count)
 	inventory[name] = (inventory[name] or 0) + count
+	return count, 0
 end
 local function noop() end
 local loadState, credit, claim = luau.load(table.concat({
 	section("local function freshState", "local function resetOnboarding"),
-	section("local function isIssued", "local function isNewRun"),
+	section("local function isIssued", "local loading = {}"),
 	section("local loading = {}", "local function saveState"),
 	section("local function alreadyDone", "local sharedEventCache"),
 	section("local function grantPendingReward", "function fireSnapshot"),
 	"return loadState, creditPlayer, grantPendingReward",
 }, "\n"), {environment = {
-	_G = globals, archivedQuests = archived, states = {}, store = {GetAsync = function() return old end},
+	_G = globals, archivedQuests = archived, states = {}, store = {GetAsync = function() return old end,
+		UpdateAsync = function(_, _, fn) return fn(old) end},
+	QuestRun = require("../src/ServerScriptService/Quests/QuestRun"),
 	markDirty = noop, saveState = noop, schedulePush = noop,
 	announceNext = function(_, def, key)
 		assert(def.id == "outpost_burn" and key == "OutpostVirusThought")
 	end,
 }})()
-local state = loadState(player)
+local state = loadState(player, {}, "old")
 assert(not state.active.onboarding_diver and not state.active.outpost_flamer)
+for id in archived do assert(not claim(player, id) and state.pendingRewards[id]) end
+player.RaftSaveApplied = true
 for id in archived do
 	assert(claim(player, id))
 	assert(not claim(player, id))

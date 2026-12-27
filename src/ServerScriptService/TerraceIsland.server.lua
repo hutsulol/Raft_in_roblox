@@ -468,7 +468,13 @@ local function burnOut(part, igniter)
 	end
 	-- Куст исчезает навсегда, даже если поджигатель вышел до конца пожара.
 	local actor = igniter and igniter.Parent and igniter or Players:GetPlayers()[1]
-	if part.Name:sub(1, #CROP_NAME) == CROP_NAME and part:FindFirstAncestor("OutpostIsle_SCENE") then
+	local outpost = part:FindFirstAncestor("OutpostIsle_SCENE")
+	if part.Name:sub(1, #CROP_NAME) == CROP_NAME and outpost then
+		local id = part:GetAttribute("OutpostCropId")
+		if id then
+			local ids = outpost:GetAttribute("BurntCrops") or ""
+			outpost:SetAttribute("BurntCrops", ids == "" and tostring(id) or ids .. "," .. id)
+		end
 		Workspace:SetAttribute("PlanOutpostBurns", (Workspace:GetAttribute("PlanOutpostBurns") or 0) + 1)
 		if actor and typeof(_G.OnQuestEvent) == "function" then
 			pcall(_G.OnQuestEvent, actor, "burned:VirusCrop", 1)

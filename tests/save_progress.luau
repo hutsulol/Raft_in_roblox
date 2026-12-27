@@ -92,6 +92,7 @@ local function personal(name, db)
 	local function section(a, b) return Mock.section(name, a, b) end
 	local src
 	if name == "Quests/QuestState" then
+		e.QuestRun = require("../src/ServerScriptService/Quests/QuestRun")
 		src = section("local function freshState", "-- ── ЦЕПОЧКА") ..
 			section("local loading = {}", "-- ─── Daily roll")
 	elseif name == "InventoryManager" then
@@ -107,8 +108,9 @@ local function personal(name, db)
 		src = section("local function freshState", "-- ─── Lifecycle hooks")
 	end
 	if name ~= "InventoryManager" then src ..= "return loadState, saveState" end
-	if name == "Quests/QuestState" then src ..= ", markDirty" end
-	local load, save, markDirty = Mock.run(e, src)
+	if name == "Quests/QuestState" then src ..= ", markDirty, writable" end
+	local load, save, markDirty, writable = Mock.run(e, src)
+	e.writable = writable
 	e.markDirty = markDirty or function(p) e.dirty[p] = true end
 	return e, load, save
 end
@@ -184,18 +186,20 @@ do
 	local function noop() end
 	e.loadState, e.rollDailiesIfNeeded, e.seedDailyActiveEntries = load, noop, noop
 	e.initialized, e.SCENE_QUESTS, e.schedulePush = {}, {}, noop
-	local init = Mock.run(e, Mock.section(name, "local joinedGuests =", "local loading = {}") ..
-		Mock.section(name, "local function ensureStoryActiveEntries", "-- ─── Lifecycle hooks") .. "return initPlayerQuestState")
+	local init, export = Mock.run(e, Mock.section(name, "local function ensureStoryActiveEntries", "Players.PlayerRemoving:Connect")
+		.. "return initPlayerQuestState, exportRunQuests")
 	for _, mode in {"частично", "награда", "новая игра"} do
 		local p = Mock.player(1, {loadSave = mode ~= "новая игра"})
 		p.Parent = true
 		db.values[personalKey] = {active = {onboarding_logs = {progress = {2}}},
 			permanentlyCompleted = {onboarding_logs = mode ~= "частично"},
 			pendingRewards = {onboarding_logs = mode ~= "частично"}}
-		init(p)
+		init(p, mode ~= "новая игра" and {} or nil, "slot")
 		assert(e.initialized[p] and e.dirty[p])
 		save(p)
-		local s = db.values[personalKey]
+		db:SetAsync("slot", {quests = export(p)})
+		local s = db:GetAsync("slot").quests
+		assert(not db.values[personalKey].active.onboarding_logs)
 		if mode == "частично" then
 			assert(s.active.onboarding_logs.progress[1] == 2 and s.unlocked.onboarding_logs)
 		elseif mode == "награда" then

@@ -22,6 +22,14 @@ local function node(kind, name, parent)
 	n.Parent = parent
 	function n:IsA(k) return k == kind or (k == "BasePart" and kind == "Part") end
 	function n:GetChildren() return self.children end
+	function n:IsDescendantOf(root)
+		local parent = self.Parent
+		while parent do
+			if parent == root then return true end
+			parent = parent.Parent
+		end
+		return false
+	end
 	function n:GetDescendants()
 		local list = {}
 		for _, c in self.children do
@@ -78,6 +86,8 @@ local function server(db, early)
 		return assert(modules[k], k)
 	end
 	g.GetInventory = function(p) return p.inv end
+	g.RestoreRunQuests = function(p, data) p.quests = data and data.quests or {} return true end
+	g.ExportRunQuests = function(p) return p.quests end
 	g.GetRunDays = function(p) return p.days end
 	g.SetRunDaysBase = function(p, days) p.days = days end
 	g.GetStrengthSave = function(p) return p.strength end
@@ -94,8 +104,8 @@ local function server(db, early)
 		e.islands = {m}
 		return true, nil, m
 	end
-	function e:join(id, slot, load)
-		local p = Mock.player(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
+	function e:join(id, slot, load, ownerId)
+		local p = Mock.player(id, { raftOwnerId = ownerId or 1, saveOwnerId = load ~= false and (ownerId or 1) or nil,
 			saveSlot = slot or 1, loadSave = load ~= false })
 		p.Character, p.bp, p.inv = node("Model", "Character", ws), node("Backpack", "Backpack"), { Log = 0 }
 		function p:FindFirstChild(k) if k == "Backpack" then return self.bp end end
