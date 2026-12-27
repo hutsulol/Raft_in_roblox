@@ -42,6 +42,7 @@ function Garrison.empty(enemies, since, now)
 		if lost then
 			since[npc] = since[npc] or now
 			if now - since[npc] >= 5 then
+				if _G.NightSummary then _G.NightSummary:ignore(npc) end
 				hum.Health = 0
 				continue
 			end

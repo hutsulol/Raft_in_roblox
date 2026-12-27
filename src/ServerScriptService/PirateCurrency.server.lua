@@ -3,7 +3,7 @@
 -- напр. меню яйца). Хранится как АТРИБУТ игрока player:GetAttribute("Pirate") —
 -- автоматически реплицируется на клиент. Глобальный API для других систем:
 --   _G.GetPirate(player)      -> number
---   _G.AddPirate(player, n)   -> новое значение
+--   _G.AddPirate(player, n, refund?) -> новое значение; возврат не входит в доход за ночь
 --   _G.SpendPirate(player, n) -> true, если хватило и списали; иначе false
 
 local Players = game:GetService("Players")
@@ -50,7 +50,7 @@ local function finite(n)
 	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
 end
 
-_G.AddPirate = function(player, n)
+_G.AddPirate = function(player, n, refund)
 	n = n or 0
 	if not finite(n) then
 		warn(("[PirateCurrency] AddPirate(%s, %s) — не число, отказ"):format(player.Name, tostring(n)))
@@ -60,6 +60,7 @@ _G.AddPirate = function(player, n)
 	player:SetAttribute(ATTR, v)
 	if n > 0 then
 		sessionEarned[player] = (sessionEarned[player] or 0) + n
+		if _G.NightSummary and not refund then _G.NightSummary:earn(player, n) end
 	end
 	return v
 end

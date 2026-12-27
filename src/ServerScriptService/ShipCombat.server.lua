@@ -466,6 +466,7 @@ local function setupDrowningPirate(pirate)
 		hum.Died:Connect(function()
 			if dead then return end
 			dead = true
+			if _G.NightSummary then _G.NightSummary:kill(pirate) end
 			local creator = hum.Parent and hum.Parent:FindFirstChild("creator")
 			local killer = (creator and creator.Value) or nearestPlayer(pirate:GetPivot().Position)
 			spawnCoins(pirate:GetPivot().Position, killer, DROWNING_COINS)
@@ -531,6 +532,7 @@ end
 local function destroyShip(ship, firer, hitPos)
 	if ship:GetAttribute("Dead") then return end
 	ship:SetAttribute("Dead", true)
+	if _G.NightSummary then _G.NightSummary:sink(ship) end
 
 	for _, d in ipairs(ship:GetDescendants()) do -- drop the HP bar
 		if d.Name == "ShipHealthBar" then d:Destroy() end

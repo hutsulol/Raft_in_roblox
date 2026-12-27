@@ -266,7 +266,7 @@ shopFn.OnServerInvoke = function(player, action, id)
 			_G.RemoveResourceFromInventory(player, c[1], c[2])
 		end
 		if not give(player, offer) then
-			if typeof(_G.AddPirate) == "function" then _G.AddPirate(player, offer.price) end   -- вернуть деньги
+			if typeof(_G.AddPirate) == "function" then _G.AddPirate(player, offer.price, true) end   -- вернуть деньги
 			for _, c in ipairs(offer.costs or {}) do   -- и ресурсы
 				if typeof(_G.AddResourceToInventory) == "function" then _G.AddResourceToInventory(player, c[1], c[2], nil) end
 			end

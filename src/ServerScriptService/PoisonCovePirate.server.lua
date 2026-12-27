@@ -313,6 +313,7 @@ local function bind(island)
 		local silent = state == "Scene"
 		pm:SetAttribute("HP", 0)
 		setState("Dead")
+		if _G.NightSummary then _G.NightSummary:kill(pm) end
 		island:SetAttribute("PirateKilledSilently", silent)
 		credit("kill:CovePirate")
 		-- Сабля выпадает из руки и падает на землю рядом.

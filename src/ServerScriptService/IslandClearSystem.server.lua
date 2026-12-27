@@ -48,6 +48,7 @@ local function setupDeath(model, humanoid)
 	humanoid.BreakJointsOnDeath = false
 
 	humanoid.Died:Connect(function()
+		if _G.NightSummary and model.Name:match("^Pirate_") then _G.NightSummary:kill(model) end
 		local hrp = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
 		if not hrp then return end
 		if model:GetAttribute("DuskIndex") then
@@ -578,6 +579,7 @@ local function sweepLost(island)
 					print(("[IslandClear] %s: %s потерян (%.0f, %.0f, %.0f) — добит сервером"):format(
 						island.model.Name, m.Name, pos.X, pos.Y, pos.Z))
 					local h = m:FindFirstChildWhichIsA("Humanoid")
+					if _G.NightSummary then _G.NightSummary:ignore(m) end
 					if h then h.Health = 0 end
 					island.lostSince[m] = nil
 				end
