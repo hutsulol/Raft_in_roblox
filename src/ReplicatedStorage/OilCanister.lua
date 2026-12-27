@@ -51,6 +51,7 @@ OilCanister.TANK_ATTR     = "OilStored"         -- сколько мл сейч�
 -- по этому же числу, так что цифра на баке не разойдётся с настоящей.
 OilCanister.TANK_CAPACITY = 100000
 OilCanister.TANK_PROMPT   = "Заливать"
+OilCanister.TANK_PROMPT_TAG = "RaftTankPrompt"
 OilCanister.TANK_OBJECT   = "Топливный бак"
 
 -- «1.8 л» / «750 мл» — литры для крупных объёмов, миллилитры для мелких.
