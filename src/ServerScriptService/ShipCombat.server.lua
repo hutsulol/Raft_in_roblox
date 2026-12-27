@@ -860,6 +860,8 @@ local function watchBall(ball)
 			local waterY = (raft and raft.PrimaryPart and raft.PrimaryPart.Position.Y) or (ball.Position.Y - 60)
 			while not used and ball.Parent do
 				RunService.Heartbeat:Wait()
+				-- За время ожидания снаряд мог уже попасть в катер или цель.
+				if used or not ball.Parent or ball:GetAttribute("Resolved") then return end
 				if ball.Position.Y <= waterY then
 					used = true
 					detonateSplash(Vector3.new(ball.Position.X, waterY, ball.Position.Z))
@@ -1009,6 +1011,7 @@ local function fireAtRaft(ship)
 		local t = 0
 		while shell.Parent and not hit and t < 6 do
 			t += RunService.Heartbeat:Wait()
+			if hit or not shell.Parent then return end -- касание уже засчитано
 			local now = shell.Position
 			local ignore = { shell, ship }
 			for _, plr in ipairs(Players:GetPlayers()) do
