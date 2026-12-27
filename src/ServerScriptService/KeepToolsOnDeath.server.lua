@@ -25,6 +25,7 @@ local Players = game:GetService("Players")
 local StarterPack = game:GetService("StarterPack")
 
 local LOG_TAG = "[KeepTools]"
+local firstSnapshot = require(script.Parent:WaitForChild("DeathOnce"))()
 
 local function inStarterPack(name)
 	for _, d in ipairs(StarterPack:GetChildren()) do
@@ -36,6 +37,7 @@ end
 -- Тул, который имеет смысл переносить через смерть.
 local function keepable(tool)
 	if not tool:IsA("Tool") then return false end
+	if tool:GetAttribute("Durability") == 0 then return false end
 	if tool:GetAttribute("FoodResource") then return false end
 	if tool:GetAttribute("BushSeedResource") then return false end
 	if tool:GetAttribute("RelocateItem") then return false end
@@ -55,6 +57,7 @@ end
 -- стака тулы отсеиваются по атрибуту, а не по тому, успел ли их вернуть
 -- FoodSystem.
 local function rescueTools(player, character)
+	if player.Character ~= character or not firstSnapshot(character) then return end
 	local gear = player:FindFirstChildOfClass("StarterGear")
 	if not gear then
 		warn(LOG_TAG .. " у " .. player.Name .. " нет StarterGear — переносить некуда")
@@ -74,6 +77,7 @@ local function rescueTools(player, character)
 					if not t.Archivable then t.Archivable = true end
 					local ok, clone = pcall(function() return t:Clone() end)
 					if ok and clone then
+						if clone.Name == "Harpoon" then clone:SetAttribute("Out", nil) end
 						clone.Parent = gear
 						table.insert(saved, t.Name)
 					else
@@ -100,6 +104,9 @@ local function rescueTools(player, character)
 		pcall(function() humanoid:UnequipTools() end)
 	end
 end
+
+-- RescueSystem вызывает ту же функцию перед LoadCharacter, если Died не пришёл.
+_G.SnapshotDeathTools = rescueTools
 
 local function watch(player)
 	player.CharacterAdded:Connect(function(character)

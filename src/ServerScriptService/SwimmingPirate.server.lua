@@ -85,13 +85,13 @@ local function ensureHumanoid(model)
 		hum = Instance.new("Humanoid")
 		hum.Parent = rig
 	end
-	hum.MaxHealth = PIRATE_HP
 	-- ⚠️ ЗДОРОВЬЕ ВЫСТАВЛЯЕМ ТОЛЬКО ОДИН РАЗ ЗА ЖИЗНЬ.
 	-- Конвейер перезапускается, когда пират сваливается за борт и плывёт назад —
 	-- и на каждом перезапуске он лечился до полного. Из-за этого горящий уходил
 	-- тушиться в море и возвращался как новенький, обнулив весь нанесённый урон.
 	if not model:GetAttribute("HpInit") then
 		model:SetAttribute("HpInit", true)
+		hum.MaxHealth = PIRATE_HP
 		hum.Health = PIRATE_HP
 	end
 	hum.BreakJointsOnDeath = false

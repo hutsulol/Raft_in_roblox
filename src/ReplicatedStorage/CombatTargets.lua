@@ -3,8 +3,12 @@ local Players = game:GetService("Players")
 local T = {}
 local FRIENDLY_NAMES = { "diver", "engeneer", "engineer", "corsair", "cow" }
 function T.isFriendly(model)
-	if Players:GetPlayerFromCharacter(model) then return true end
-	if model:GetAttribute("RaftFriendly") then return true end
+	local parent = model
+	while parent and parent ~= workspace do
+		if parent:IsA("Model") and (parent:GetAttribute("Friendly") or parent:GetAttribute("RaftFriendly")
+			or Players:GetPlayerFromCharacter(parent)) then return true end
+		parent = parent.Parent
+	end
 	if model:GetAttribute("Huntable") then return false end   -- дичь на островах
 	local n = model.Name:lower()
 	for _, f in FRIENDLY_NAMES do
@@ -28,5 +32,18 @@ function T.hostile(part)
 	local hum, model = T.humanoidOf(part)
 	if hum and hum.Health > 0 and not T.isFriendly(model) then return hum, model end
 	return nil
+end
+
+-- Проверяем путь до самой детали, а не до края области поиска вокруг оружия.
+function T.visible(from, part, model, params)
+	local hit = workspace:Raycast(from, part.Position - from, params)
+	return not hit or hit.Instance:IsDescendantOf(model)
+end
+
+function T.meleeRay(char)
+	local ray = RaycastParams.new()
+	ray.FilterDescendantsInstances = { char }
+	ray.IgnoreWater = true
+	return ray
 end
 return T

@@ -116,15 +116,10 @@ local function grantExtraLife(buyer)
 	return true
 end
 
-local function onDied(player)
-	if ending or leaving then return end
-	local before = lives()
-	if before <= 0 then return end
-	Workspace:SetAttribute("TeamLivesSpent", attr("TeamLivesSpent", 0) + 1)
-	local after = lives()
+local function showDeath(who, before, after)
 	local now = Workspace:GetServerTimeNow()
 	local data = {
-		scene = "death", livesBefore = before, livesTotal = totalLives(), who = player.Name,
+		scene = "death", livesBefore = before, livesTotal = totalLives(), who = who,
 		respawnAt = now + Players.RespawnTime,
 	}
 	if after == 0 then
@@ -139,6 +134,22 @@ local function onDied(player)
 	end
 	remote:FireAllClients(data)
 end
+
+local firstDeath = require(script.Parent:WaitForChild("DeathOnce"))()
+local function onDied(player, char)
+	if not firstDeath(char) or ending or leaving then return end
+	local before = lives()
+	if before > 0 then
+		Workspace:SetAttribute("TeamLivesSpent", attr("TeamLivesSpent", 0) + 1)
+	end
+	showDeath(player.Name, before, lives())
+end
+
+-- Проверяем только после восстановления всех трёх атрибутов, включая бонус.
+_G.TeamLivesRestored = function()
+	if lives() == 0 and not ending and not leaving then showDeath("", 0, 0) end
+end
+_G.TeamLivesRestored()
 
 local function cancelPrompt(player)
 	if pending[player] and pending[player] == ending then
@@ -197,11 +208,8 @@ local function bind(player)
 	local function onChar(char)
 		local hum = char:WaitForChild("Humanoid", 10)
 		if not hum then return end
-		local done = false
 		hum.Died:Connect(function()
-			if done then return end
-			done = true
-			local ok, err = pcall(onDied, player)
+			local ok, err = pcall(onDied, player, char)
 			if not ok then warn(LOG .. " " .. tostring(err)) end
 		end)
 	end

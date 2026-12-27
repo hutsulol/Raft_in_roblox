@@ -502,6 +502,8 @@ dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPositi
 	else
 		-- Tool drop: find and remove the tool from backpack or character
 		local tool = ownedTool or findOwnedTool(player, char, itemName)
+		-- Последний удар ещё доигрывается. Пустой дроп выдал бы целый тул из шаблона.
+		if tool and tool:GetAttribute("Durability") == 0 then return end
 		if not tool then
 			print(("[DropItem] %s: тул «%s» не найден ни в руках, ни в рюкзаке — выброс отменён"):format(player.Name, itemName))
 			return

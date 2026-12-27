@@ -12,6 +12,7 @@ local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AxeTools = require(ReplicatedStorage:WaitForChild("AxeTools"))
+local WeaponUse = require(script.Parent:WaitForChild("WeaponUse"))
 
 local RANGE      = 8     -- дальность удара (студы)
 local ARC_DOT    = 0.35  -- конус: dot(взгляд, направление на цель) больше этого = в дуге
@@ -23,7 +24,6 @@ local DEFAULT_DMG = 15
 
 -- кого не бьём и как искать Humanoid — общее правило с острогой
 local Targets = require(ReplicatedStorage:WaitForChild("CombatTargets"))
-local isFriendly, humanoidOf = Targets.isFriendly, Targets.humanoidOf
 
 local swingRemote = ReplicatedStorage:FindFirstChild("AxeSwing")
 if not swingRemote then
@@ -35,6 +35,9 @@ end
 -- Список топоров общий на весь проект (ReplicatedStorage.AxeTools): любой топор
 -- оттуда бьёт этим же конусом, рубка деревьев у него своя (StoneAxe).
 local function heldAxe(player)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 or not char:FindFirstChild("HumanoidRootPart") then return nil end
 	return AxeTools.held(player)
 end
 
@@ -62,12 +65,11 @@ local function strike(player, tool)
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { char }
+	local ray = Targets.meleeRay(char)
 	local done = {}
 	for _, part in ipairs(workspace:GetPartBoundsInRadius(hrp.Position, RANGE, params)) do
-		local hum, model = humanoidOf(part)
-		if hum and model and not done[model] and hum.Health > 0
-			and not Players:GetPlayerFromCharacter(model)
-			and not isFriendly(model) then
+		local hum, model = Targets.hostile(part)
+		if hum and not done[model] and Targets.visible(hrp.Position, part, model, ray) then
 			done[model] = true
 			local to = model:GetPivot().Position - hrp.Position
 			local flat = Vector3.new(to.X, 0, to.Z)
@@ -104,6 +106,8 @@ swingRemote.OnServerEvent:Connect(function(player, clip)
 	if not tool then return end
 	local now = os.clock()
 	if lastSwing[player] and now - lastSwing[player] < COOLDOWN then return end
+	local finishUse = WeaponUse.accept(tool)
+	if not finishUse then return end
 	lastSwing[player] = now
 	for _, p in ipairs(Players:GetPlayers()) do
 		if p ~= player then motion:FireClient(p, player, CLIPS[clip] and clip or "AxeChop") end
@@ -114,6 +118,7 @@ swingRemote.OnServerEvent:Connect(function(player, clip)
 		if player.Parent and heldAxe(player) == tool then
 			strike(player, tool)
 		end
+		finishUse()
 	end)
 end)
 

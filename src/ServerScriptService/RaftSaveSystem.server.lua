@@ -661,6 +661,7 @@ local function restoreExtras(player, e, isOwner)
 	end)
 	if not isOwner then return end
 	for k, v in pairs(e.wsFlags or {}) do pcall(function() workspace:SetAttribute(k, v) end) end
+	if _G.TeamLivesRestored then _G.TeamLivesRestored() end
 	if e.ammoCaseOpened then
 		local case = workspace:FindFirstChild("Ammo_case")
 		if case then case:Destroy(); print("[RaftSave/extra] ящик патронов уже вскрыт — убран") end
@@ -879,6 +880,7 @@ end
      сохранением по таймеру и при смене экипировки, а при выходе берётся,
      если живой список оказался короче. ]]
 local lastToolsSnapshot = setmetatable({}, { __mode = "k" })
+local ToolSave = require(script.Parent:WaitForChild("ToolSave"))
 
 local function collectToolData(player)
 	local tools = {}
@@ -887,14 +889,14 @@ local function collectToolData(player)
 
 	if backpack then
 		for _, item in backpack:GetChildren() do
-			if item:IsA("Tool") and not item:GetAttribute("StarterSalvage") then
+			if ToolSave.keep(item) then
 				table.insert(tools, item.Name)
 			end
 		end
 	end
 	if char then
 		for _, item in char:GetChildren() do
-			if item:IsA("Tool") and not item:GetAttribute("StarterSalvage") then
+			if ToolSave.keep(item) then
 				table.insert(tools, item.Name)
 			end
 		end
@@ -920,6 +922,7 @@ end
 local function toolStateOf(tool)
 	local rec = { name = tool.Name, attrs = {}, cfg = {} }
 	for k, v in pairs(tool:GetAttributes()) do
+		if k == "Out" and tool.Name == "Harpoon" then continue end
 		local t = typeof(v)
 		if t == "string" or t == "number" or t == "boolean" then rec.attrs[k] = v end
 	end
@@ -936,9 +939,9 @@ local function collectToolState(player)
 	local list = {}
 	local char = player.Character
 	local bp = player:FindFirstChild("Backpack")
-	if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") and not t:GetAttribute("StarterSalvage") then table.insert(list, toolStateOf(t)) end end end
+	if bp then for _, t in ipairs(bp:GetChildren()) do if ToolSave.keep(t) then table.insert(list, toolStateOf(t)) end end end
 	if char and char.Parent then
-		for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") and not t:GetAttribute("StarterSalvage") then table.insert(list, toolStateOf(t)) end end
+		for _, t in ipairs(char:GetChildren()) do if ToolSave.keep(t) then table.insert(list, toolStateOf(t)) end end
 		lastToolsStateSnapshot[player] = list
 	else
 		local snap = lastToolsStateSnapshot[player]
@@ -981,8 +984,8 @@ local function watchToolsOf(player)
 			if not (char and char.Parent) then return end
 			local list = {}
 			local bp = player:FindFirstChild("Backpack")
-			if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") then table.insert(list, t.Name) end end end
-			for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") then table.insert(list, t.Name) end end
+			if bp then for _, t in ipairs(bp:GetChildren()) do if ToolSave.keep(t) then table.insert(list, t.Name) end end end
+			for _, t in ipairs(char:GetChildren()) do if ToolSave.keep(t) then table.insert(list, t.Name) end end
 			lastToolsSnapshot[player] = list
 			lastToolsStateSnapshot[player] = collectToolState(player)
 		end)
@@ -991,6 +994,20 @@ local function watchToolsOf(player)
 		if not container then return end
 		container.ChildAdded:Connect(refresh)
 		container.ChildRemoved:Connect(refresh)
+		if container:IsA("Model") then
+			-- При выходе во время броска в резервном снимке уже должен быть износ.
+			local watched = {}
+			local function watch(t)
+				if t:IsA("Tool") and not watched[t] then
+					watched[t] = t:GetAttributeChangedSignal("Durability"):Connect(refresh)
+				end
+			end
+			for _, t in container:GetChildren() do watch(t) end
+			container.ChildAdded:Connect(watch)
+			container.ChildRemoved:Connect(function(t)
+				if watched[t] then watched[t]:Disconnect() watched[t] = nil end
+			end)
+		end
 	end
 	hook(player:FindFirstChild("Backpack"))
 	player.ChildAdded:Connect(function(c) if c.Name == "Backpack" then hook(c) end end)
@@ -2093,7 +2110,9 @@ end
 
 -- ─── Restore tools ───
 local function restoreTools(player, saveData)
-	if not saveData or not saveData.tools then return end
+	if not saveData then return end
+	ToolSave.migrate(saveData)
+	if not saveData.tools then return end
 
 	local backpack = player:FindFirstChild("Backpack")
 	if not backpack then return end
@@ -2141,8 +2160,6 @@ local function restoreTools(player, saveData)
 	end
 
 	for _, toolName in saveData.tools do
-		-- мачете убрано из игры: кто его сделал, получает вместо него острогу
-		if toolName == "Machete" then toolName = "Harpoon" end
 		if placeableWeaponIcons[toolName] then
 			local tool = makePlaceholderTool(toolName, placeableWeaponIcons[toolName])
 			tool.Parent = backpack
@@ -2151,6 +2168,7 @@ local function restoreTools(player, saveData)
 			local template = AssetFind.find(toolName)
 			if template then
 				local clone = template:Clone()
+				if toolName == "Harpoon" then clone:SetAttribute("Out", nil) end
 				clone.Parent = backpack
 				print("[RaftSave] Restored tool: " .. toolName)
 			else
