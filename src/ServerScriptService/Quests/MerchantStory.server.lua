@@ -66,7 +66,7 @@ local function quest(id, title)
 			if not (ok and res) then warn(("%s квест %s не встал на трекер у %s: %s"):format(LOG, id, p.Name, tostring(res))) end
 		end
 		if typeof(_G.NotifyPlayer) == "function" then
-			_G.NotifyPlayer(p, { type = "info", icon = "📜", title = "Новый квест: " .. title, body = "Смотри трекер слева" })
+			_G.NotifyPlayer(p, { type = "info", icon = "📜", title = "Новый квест: " .. title, body = "Открой список заданий" })
 		end
 	end)
 end

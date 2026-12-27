@@ -52,6 +52,7 @@ end
 
 local function prepare(island)
 	islandModel, raisedAt = island, os.clock()
+	Workspace:SetAttribute("PlanStationMissing", nil)
 	island:SetAttribute("KeepAlive", true)
 	island:SetAttribute("CaptiveSceneStartedAt", Workspace:GetServerTimeNow())
 	Workspace:SetAttribute(SCENE_FLAG, true)
@@ -61,6 +62,7 @@ local function raiseIsland()
 	if sceneStarted then return false, "остров уже поднимали" end
 	sceneStarted = true
 	if typeof(_G.SpawnIsland) ~= "function" then
+		sceneStarted = false
 		warn("[Ядовитый остров] _G.SpawnIsland не найден")
 		return false, "нет спавнера"
 	end
@@ -70,6 +72,8 @@ local function raiseIsland()
 	})
 	local island = ok and Workspace:FindFirstChild(ISLAND_NAME)
 	if not island then
+		Workspace:SetAttribute("PlanStationMissing", true)
+		Workspace:SetAttribute("PlanStationReady", false)
 		warn("[Ядовитый остров] не поднялся: " .. tostring(why))
 		return false, why
 	end
@@ -138,7 +142,8 @@ task.spawn(function()
 	while true do
 		task.wait(5)
 		if islandModel and islandModel.Parent and islandModel:GetAttribute("KeepAlive")
-			and os.clock() - raisedAt > KEEP_SECONDS then
+			and os.clock() - raisedAt > KEEP_SECONDS
+			and (not Workspace:GetAttribute("PlanStationReady") or Workspace:GetAttribute("PlanStationDone")) then
 			local occupied = false
 			local land = islandModel:GetAttribute("LandCenter")
 			local radius = islandModel:GetAttribute("LandRadius") or 80

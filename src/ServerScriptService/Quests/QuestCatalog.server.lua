@@ -448,6 +448,81 @@ addQuest({
 	gated = true,
 })
 
+-- Индекс — день забега. Для будущих целей заранее договариваемся об имени
+-- серверного события. Когда оно появится, достаточно убрать строку needs.
+-- link использует существующую цепочку целиком, без второй карточки и выплаты.
+local plan = {
+	{
+		id = "plan_hook_press", title = "Крюк и пресс",
+		body = "Вылови крюком 10 предметов. Выбери сырьё в рюкзаке и загрузи его в пресс.",
+		icon = "rbxassetid://121862782555497",
+		objectives = {
+			{ eventType = "hook:landed", goal = 10, label = "Поймай крюком" },
+			{ eventType = "press:cycle", goal = 1, label = "Запусти пресс" },
+		},
+		reward = { kind = "resource", name = "Plank", count = 15, icon = "rbxassetid://118108820731466" },
+	},
+	{
+		id = "plan_station", title = "Остановить отраву",
+		body = "Перекрой клапан на ядовитой станции. Можно также взорвать станцию выстрелами.",
+		icon = "rbxassetid://96691360298069",
+		objectives = {
+			{ eventType = "disabled:PoisonStation", goal = 1, label = "Перекрой клапан", shared = true },
+		},
+	},
+	{
+		id = "plan_harpoon", title = "Первый бросок",
+		body = "Сделай острогу. Зажми и отпусти удар, чтобы убить пирата броском. Подойдёт пират на острове или катере.",
+		icon = "rbxassetid://92926554091794",
+		objectives = {
+			{ eventType = "crafted:Harpoon", goal = 1, label = "Сделай острогу" },
+			{ eventType = "kill:ThrownHarpoonPirate", goal = 1, label = "Убей пирата броском" },
+		},
+	},
+	{
+		needs = "Казарма на четыре койки и первый боец",
+		id = "plan_barracks", title = "Первая казарма", body = "Построй казарму на четыре койки.",
+		objectives = { { eventType = "built:Barracks", goal = 1, label = "Построй казарму", shared = true } },
+	},
+	{
+		needs = "Назначение работника пресса и учёт сетей",
+		id = "plan_nets", title = "Помощник", body = "Поставь две сети и найми работника пресса.",
+		objectives = {
+			{ eventType = "built:RaftNet", goal = 2, label = "Поставь сети", shared = true },
+			{ eventType = "assigned:Press", goal = 1, label = "Найми работника", shared = true },
+		},
+	},
+	{
+		needs = "Верфь и катера игрока",
+		id = "plan_guard", title = "Сторожевой", body = "Спусти на воду Сторожевой.",
+		objectives = { { eventType = "launched:Guard", goal = 1, label = "Спусти катер", shared = true } },
+	},
+	{
+		needs = "Подбор личного оружия убитого рейдера",
+		id = "plan_raider", title = "Трофей", body = "Подбери оружие с убитого рейдера.",
+		objectives = { { eventType = "picked:RaiderWeapon", goal = 1, label = "Подбери оружие" } },
+	},
+	{
+		needs = "Ловец и его список приоритетов",
+		id = "plan_collector", title = "Первый ловец", body = "Задай ловцу порядок сбора мусора.",
+		objectives = { { eventType = "ordered:Collector", goal = 1, label = "Задай приоритеты", shared = true } },
+	},
+	{ link = { "outpost_clear", "outpost_burn" }, requireClear = true },
+	{
+		needs = "Босс «Клык» и повторная встреча",
+		id = "plan_fang", title = "Клык", body = "Потопи катер капитана «Клыка».",
+		objectives = { { eventType = "sunk:Boss10", goal = 1, label = "Потопи «Клык»", shared = true } },
+	},
+}
+for day, row in ipairs(plan) do
+	if row.link then
+		for _, id in ipairs(row.link) do catalog[id].planDay = day end
+	elseif not row.needs then
+		row.kind, row.gated, row.permanent, row.planDay = "story", true, true, day
+		addQuest(row)
+	end
+end
+
 if not BETA_ONLY_ONBOARDING then
 
 -- ─── Story quest #1 — Lost in the Woods (C2) ───────────────────────
@@ -667,6 +742,7 @@ end
 -- ─── Publish ────────────────────────────────────────────────────────
 
 _G.QuestCatalog = {
+	plan       = plan,
 	get        = function(id) return catalog[id] end,
 	all        = function() return catalog end,
 	getByKind  = getByKind,

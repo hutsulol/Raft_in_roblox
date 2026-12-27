@@ -164,7 +164,8 @@ function Intro.play(player, quest, finished)
 		goals.Position=UDim2.fromOffset(0,goalsY)
 		local rewardY=goalsY+layout.AbsoluteContentSize.Y/factor+14
 		reward.Position=UDim2.new(phone and 0.5 or 0,0,0,rewardY)
-		card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,0,rewardY+(phone and 81 or 65))
+		reward.Visible=quest.reward ~= nil
+		card.Size=UDim2.new(card.Size.X.Scale,card.Size.X.Offset,0,rewardY+(reward.Visible and 65 or 0))
 	end
 	table.insert(connections,layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(arrange))
 	table.insert(connections,heading:GetPropertyChangedSignal("AbsoluteSize"):Connect(arrange))
@@ -209,7 +210,7 @@ function Intro.play(player, quest, finished)
 	end)
 	later(0.35,function() reveal(goals,0.3) end)
 	later(0.55,function()
-		if phone then return end
+		if phone or not quest.reward then return end
 		reveal(reward,0.35);tw(itemScale,0.3,{Scale=1.15});tw(icon,0.3,{Rotation=4})
 		-- «поп» ровно в момент отскока: иконка дошла до 1.15 и пружинит обратно
 		later(0.3,function() Sfx.play("Quest_RewardPop");tw(itemScale,0.25,{Scale=1});tw(icon,0.25,{Rotation=0}) end)

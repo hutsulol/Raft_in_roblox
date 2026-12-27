@@ -203,6 +203,7 @@ local function cycle(p)
     mill:SetAttribute("Started",started)
     request:FireAllClients(if clay then "ClayDrop" else "CoinDrop",p.UserId,if clay then 1 else 3,started,seed,kind,1)
     task.delay(if clay then .48+ClayPress.duration else 3.35,function() press.Enabled=true end)
+    if _G.OnQuestEvent then pcall(_G.OnQuestEvent,p,"press:cycle",1) end
     _G.SendInventory(p)
 end
 press.Triggered:Connect(cycle)

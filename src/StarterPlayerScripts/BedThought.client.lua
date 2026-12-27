@@ -78,6 +78,6 @@ Lighting:GetPropertyChangedSignal("ClockTime"):Connect(function()
 	end
 
 	if questStateEvent then
-		questStateEvent:FireServer("track", QUEST_ID)
+		questStateEvent:FireServer("suggest", QUEST_ID)
 	end
 end)
