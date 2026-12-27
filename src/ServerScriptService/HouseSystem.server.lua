@@ -984,16 +984,6 @@ end)
 
 -- ═══════════ постановка ═══════════
 
-local function spotOK(cf, size, ignore)
-	-- проверку ведёт вышка; пока её скрипт не загрузился, пропускаем только
-	-- очевидно безопасное — иначе первый же клик после старта прошёл бы без
-	-- проверок вообще
-	if type(_G.OilRigSpotOK) ~= "function" then
-		return false, "проверка места ещё не готова, попробуй через секунду"
-	end
-	return _G.OilRigSpotOK(cf, size, ignore)
-end
-
 -- Остров под точкой: по центру суши (атрибут LandCenter), не по пивоту
 local function islandAt(pos)
 	local best, bestD
@@ -1019,9 +1009,9 @@ local function islandHostile(island)
 	end
 	return false
 end
-placeEvent.OnServerEvent:Connect(function(player, cf)
+placeEvent.OnServerEvent:Connect(function(player, x, z, rot)
 	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
-	if typeof(cf) ~= "CFrame" then return end
+	if typeof(x) ~= "number" then return end
 	local tpl = findTemplate(Defs.MODEL)
 	if not tpl then
 		warn(LOG .. " шаблон «" .. Defs.MODEL .. "» не найден в ReplicatedStorage/Workspace")
@@ -1029,15 +1019,13 @@ placeEvent.OnServerEvent:Connect(function(player, cf)
 		return
 	end
 
-	-- рядом с игроком: чужие клики с другого конца карты не принимаем
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp or (hrp.Position - cf.Position).Magnitude > 80 then return end
-
-	local _, size = tpl:GetBoundingBox()
-	local ok, why = spotOK(cf, size, { char })
-	if not ok then
-		placeEvent:FireClient(player, "denied", why)
+	if type(_G.OilRigSpotOK) ~= "function" then
+		placeEvent:FireClient(player, "denied", "проверка места ещё не готова, попробуй через секунду")
+		return
+	end
+	local cf, why, size = _G.OilRigSpotOK(player, tpl, Defs.SINK, x, z, rot)
+	if not cf then
+		if why then placeEvent:FireClient(player, "denied", why) end
 		return
 	end
 	-- строить можно только на освобождённом острове (владелец: сначала пираты)

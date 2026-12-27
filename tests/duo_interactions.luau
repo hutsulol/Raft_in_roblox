@@ -66,8 +66,12 @@ env.task = { spawn = function(fn)
 	assert(coroutine.resume(t))
 end, wait = coroutine.yield }
 env.notifyEvent = { FireClient = function() end }
-env.OilCanister = { REACH = 8, POUR_RATE = 10, POUR_TICK = 1 }
-local begin, finish = luau.load(section("OilCanisterSystem", "local pouring = {}", "local function armPrompt")
+local now = 0
+env.os = { clock = function() return now end }
+env.OilCanister = luau.load(fs.readFile("src/ReplicatedStorage/OilCanister.lua"),
+	{ environment = { Color3 = require("@lune/roblox").Color3 } })()
+env.OilCanister.REACH, env.OilCanister.POUR_RATE, env.OilCanister.POUR_TICK = 8, 10, 1
+local begin, finish = luau.load(section("OilCanisterSystem", "local pouring = {}", "local function makePrompt")
 	.. "\nreturn startPour, stopPour", { environment = env })()
 local function vessel(n)
 	return { get = function() return n end, set = function(v) n = v end,
@@ -76,8 +80,13 @@ end
 local tank, first, second = vessel(50), vessel(0), vessel(0)
 begin(item, a, item, tank, first, {})
 begin(item, b, item, tank, second, {})
+assert(tank.get() == 50)
+now = 1
 finish(item, a)
 assert(coroutine.resume(threads[1]))
+assert(coroutine.resume(threads[2]))
+assert(tank.get() == 30 and first.get() == 10 and second.get() == 10)
+now = 2
 assert(coroutine.resume(threads[2]))
 assert(tank.get() == 20 and first.get() == 10 and second.get() == 20)
 b.Parent = false

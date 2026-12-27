@@ -44,23 +44,6 @@ local function initCanister(tool)
 	end
 end
 
--- Канистру берём и из рук, и из рюкзака: доставать её ради заправки незачем.
-local function anyCanister(player)
-	local char = player.Character
-	if char then
-		for _, t in ipairs(char:GetChildren()) do
-			if OilCanister.isCanister(t) then return t end
-		end
-	end
-	local bp = player:FindFirstChildOfClass("Backpack")
-	if bp then
-		for _, t in ipairs(bp:GetChildren()) do
-			if OilCanister.isCanister(t) then return t end
-		end
-	end
-	return nil
-end
-
 -- ═══════════ ёмкости ═══════════
 -- Единый интерфейс для всего, что может отдавать и принимать топливо: так один и
 -- тот же цикл перелива обслуживает и «с катера в канистру», и «из канистры в бак».
@@ -102,6 +85,7 @@ local function stopPour(prompt, player, reason)
 	if not state or state.prompt ~= prompt then return end
 	pouring[player] = nil
 	if not player.Parent then return end
+	state.tick() -- остаток времени с последней порции до отпускания
 	if state.moved > 0 then
 		notifyEvent:FireClient(state.player, state.okKind, math.floor(state.moved))
 	elseif reason then
@@ -124,37 +108,32 @@ local function startPour(prompt, player, part, src, dst, kinds)
 	end
 
 	local state = { player = player, prompt = prompt, moved = 0, okKind = kinds.ok }
+	local started = os.clock()
+	function state.tick()
+		local char = player.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not (player.Parent and part.Parent and hrp and src.alive() and dst.alive()) then return false end
+		if (hrp.Position - part.Position).Magnitude > OilCanister.REACH + 4 then return false end
+
+		local left, room = src.get(), dst.room()
+		local step = OilCanister.pourStep(os.clock() - started, state.moved, left, room)
+		if step > 0 then
+			src.set(left - step)
+			dst.set(dst.get() + step)
+			state.moved += step
+		end
+		return left > step and room > step
+	end
 	pouring[player] = state
 
 	task.spawn(function()
 		while pouring[player] == state do
-			-- отошёл — перелив прекращается сам, не дожидаясь отпускания кнопки
-			local char = player.Character
-			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if not (player.Parent and part.Parent and hrp and src.alive() and dst.alive()) then break end
-			if (hrp.Position - part.Position).Magnitude > OilCanister.REACH + 4 then break end
-
-			local step = math.min(OilCanister.POUR_RATE * OilCanister.POUR_TICK,
-				src.get(), dst.room())
-			if step <= 0 then
-				-- важно, ЧТО именно кончилось: пусто в источнике или полно в приёмнике
-				stopPour(prompt, player, (src.get() <= 0) and kinds.empty or kinds.full)
-				return
-			end
-			src.set(src.get() - step)
-			dst.set(dst.get() + step)
-			state.moved += step
 			task.wait(OilCanister.POUR_TICK)
+			if pouring[player] == state and not state.tick() then
+				stopPour(prompt, player, (src.get() <= 0) and kinds.empty or (dst.room() <= 0 and kinds.full))
+			end
 		end
-		if pouring[player] == state then stopPour(prompt, player) end
 	end)
-end
-
--- Кольцо подсказки заводим ровно на время перелива: сколько реально перельётся.
--- Тогда полное кольцо честно значит «больше не влезет / больше нечего лить».
-local function armPrompt(prompt, src, dst)
-	local ml = math.min(src.get(), dst.room())
-	prompt.HoldDuration = math.clamp(ml / OilCanister.POUR_RATE, 0.3, 10)
 end
 
 local function makePrompt(part, actionText, objectText)
@@ -162,7 +141,7 @@ local function makePrompt(part, actionText, objectText)
 	prompt.Name = "OilPrompt"
 	prompt.ActionText = actionText
 	prompt.ObjectText = objectText
-	prompt.HoldDuration = 2
+	prompt.HoldDuration = OilCanister.CAPACITY / OilCanister.POUR_RATE
 	prompt.MaxActivationDistance = OilCanister.REACH
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = part
@@ -191,12 +170,8 @@ local function setupSource(source)
 	local src = boatCanVessel(source)
 	local KINDS = { ok = "filled", empty = "empty_source", full = "full" }
 
-	prompt.PromptShown:Connect(function(player)
-		local tool = anyCanister(player)
-		armPrompt(prompt, src, tool and canisterVessel(tool) or { room = function() return 0 end })
-	end)
 	prompt.PromptButtonHoldBegan:Connect(function(player)
-		local tool = anyCanister(player)
+		local tool = OilCanister.findCanister(player, true)
 		if not tool then notifyEvent:FireClient(player, "no_canister") return end
 		startPour(prompt, player, part, src, canisterVessel(tool), KINDS)
 	end)
@@ -278,20 +253,6 @@ local function setupTank(tank)
 		}
 	end
 	local FLAME_KINDS = { ok = "flame_filled", empty = "tank_empty", full = "flame_full" }
-
-	prompt.PromptShown:Connect(function(player)
-		local mode = modeOf(player)
-		if mode == "flame" then
-			prompt.ActionText = "Заправить огнемёт"
-			armPrompt(prompt, dst, flameVessel(heldNamed(player, "Flamethrower")))
-		elseif mode == "canister" then
-			prompt.ActionText = OilCanister.TANK_PROMPT
-			armPrompt(prompt, canisterVessel(heldNamed(player, OilCanister.TOOL_NAME)), dst)
-		else
-			prompt.ActionText = "Возьми в руки канистру или огнемёт"
-			prompt.HoldDuration = 0
-		end
-	end)
 
 	prompt.PromptButtonHoldBegan:Connect(function(player)
 		local mode = modeOf(player)

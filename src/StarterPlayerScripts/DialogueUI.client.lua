@@ -746,13 +746,16 @@ local advance   -- forward declaration
      не листается, не закрывается и не сменяется другим — что бы ни случилось
      (клик по окну, допечатка, повторный запуск с сервера). Снимает только
      нажатие на саму плашку. ]]
-local claimPending = false
+local claimPending
+local choices, choice = {}, 1
 local dialogueQueue = {}   -- ключи, которые ждут, пока закроется текущий диалог
 local claimedKeys = {}   -- [ключ] = true: награду из этого диалога уже забрали — повтор не играем
 
 local claimPill = require(ReplicatedStorage:WaitForChild("ClaimRewardPill")).new(plate, function() return uiScale.Scale end)
 
 local function clearOptions()
+	table.clear(choices)
+	choice = 1
 	claimPill:Hide()
 	optionsRow.Visible = false
 	for _, c in ipairs(optionsRow:GetChildren()) do
@@ -767,9 +770,8 @@ local function showOptions(options)
 	     незаметной и поднимала окно диалога. ]]
 	for _, opt in ipairs(options) do
 		if opt.claim then
-			claimPending = true
-			claimPill:Show(function()
-				claimPending = false
+			claimPending = function()
+				claimPending = nil
 				claimedKeys[currentKey] = true   -- эту речь с наградой больше не показываем
 				for i = #dialogueQueue, 1, -1 do
 					if dialogueQueue[i] == currentKey then table.remove(dialogueQueue, i) end
@@ -777,7 +779,8 @@ local function showOptions(options)
 				remote:FireServer("claim", currentKey, lineIndex, table.find(options, opt))
 				clearOptions()
 				advance(opt.next)
-			end)
+			end
+			claimPill:Show(claimPending)
 			return
 		end
 	end
@@ -797,13 +800,13 @@ local function showOptions(options)
 			Rotation = 90, Color = ColorSequence.new(BTN_TOP, BTN_BOT),
 		}, btn)
 		new("UIStroke", { Color = BTN_EDGE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
-		btn.Activated:Connect(function()
-			-- «Забрать награду»: выдачу решает сервер (DialogueService → _G.OnDialogueClaim)
-			if opt.claim then remote:FireServer("claim", currentKey, lineIndex, i) end
+		local function choose()
 			if opt.planReply then ReplicatedStorage.QuestState:FireServer("radioReply", opt.planReply) end
 			clearOptions()
 			advance(opt.next)
-		end)
+		end
+		choices[i] = { button = btn, choose = choose }
+		btn.Activated:Connect(choose)
 	end
 	optionsRow.Visible = true
 	optionsScale.Scale = 0.5
@@ -895,7 +898,7 @@ function advance(explicitNext)
 end
 
 -- клик по окну: печатает мгновенно либо листает дальше
-plate.Activated:Connect(function()
+local function readLine()
 	if not column.Visible then return end
 	if typing then
 		typeToken += 1        -- обрываем печать…
@@ -905,7 +908,53 @@ plate.Activated:Connect(function()
 	if optionsRow.Visible then return end   -- у вопроса обязателен выбор ответа
 	if claimPill:IsShown() then return end   -- награду забирают плашкой над окном
 	advance(nil)
-end)
+end
+plate.Activated:Connect(readLine)
+
+-- Фокус геймпада не делает реплику модальным окном для мыши.
+_G.DialoguePadFocus = function()
+	if not gui.Enabled or not column.Visible then return nil end
+	if claimPending then return claimPill.btn end
+	return choices[choice] and choices[choice].button or plate
+end
+
+do
+	local stickHeld = false
+	local function input(_, state, key)
+		if not _G.DialoguePadFocus() then
+			stickHeld = false
+			return Enum.ContextActionResult.Pass
+		end
+		local code, step = key.KeyCode, 0
+		-- Рация говорит и в бою: пока выбирать нечего, ходьба остаётся игроку.
+		if code ~= Enum.KeyCode.ButtonA and #choices == 0 then
+			stickHeld = false
+			return Enum.ContextActionResult.Pass
+		end
+		if code == Enum.KeyCode.Thumbstick1 then
+			local p = key.Position
+			if p.Magnitude < 0.35 then stickHeld = false end
+			if not stickHeld and p.Magnitude > 0.65 then
+				stickHeld = true
+				step = math.abs(p.X) > math.abs(p.Y) and math.sign(p.X) or -math.sign(p.Y)
+			end
+		elseif state == Enum.UserInputState.Begin then
+			if code == Enum.KeyCode.ButtonA then
+				if claimPending then claimPending()
+				elseif choices[choice] then choices[choice].choose()
+				else readLine() end
+			else
+				step = (code == Enum.KeyCode.DPadLeft or code == Enum.KeyCode.DPadUp) and -1 or 1
+			end
+		end
+		if step ~= 0 and #choices > 0 then choice = (choice - 1 + step) % #choices + 1 end
+		return Enum.ContextActionResult.Sink
+	end
+	-- Выше меню молотка, прыжка и движения персонажа.
+	game:GetService("ContextActionService"):BindActionAtPriority("DialoguePad", input, false, 3300,
+		Enum.KeyCode.ButtonA, Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown,
+		Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight, Enum.KeyCode.Thumbstick1)
+end
 
 -- ── запуск ──
 --[[ ⚠️ ИДУЩИЙ ДИАЛОГ НЕ ПЕРЕБИВАЕМ. Один и тот же разговор запускают несколько

@@ -2280,27 +2280,23 @@ end
 
 -- ═══════════ постановка ═══════════
 
-placeEvent.OnServerEvent:Connect(function(player, cf)
+placeEvent.OnServerEvent:Connect(function(player, x, z, rot)
 	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
-	if typeof(cf) ~= "CFrame" then return end
+	if typeof(x) ~= "number" then return end
 	local tpl = (findTemplate(Defs.MODEL) or findTemplate(Defs.MODEL_ALT))
 	if not tpl then
 		warn(LOG .. " шаблон «" .. Defs.MODEL .. "» не найден в ReplicatedStorage/Workspace")
 		placeEvent:FireClient(player, "denied", "модель фермы не найдена")
 		return
 	end
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp or (hrp.Position - cf.Position).Magnitude > 80 then return end
 	if type(_G.OilRigSpotOK) ~= "function" then
 		placeEvent:FireClient(player, "denied", "проверка места ещё не готова, попробуй через секунду")
 		return
 	end
 	-- вся площадь фермы, включая ограду и фонари — это габарит модели целиком
-	local _, size = tpl:GetBoundingBox()
-	local ok, why = _G.OilRigSpotOK(cf, size, { char }, Defs.FLAT_TOL)
-	if not ok then
-		placeEvent:FireClient(player, "denied", why)
+	local cf, why, size = _G.OilRigSpotOK(player, tpl, Defs.SINK, x, z, rot, Defs.FLAT_TOL)
+	if not cf then
+		if why then placeEvent:FireClient(player, "denied", why) end
 		return
 	end
 	do

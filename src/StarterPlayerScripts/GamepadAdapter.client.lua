@@ -99,6 +99,20 @@ end
 local padMode = false
 local selectedFor = nil   -- окно, в котором мы уже поставили выделение
 
+-- У диалога свой обработчик A. Штатный SelectedObject нажал бы кнопку ещё раз.
+local focus = Instance.new("Frame")
+focus.BackgroundTransparency = 1
+focus.Visible = false
+focus.Parent = gui
+local border = Instance.new("UIStroke")
+border.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+border.Color = Color3.fromRGB(142, 205, 246)
+border.Thickness = 3
+border.Parent = focus
+local rounding = Instance.new("UICorner")
+rounding.CornerRadius = UDim.new(0, 12)
+rounding.Parent = focus
+
 RunService.RenderStepped:Connect(function()
 	local active = GamepadInput.active()
 	if active ~= padMode then
@@ -112,6 +126,20 @@ RunService.RenderStepped:Connect(function()
 	end
 	if not padMode then return end
 
+	local button = _G.DialoguePadFocus and _G.DialoguePadFocus()
+	focus.Visible = button ~= nil
+	ring.Visible = not button
+	if button then
+		selectedFor = nil
+		if GuiService.SelectedObject then GuiService.SelectedObject = nil end
+		gui.Enabled = true
+		gui.DisplayOrder = 41
+		local p, s = button.AbsolutePosition, button.AbsoluteSize
+		focus.Position = UDim2.fromOffset(p.X - 3, p.Y - 3)
+		focus.Size = UDim2.fromOffset(s.X + 6, s.Y + 6)
+		return
+	end
+	gui.DisplayOrder = 5
 	local modal = anyModalOpen()
 	if modal then
 		-- курсор отдаём разблокировщику, прицел прячем: в меню он лишний

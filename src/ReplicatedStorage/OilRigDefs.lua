@@ -13,6 +13,7 @@ OilRig.COST = 12
 OilRig.COST_TYPE = "Log"
 
 OilRig.STATION   = "OilRig_station"   -- модель постройки
+OilRig.SINK      = 3.9               -- сваи уходят в землю на 1,3 м при масштабе ×3
 OilRig.WORKER    = "OilMan"           -- шаблон рабочего
 OilRig.TOOL      = "Oil_Tool"         -- бур, лежит внутри рабочего
 
@@ -21,6 +22,15 @@ OilRig.TOOL      = "Oil_Tool"         -- бур, лежит внутри раб�
 -- воду. Ставить вышку на такую нельзя — она окажется по колено в море.
 OilRig.TILE_PREFIX = "Island_terrain"
 OilRig.WATER_CLEAR = 1.5   -- на столько студов настил должен быть выше воды
+
+function OilRig.bottomDrop(model)
+	local box, size = model:GetBoundingBox()
+	return model:GetPivot().Position.Y - (box.Position.Y - size.Y * 0.5), size
+end
+
+function OilRig.placementCF(point, drop, sink, rot)
+	return CFrame.new(point + Vector3.new(0, drop - sink, 0)) * CFrame.Angles(0, math.rad(rot * 90), 0)
+end
 
 -- ⚠️ ДЕКОР НЕ СЧИТАЕТСЯ ЗАНЯТЫМ МЕСТОМ.
 -- Проверка «в габарите ничего постороннего» ловила ЛЮБУЮ деталь, и поставить

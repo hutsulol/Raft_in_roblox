@@ -1082,7 +1082,7 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 
 	if buildType == "dock3" then
 		-- ПРИЧАЛ С ЛОДКОЙ: по размеру равен ТРЁМ клеткам пола и встаёт вместо них.
-		-- Клик приходит по СРЕДНЕЙ клетке, две остальные лежат вдоль оси span.
+		-- Клик приходит по первой клетке, остальные лежат вдоль оси настила.
 		local gridX, gridZ, rotArg = ...
 		if type(gridX) ~= "number" or type(gridZ) ~= "number" then return end
 		local rot = math.round(tonumber(rotArg) or 0) % 4
@@ -1098,6 +1098,8 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 		-- геометрия. Молча возвращаться нельзя — со стороны это «клик не работает».
 		local dTop, dax, daz, ddx, ddz, dsteps, dW, dH = dockMetrics(template)
 		local cells = dockCells(template, gx, gz, rot)
+		local px, pz = getGridPhase(raft, GRID_SIZE)
+		local deck = require(rs.FishingSpotGrid).deckFrame(raft, px + FLOOR_FINE_X, pz + FLOOR_FINE_Z, deckCenterRestY(raft))
 		local offsets = getFloorOffsets(raft)
 		local touches = false
 		for _, c in ipairs(cells) do
@@ -1105,6 +1107,9 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 				warn(("[Причал] клетка (%d,%d) занята — не ставлю"):format(c[1], c[2]))
 				return
 			end
+			local pos = deck:PointToWorldSpace(Vector3.new(c[1] * GRID_SIZE, 0, c[2] * GRID_SIZE))
+			if typeof(_G.FishingFrontReserved) == "function" and _G.FishingFrontReserved(pos) then return end
+			if typeof(_G.MerchantYachtBlocks) == "function" and _G.MerchantYachtBlocks(pos) then return end
 			if isFloorAdjacent(offsets, c[1], c[2]) then touches = true end
 		end
 		if not touches then
