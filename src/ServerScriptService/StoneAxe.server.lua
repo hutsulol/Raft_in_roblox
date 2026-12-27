@@ -129,6 +129,7 @@ chopTreeEvent.Name = "ChopTree"
 chopTreeEvent.Parent = rs
 
 local inventoryCraftEvent = rs:WaitForChild("InventoryCraft")
+local giveCraftedTool = require(script.Parent:WaitForChild("GiveCraftedTool"))
 
 -- ─── Tag choppable tree models ───
 local function tagTreesInModel(rootModel)
@@ -330,18 +331,13 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 		cloned:Destroy()
 	end
 
-	if _G.GiveToolOrDrop then
-		_G.GiveToolOrDrop(player, tool)
-	else
-		local backpack = player:FindFirstChild("Backpack")
-		if backpack then tool.Parent = backpack end
-	end
+	local craftHintId = giveCraftedTool(player, tool)
 
 	if _G.SendInventory then
 		_G.SendInventory(player)
 	end
 
-	inventoryCraftEvent:FireClient(player, "success", "Stone_Axe")
+	inventoryCraftEvent:FireClient(player, "success", "Stone_Axe", craftHintId)
 end)
 
 --[[ ─── ТРЯСКА ОТ УДАРА ───

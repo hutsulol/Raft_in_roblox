@@ -5,6 +5,7 @@ local print, warn = (function() local RS = game:GetService("RunService") if RS:I
 -- по центру высоты экрана, сами исчезают. Собрано через дизайн-модуль UITheme.
 --
 -- API:  _G.Notify({ title = "...", body = "...", type = "info", icon = "👥", duration = 4.5 })
+--       hintText() → текущий текст или nil: одна тихая подсказка, уступает уведомлениям.
 --       icon принимает и ИМЯ из справочника ниже: icon = "backpack" / "ok" / "no" / "warn".
 --   type: info(синий) | unlock(фиолет) | success(зелёный) | reward(золото) | warn(красный)
 -- Тест: клавиша N показывает три демо-уведомления.
@@ -15,6 +16,7 @@ local TweenService       = game:GetService("TweenService")
 local UserInputService   = game:GetService("UserInputService")
 
 local UITheme = require(ReplicatedStorage:WaitForChild("UITheme"))
+local QuestHudPlacement = require(ReplicatedStorage:WaitForChild("QuestHudPlacement"))
 
 local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -145,16 +147,54 @@ local function playNotifySound()
 	pcall(function() notifySound:Play() end)
 end
 
+-- Подсказка занимает угол только пока он свободен. На узком экране
+-- сдвигаем её ниже видимых баннеров, не меняя положения самих подсказок.
+local function hintOffset()
+	if not screenGui.Enabled or container:FindFirstChild("Slot") then return nil end
+	local origin, width = container.AbsolutePosition, container.AbsoluteSize.X
+	if width <= 0 then return nil end
+	local scale = width / CARD_WIDTH
+	local rects = QuestHudPlacement.hintRects(playerGui, origin)
+	for _, gui in ipairs(playerGui:GetChildren()) do
+		if gui:IsA("ScreenGui") and gui.Enabled and (gui.Name:find("Hint") or gui.Name == "QuestIntroduction"
+			or gui.Name == "QuestTrackerGui" or gui.Name == "HotbarGui"
+			or gui.Name == "InventoryNotify" or gui.Name == "InventoryTooltip" or gui.Name == "OnboardingTooltipGui") then
+			local root = gui:FindFirstChild("Stack") or gui
+			for _, obj in ipairs(root:GetChildren()) do
+				if obj:IsA("GuiObject") and obj.Visible and obj.Name ~= "QuestSafeArea" and obj.AbsoluteSize.Y > 0 then
+					local p, s = obj.AbsolutePosition - origin, obj.AbsoluteSize
+					table.insert(rects, { x = p.X, y = p.Y, w = s.X, h = s.Y })
+				end
+			end
+		end
+	end
+	table.sort(rects, function(a, b) return a.y < b.y end)
+	local y, height = 0, CARD_HEIGHT * scale
+	for _, r in ipairs(rects) do
+		if r.x < width + 10 and r.x + r.w > -10 and r.y < y + height + 10 then
+			y = math.max(y, r.y + r.h + 10)
+		end
+	end
+	if y + height > screenGui.AbsolutePosition.Y + screenGui.AbsoluteSize.Y - origin.Y - 10 then return nil end
+	return y / scale
+end
+
+local activeHint
 local function pushCard(opts)
 	opts = opts or {}
 	local nType = opts.type or "info"
-	playNotifySound()
+	local isHint = type(opts.hintText) == "function"
+	if activeHint then
+		if isHint then activeHint:Destroy() else activeHint.Visible = false end
+	end
+	if not isHint then playNotifySound() end
 	local colors = UITheme.Notif[nType] or UITheme.Notif.info
 	order += 1
 
 	-- Слот держит место в стопке; карточка внутри выезжает справа.
 	local slot = Instance.new("Frame")
-	slot.Name = "Slot"
+	slot.Name = isHint and "HintSlot" or "Slot"
+	slot.Visible = not isHint
 	slot.BackgroundTransparency = 1
 	slot.Size = UDim2.fromOffset(CARD_WIDTH, CARD_HEIGHT)
 	slot.LayoutOrder = order
@@ -217,13 +257,39 @@ local function pushCard(opts)
 		})
 		title.AutomaticSize = Enum.AutomaticSize.Y
 	end
-	if opts.body and opts.body ~= "" then
-		local body = UITheme.label({
+	local body
+	if isHint or (opts.body and opts.body ~= "") then
+		body = UITheme.label({
 			text = opts.body, font = UITheme.FONT_BODY, textSize = 14,
 			textColor = Color3.fromRGB(235, 240, 245),
 			size = UDim2.new(1, 0, 0, 0), parent = textCol, zindex = 2, layoutOrder = 2,
 		})
 		body.AutomaticSize = Enum.AutomaticSize.Y
+	end
+
+	-- Время чтения идёт только пока карточка видна. Новый крафт заменяет
+	-- предыдущий; nil из hintText снимает подсказку сразу после экипировки.
+	if isHint then
+		activeHint = slot
+		local remaining = opts.duration or DEFAULT_DURATION
+		local deadline = os.clock() + remaining + 5
+		task.spawn(function()
+			while slot.Parent and remaining > 0 and os.clock() < deadline do
+				local text = opts.hintText()
+				if not text then break end
+				local offset = hintOffset()
+				slot.Visible = offset ~= nil
+				if offset then
+					card.Position = UDim2.fromOffset(0, offset)
+					body.Text = text
+				end
+				local elapsed = task.wait(0.1)
+				if offset then remaining -= elapsed end
+			end
+			if activeHint == slot then activeHint = nil end
+			slot:Destroy()
+		end)
+		return
 	end
 
 	-- выезд справа

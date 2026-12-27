@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 -- ⚠️ Геймпад: что считать кликом и клавишей — одно правило на все файлы (GamepadInput).
 local GamepadInput = require(game:GetService("ReplicatedStorage"):WaitForChild("GamepadInput"))
+local CraftedToolHint = require(ReplicatedStorage:WaitForChild("CraftedToolHint"))
 local UISounds = require(game:GetService("ReplicatedStorage"):WaitForChild("UISounds"))
 local TweenService = game:GetService("TweenService")
 local StarterGui = game:GetService("StarterGui")
@@ -2929,6 +2930,7 @@ local function buildUI(animateOpen)
 	backdrop.BackgroundTransparency = 1
 	backdrop.Text = ""
 	backdrop.AutoButtonColor = false
+	backdrop.Selectable = false -- геймпад начинает с кнопок меню, а не с подложки
 	backdrop.ZIndex = 0
 	backdrop.Parent = screenGui
 	-- Обычные фреймы панелей клик не поглощают — он доходит до подложки. Поэтому
@@ -3001,6 +3003,22 @@ local function buildUI(animateOpen)
 		gridSlotVisuals[i] = { button = slot }
 
 		local globalIdx = HOTBAR_SLOTS + i
+
+		-- A на инструменте в сетке заменяет перетаскивание. Shift-перенос
+		-- здесь не подходит: при открытом сундуке он отдаёт предмет в сундук.
+		slot.Activated:Connect(function(input)
+			if not input or not GamepadInput.isGamepadType(input.UserInputType) then return end
+			if input.KeyCode ~= Enum.KeyCode.ButtonA or not isOpen or isSlotLocked(globalIdx)
+				or isHoverBlockingOverlayOpen() or dragState.active then return end
+			local data = slotData[globalIdx]
+			if not data or data.type ~= "tool" or not data.toolInst then return end
+			local target = CraftedToolHint.padTarget(slotData, HOTBAR_SLOTS)
+			unequipShadowedTool(data)
+			unequipShadowedTool(slotData[target])
+			slotData[target], slotData[globalIdx] = data, slotData[target]
+			renderAllSlots()
+			syncSlotLayoutToServer()
+		end)
 
 		slot.MouseEnter:Connect(function()
 			if isSlotLocked(globalIdx) then return end
@@ -3312,6 +3330,49 @@ UserInputService.InputEnded:Connect(function(input)
 end)
 
 -- ─── Events ───
+
+do
+	local hints = CraftedToolHint.new()
+	local Hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+
+	-- Учитываем и инструменты, взятые до крафта или не через хотбар.
+	local function watchCharacter(char)
+		local function equipped(child)
+			if child:IsA("Tool") then hints:equip(child.Name) end
+		end
+		char.ChildAdded:Connect(equipped)
+		for _, child in ipairs(char:GetChildren()) do equipped(child) end
+	end
+	player.CharacterAdded:Connect(watchCharacter)
+	if player.Character then watchCharacter(player.Character) end
+
+	inventoryCraftEvent.OnClientEvent:Connect(function(action, name, id)
+		if action ~= "success" then return end
+		local request = hints:start(name, id)
+		if not request then return end
+
+		local function hintText()
+			if hints.current ~= request then return nil end
+			local slot = CraftedToolHint.findSlot(slotData, maxWritableSlot(), player:FindFirstChild("Backpack"), id)
+			if not slot then return nil end
+			local touch = Hud.isPhone() or UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+			local device = GamepadInput.active() and "pad" or (touch and "touch" or "pc")
+			return ItemNamesRu.localize(CraftedToolHint.text(slot, slotData, HOTBAR_SLOTS, device))
+		end
+
+		-- success может опередить и репликацию, и пересборку slotData.
+		local deadline = os.clock() + 5
+		while hints.current == request and os.clock() < deadline do
+			local text = hintText()
+			if text and _G.Notify then
+				_G.Notify({ title = getDisplayName({ name = name }), icon = "backpack",
+					body = text, hintText = hintText, duration = 5 })
+				return
+			end
+			task.wait(0.1)
+		end
+	end)
+end
 
 inventoryEvent.OnClientEvent:Connect(function(inv)
 	inventory = inv
