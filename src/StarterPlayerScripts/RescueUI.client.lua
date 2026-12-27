@@ -65,21 +65,26 @@ UIS.InputEnded:Connect(function(input) if input.KeyCode == Enum.KeyCode.ButtonB 
 UIS.WindowFocusReleased:Connect(function() holding = nil end)
 UIS.GamepadDisconnected:Connect(function() holding = nil end)
 
--- Dead запрещает владелец персонажа, то есть этот клиент
-local function bind(char)
+-- Dead запрещает каждый клиент и у всех персонажей: иначе экран товарища, увидев
+-- здоровье 0, отключает упавшему суставы, и тело остаётся в море, а плот уезжает
+local function bind(player, char)
 	local hum = char:WaitForChild("Humanoid", 10)
 	if not hum then return end
 	local function apply()
 		hum:SetStateEnabled(Enum.HumanoidStateType.Dead, char:GetAttribute("RescueOn") ~= true)
-		if char:GetAttribute("RescueOn") == false and hum.Health <= 0 then
+		if player == me and char:GetAttribute("RescueOn") == false and hum.Health <= 0 then
 			hum:ChangeState(Enum.HumanoidStateType.Dead)
 		end
 	end
 	apply()
 	char:GetAttributeChangedSignal("RescueOn"):Connect(apply)
 end
-me.CharacterAdded:Connect(bind)
-if me.Character then task.spawn(bind, me.Character) end
+local function follow(player)
+	player.CharacterAdded:Connect(function(char) bind(player, char) end)
+	if player.Character then task.spawn(bind, player, player.Character) end
+end
+Players.PlayerAdded:Connect(follow)
+for _, p in Players:GetPlayers() do follow(p) end
 
 local tags = {}
 local function drawTag(p, char, state)

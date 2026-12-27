@@ -65,7 +65,7 @@ local function toast(text)
 
 	local lbl = Instance.new("TextLabel")
 	lbl.AnchorPoint = Vector2.new(0.5, 0.5)
-	lbl.Position = UDim2.fromScale(0.5, 0.72)
+	lbl.Position = UDim2.fromScale(0.5, 0.26)   -- снизу подсказки инструментов и окно реплик
 	lbl.Size = UDim2.fromOffset(720, 50)
 	lbl.BackgroundTransparency = 1
 	lbl.Font = Enum.Font.GothamBold
@@ -223,6 +223,12 @@ sceneEvent.OnClientEvent:Connect(function(kind, islandPos)
 			char:WaitForChild("HumanoidRootPart", 5)
 		end
 		task.wait(0.6)
+		-- после налёта две островные сцены могут стартовать разом: камеру берём по очереди
+		local untilFree = os.clock() + 90
+		while os.clock() < untilFree and (Workspace:GetAttribute("PoisonCoveCutscenePlaying")
+			or Workspace.CurrentCamera.CameraType ~= Enum.CameraType.Custom) do
+			task.wait(0.2)
+		end
 		playCutscene(islandPos)
 	end)
 end)

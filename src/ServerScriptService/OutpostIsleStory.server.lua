@@ -469,6 +469,7 @@ end
      всем деталям плота, а PrimaryPart у него гуляет по мере пристроек. Запасной
      путь через PrimaryPart оставлен на случай, если ShipCombat ещё не поднялся:
      без него сторож молчал бы вечно и катсцена не сыграла бы вовсе. ]]
+local RaidWatch = require(game:GetService("ReplicatedStorage"):WaitForChild("RaidWatch"))
 local cutscenePlayed = false
 local questAnnounced = false
 
@@ -480,7 +481,7 @@ function armCutscene(target)
 				or (raft and raft.PrimaryPart and raft.PrimaryPart.Position)
 			if center then
 				local flat = Vector3.new(center.X - target.X, 0, center.Z - target.Z)
-				if flat.Magnitude <= CUTSCENE_DIST then
+				if flat.Magnitude <= CUTSCENE_DIST and not RaidWatch.active() then
 					cutscenePlayed = true
 					print((LOG .. " плот подошёл на %.0f студов — играем катсцену")
 						:format(flat.Magnitude))

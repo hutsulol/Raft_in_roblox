@@ -405,6 +405,8 @@ local function fall(player, char, hum)
 
 	if not anyRescuer() then die(s, "спасать некому") return end
 
+	-- при запрещённом Dead сильный удар уводит здоровье в минус (в Roblox было -900)
+	if hum.Health ~= 0 then hum.Health = 0 end
 	hum.Sit = false
 	if char:GetAttribute("Sleeping") then
 		hum.Jump = true   -- кровать отпускает лежащего по прыжку

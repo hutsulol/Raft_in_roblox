@@ -16,6 +16,7 @@ local Assets = ReplicatedStorage:WaitForChild("StartCoveCharacterAssets")
 local PirateFace = require(Assets:WaitForChild("PirateFace"))
 local PrisonerFace = require(Assets:WaitForChild("PrisonerFace"))
 local RadioScene = require(ReplicatedStorage:WaitForChild("PoisonCoveRadioScene"))
+local RaidWatch = require(ReplicatedStorage:WaitForChild("RaidWatch"))
 
 local player = Players.LocalPlayer
 local ISLAND_NAME = "StartIsle_SCENE"
@@ -754,6 +755,7 @@ local function watch(dt)
 	end
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then return end
+	if RaidWatch.active() then seen = 0 return end
 	local looking, dist = looksAtIsland(cam)
 	seen = looking and seen + step or 0
 	if seen >= SEE_HOLD or dist < NEAR_FORCE then play() end
