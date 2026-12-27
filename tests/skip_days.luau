@@ -99,7 +99,9 @@ run(source("RaftFarmService", "local function setAttr", "local function night")
 	.. source("RaftFarmService", "local function farmWage", "local function spawnWorker")
 	.. source("RaftFarmService", "local function settleFarm", "-- ═══════════ жизнь дома"))
 env.finish, env.publish = function() end, function() end
-run(source("DayNightCircle", "_G.GetDayClock =", "\npublish()"))
+env.workspace = object({ WaveClearedNight = 5 })
+local wave = env.workspace
+run(source("DayNightCircle", "_G.StartNightNow =", "\npublish()"))
 local fire = remote.OnServerEvent.fire
 guest.CanSetDayTime = true
 fire(guest, "skipDays", 29)
@@ -164,3 +166,55 @@ api.SetRunDaysBase(admin, days)
 restore(admin, data, true)
 assert(value == 51 and api.GetDayClock() == data.dayClock and hunger[admin] == 0 and api.GetRunDays(admin) == 8)
 print("OK 23:00, отсутствие фермера и восстановление дня, часов, сытости и зачёта забега")
+
+local frost = 0
+api.SetSecretWave = function(kind) assert(kind == "frost") frost += 1 return true end
+dc.Skipped = nil
+local oldDay, oldClock, oldChanges = value, api.GetDayClock(), changed
+fire(admin, "startNight", 50)
+fire(admin, "startNight", 67)
+assert(not dc.Skipped and value == oldDay and api.GetDayClock() == oldClock and changed == oldChanges and frost == 0)
+assert(wave.WaveClearedNight == 5)
+api.SetDayClock(0)
+for _, day in { -1, 0, 1.5, 1000, math.huge, 0/0, {}, "50" } do fire(admin, "startNight", day) end
+fire(guest, "startNight", 50)
+assert(value == oldDay and not dc.Skipped and api.GetDayClock() == 0)
+local beforeGuest = api.GetRunDays(guest)
+for _, day in { 67, 50, 3 } do
+	api.SetDayClock(0)
+	dc.Skipped = nil
+	fire(admin, "startNight", day)
+	assert(value == (day == 67 and 5 or day) and api.GetDayClock() == clock.day and dc.Skipped)
+	assert(api.GetRunDays(admin) == days and api.GetRunDays(guest) == beforeGuest)
+end
+assert(frost == 1 and wave.WaveClearedNight == 0)
+print("OK отказ ночью, секретная волна, перевод дня вперёд и назад без роста рекорда")
+
+local due = env.Defs.payDue
+assert(due(22.5, 0.5) and due(22.9, 23.95) and due(22, 23))
+assert(due(23.1, 23.2) and not due(23.5, 0.5))
+assert(not due(0.5, 1.5) and not due(5.5, 6.5) and not due(22, 22.9))
+local hour, tick, paid = 22.5, nil, 0
+env.clock = function() return hour end
+env.farms, env.LOG, env.notify = { farm }, "[Ферма]", function() end
+services.RunService.Heartbeat = signal
+env.task = { wait = coroutine.yield, spawn = function(fn)
+	tick = coroutine.wrap(fn)
+	tick()
+end }
+api.HouseFarmers = function() return { { farm = farm.id, id = 7 } } end
+api.FarmNameOf = function() return "Ферма" end
+api.PassiveIncomeAdd = function(owner, amount) assert(owner == admin) paid += amount end
+farm.worker, farm.farmerId = {}, 7
+local runFarm = run(source("FarmSystem", "local function farmerRecord", "local function despawnWorker")
+	.. source("FarmSystem", "local function payFarmerIncome", "local function registerFarm")
+	.. "return runFarm")
+runFarm(farm)
+hour = 0.5
+tick()
+assert(farm.paidDay == value and paid == env.Defs.DAILY_PIRATES)
+hour = 1.5
+tick()
+api.SkipIslandFarmHour(value, 23)
+assert(paid == env.Defs.DAILY_PIRATES)
+print("OK пересечение часа выплаты во сне и обычное окно фермы")

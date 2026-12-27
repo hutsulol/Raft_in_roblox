@@ -166,6 +166,8 @@ function npc:GetPivot() return C.new(target.Position) end
 rs.AxeSwing = { OnServerEvent = event() }
 modules.AxeTools = load("ReplicatedStorage/AxeTools")
 env.task.delay = function(_, fn) delayed = fn end
+local api, feedback, resources, quests = {}, 0, 0, 0
+env._G = api
 load("ServerScriptService/AxeCombat.server")
 local swing = rs.AxeSwing.OnServerEvent.fire
 for left = 2, 0, -1 do
@@ -180,3 +182,54 @@ for left = 2, 0, -1 do
 end
 assert(not axe.Parent and breaks == 2)
 print("Weapon lifecycle OK")
+
+-- Оба настоящих обработчика. В сеть уходит один замах с целью.
+local tree = object("Tree")
+tree.Parent, tree.attrs = world, { Choppable = true, TreeHealth = 5, DropPoolReady = true, DropLog = 5 }
+function tree:IsA(k) return k == "Model" end
+function tree:IsDescendantOf(root) return self.Parent == root end
+function tree:GetPivot() return C.new(0, 0, -5) end
+function tree:Destroy() self.Parent = nil end
+env.typeof = function(v) return if v == tree then "Instance" else typeof(v) end
+world.ChildAdded, world.GetChildren = event(), function() return {} end
+local chop = { OnServerEvent = event(), FireClient = function(_, p, action, drops, hp)
+	feedback += 1
+	assert(p == player and action == "drops" and drops.Log == 1 and hp == 5 - feedback)
+end }
+env.Instance = { new = function(k) assert(k == "RemoteEvent") return chop end }
+env.task.spawn = function() end
+env.warn = error
+modules.AssetFind, modules.GiveCraftedTool = { find = function() end }, {}
+function rs:WaitForChild(k) return if k == "InventoryCraft" then { OnServerEvent = event() } else k end
+function api.AddResourceToInventory(_, _, n) assert(axe.Parent) resources += n end
+function api.OnQuestResource(_, _, n) quests += n end
+load("ServerScriptService/StoneAxe.server")
+assert(not chop.OnServerEvent.fire, "ChopTree не должен принимать удары")
+target, ping = nil, 0.15
+local sent = now
+for i, name in { "Stone_Axe", "Fire_Axe" } do
+	axe.Name, axe.Parent, axe.attrs.Durability = name, char, 1
+	-- RTT 300 мс: замах и цель приходят одновременно.
+	sent += 0.81
+	now = sent + ping
+	swing(player, "AxeChop", tree)
+	swing(player, "AxeChop", tree)
+	assert(axe.Parent and tree.attrs.TreeHealth == 6 - i)
+	now += modules.AxeTools.HIT_DELAY
+	delayed()
+	assert(not axe.Parent and breaks == 2 + i)
+	assert(feedback == i and resources == i and quests == i and tree.attrs.TreeHealth == 5 - i)
+end
+-- Боевой топор деревья не рубит, но замах и износ у него прежние.
+axe.Name, axe.Parent, axe.attrs.Durability = "Axe", char, 5
+now += 1
+swing(player, "AxeChop", tree)
+delayed()
+assert(tree.attrs.TreeHealth == 3 and feedback == 2 and axe.attrs.Durability == 4)
+axe.Name, tree.attrs.TreeHealth, axe.attrs.Durability = "Stone_Axe", 5, 2
+now += 1
+swing(player, "AxeChop", tree)
+char.HumanoidRootPart.Position = V.new(50, 0, 0)
+delayed()
+assert(tree.attrs.TreeHealth == 5 and feedback == 2 and axe.attrs.Durability == 1)
+print("OK рубка, повторы замаха, поломка и дальность в момент удара")

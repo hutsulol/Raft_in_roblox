@@ -703,7 +703,8 @@ function Pirate:setupHealth()
 	-- Просадка здоровья — это ещё и сигнал «по нам стреляют»: катер цепляется за плот
 	-- даже если стрелка никто не видел в своём секторе.
 	local lastHp = self.hum.Health
-	self.hum.HealthChanged:Connect(function(h)
+	self.healthConn = self.hum.HealthChanged:Connect(function(h)
+		if self.overboard then return end
 		if h <= 0 then
 			self:die()
 		elseif h < lastHp - 0.01 then
@@ -1779,8 +1780,9 @@ _G.SpawnPatrolBoat = function(opts)
 	return boat ~= nil, why
 end
 -- боевой катер ночной волны: возвращает модель, WaveDirector ведёт по ней счёт врагов
-_G.SpawnRaidBoat = function(dir, hpMult, dmgMult)
+_G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder)
 	local boat, why = spawnBoat(patrolSpec(), { raid = { dir = dir, hpMult = hpMult, dmgMult = dmgMult } })
+	if boat then boat.raid.onBoarder = onBoarder end
 	return boat and boat.folder, why
 end
 -- рассвет или возрождение плота: катера налёта отворачивают и уходят за горизонт
@@ -1890,7 +1892,12 @@ _G.PirateBoatOverboard = function(model)
 	for _, boat in ipairs(activeBoats) do
 		for i, pirate in ipairs(boat.crew or {}) do
 			if pirate.model == model then
-				if pirate.dead then return false end
+				if pirate.dead or not _G.SwimBoarderFrom then return false end
+				local hum = pirate.hum
+				local hrp = hum.RootPart or model:FindFirstChild("HumanoidRootPart", true)
+				if not hrp or not _G.SwimBoarderFrom(model, boat.spec.drop) then return false end
+				pirate.healthConn:Disconnect()
+				if boat.raid and boat.raid.onBoarder then boat.raid.onBoarder(model) end
 				-- Из экипажа он выходит, а значит Pirate:update (и с ним слежка) больше
 				-- не крутится: переводим бар в режим здоровья прямо сейчас, иначе он
 				-- застынет на шкале слежки навсегда.
@@ -1898,10 +1905,6 @@ _G.PirateBoatOverboard = function(model)
 				pirate.overboard = true
 				pirate:hideAim()
 				table.remove(boat.crew, i)     -- катер больше им не управляет
-
-				local hum = model:FindFirstChildWhichIsA("Humanoid", true)
-				local hrp = (hum and hum.RootPart) or model:FindFirstChild("HumanoidRootPart", true)
-				if not (hum and hrp) then return false end
 
 				-- Прочь от катера: наружу по борту и вверх. Сторону берём по знаку
 				-- его места относительно оси корпуса — так он сигает через
@@ -1928,9 +1931,6 @@ _G.PirateBoatOverboard = function(model)
 				hum.PlatformStand = false
 				hrp.AssemblyLinearVelocity = away * 26 + Vector3.new(0, 34, 0)
 
-				if _G.SwimBoarderFrom then
-					task.defer(_G.SwimBoarderFrom, model)
-				end
 				dbg("горящий охранник прыгнул за борт")
 				return true
 			end

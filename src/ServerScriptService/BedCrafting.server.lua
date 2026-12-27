@@ -160,6 +160,7 @@ local function setupBedBehavior(bedPart)
 	bedPart:SetAttribute("BedWired", true)
 	local currentPlayer = nil
 	local callbackHandler = nil
+	local warnedAt = setmetatable({}, { __mode = "k" })
 
 	local function standUp()
 		if currentPlayer ~= nil then
@@ -232,6 +233,16 @@ local function setupBedBehavior(bedPart)
 		local hum = character:FindFirstChildOfClass("Humanoid")
 		if not player or not hum or hum.Health <= 0 or character:GetAttribute("Sleeping")
 			or not character:FindFirstChild("HumanoidRootPart") then return end
+		local day = rs:FindFirstChild("DayCount")
+		if not day or workspace:GetAttribute("WaveClearedNight") ~= day.Value then
+			-- Touched приходит от нескольких частей тела.
+			local now = os.clock()
+			if _G.NotifyPlayer and now - (warnedAt[player] or -math.huge) >= BED_COOLDOWN then
+				warnedAt[player] = now
+				_G.NotifyPlayer(player, { type = "warn", title = "Сначала отбей волну", duration = 2 })
+			end
+			return
+		end
 		currentPlayer = character
 		-- Позу берём у ВСЕЙ модели кровати, а не у одной детали: у меша пивот в
 		-- центре габарита, а лечь надо по длинной стороне и на поверхность.

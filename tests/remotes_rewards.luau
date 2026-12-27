@@ -20,6 +20,22 @@ assert(not Reward.tryClear(b, 1, false, ready))
 assert(Reward.tryClear(b, 0, false, ready))
 assert(Reward.amount(0) == 5 and Reward.amount(2) == 5 and Reward.amount(3) == 10 and Reward.amount(4) == 10)
 
+local function part(name)
+	return { Name = name, IsA = function(_, k) return k == "BasePart" end,
+		GetAttribute = function(self, k) return self[k] end }
+end
+local drum, field, greenhouse = part("Virus_drum_1"), part("Virus_crop_sm2"), part("GH_BurnCrop_3")
+local function stage(live)
+	return Reward.stage(false, live, Reward.objectives({ drum, field, greenhouse, part("BurnGrass_1") }))
+end
+assert(stage(1) == "pirates" and stage(0) == "barrels")
+field.Burnt, greenhouse.Burnt = true, true
+assert(stage(0) == "barrels", "одна бочка после выгорания поля")
+drum.Exploded, greenhouse.Burnt = true, false
+assert(stage(0) == "crops")
+greenhouse.Burnt = true
+assert(stage(0) == "wait" and Reward.stage(true, 0, 0, 0) == "done")
+
 local function signal()
 	return { Connect = function(self, f) self.emit = f end }
 end

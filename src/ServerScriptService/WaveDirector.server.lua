@@ -126,10 +126,6 @@ local waveNight    = 0
 
 Workspace:SetAttribute("WaveClearedNight", 0)
 
-local function trackWaveEnemy(inst)
-	waveEnemies[inst] = true
-end
-
 -- Считаем живых ПО ФАКТУ, а не счётчиком: счётчик рассинхронизируется, если враг
 -- исчез без события (выгрузка, уход за границу мира, удаление извне).
 local function aliveWaveEnemies()
@@ -168,8 +164,7 @@ end)
 local function spawnWave(nightNumber)
 	local wave = waveFor(nightNumber)
 	if not wave then
-		-- ночи без волны (6+): зачищать нечего — сразу помечаем ночь зачищенной,
-		-- иначе кровать осталась бы заблокированной навсегда
+		-- В эту ночь никто не придёт.
 		waveNight, waveSpawning, waveEnemies = nightNumber, false, {}
 		Workspace:SetAttribute("WaveClearedNight", nightNumber)
 		return
@@ -190,7 +185,14 @@ local function spawnWave(nightNumber)
 	-- эта ночь ещё не зачищена: сбрасываем список на СВОИХ врагов (остатки прошлых
 	-- ночей больше не учитываются — иначе один зависший моб блокировал бы кровать)
 	waveNight, waveSpawning, waveEnemies = nightNumber, true, {}
+	Workspace:SetAttribute("WaveClearedNight", 0)
 	local enemies = waveEnemies
+	-- Поздний прыжок с уходящего катера относится только к его волне.
+	local function trackWaveEnemy(inst)
+		if enemies ~= waveEnemies then return end
+		enemies[inst] = true
+		if not waveSpawning then Workspace:SetAttribute("WaveClearedNight", 0) end
+	end
 
 	task.spawn(function()
 		-- Спавн — в pcall: если _G.Spawn* бросит ошибку, корутина умрёт, не сняв
@@ -200,7 +202,6 @@ local function spawnWave(nightNumber)
 		local glow = wave.tutorial or nightNumber == SIEGE_FROM_DAY
 		local ships = {}
 		local boats = {}
-		local mobs = {} -- абордажники (НЕ катера) — кандидаты на дроп ящика с патронами
 		for _ = 1, (wave.ships or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnEnemyShip then
@@ -221,7 +222,7 @@ local function spawnWave(nightNumber)
 		for _ = 1, (wave.boats or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnRaidBoat then
-				local boat, why = _G.SpawnRaidBoat(dir, hp, dmg)
+				local boat, why = _G.SpawnRaidBoat(dir, hp, dmg, trackWaveEnemy)
 				if typeof(boat) == "Instance" then
 					boats[#boats + 1] = boat
 					trackWaveEnemy(boat)
@@ -237,45 +238,20 @@ local function spawnWave(nightNumber)
 				if i ~= carrier then boat:SetAttribute("CrateGiven", true) end
 			end
 		end
-		for _ = 1, count do
+		-- Носитель известен до появления в мире: первого пловца могут убить сразу.
+		local carrier = count > 0 and _G.SpawnAmmoCase and rng:NextNumber() < 0.5 and rng:NextInteger(1, count)
+		for i = 1, count do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnSwimmingPirate then
-				local p = _G.SpawnSwimmingPirate(dir, pirateHp, wave.tutorial)
+				local p = _G.SpawnSwimmingPirate(dir, pirateHp, wave.tutorial, i == carrier)
 				if typeof(p) == "Instance" then
-					mobs[#mobs + 1] = p
 					trackWaveEnemy(p)
 					if glow then highlightEnemy(p) end
+				elseif i == carrier then
+					carrier += 1 -- при неудачном спавне ящик достанется следующему
 				end
 			end
 			task.wait(SPAWN_GAP)
-		end
-
-		-- ── ЯЩИК С ПАТРОНАМИ В ВОЛНЕ ──
-		-- Заранее решаем (50%), будет ли в этой волне ящик с патронами. Если да — назначаем
-		-- его СЛУЧАЙНОМУ мобу (не кораблю): при СМЕРТИ этого моба ящик выпадает в его точке
-		-- и плавает в море (AmmoCaseSystem: mode "sea", не тонет).
-		if enemies ~= waveEnemies or isDay() then return end
-		if _G.SpawnAmmoCase and #mobs > 0 and rng:NextNumber() < 0.5 then
-			local mob = mobs[rng:NextInteger(1, #mobs)]
-			local dropped = false
-			local function dropCase()
-				if dropped or mob:GetAttribute("Retreat") then return end
-				dropped = true
-				local part = mob.PrimaryPart or mob:FindFirstChild("HumanoidRootPart")
-					or mob:FindFirstChildWhichIsA("BasePart")
-				local pos = part and part.Position or mob:GetPivot().Position
-				_G.SpawnAmmoCase(CFrame.new(pos + Vector3.new(0, 1, 0)), "sea")
-				print("[WaveDebug] ящик с патронами выпал с моба " .. mob.Name)
-			end
-			local hum = mob:FindFirstChildWhichIsA("Humanoid")
-			if hum then
-				hum.Died:Once(dropCase)
-			else
-				mob.AncestryChanged:Connect(function(_, parent)
-					if parent == nil then dropCase() end
-				end)
-			end
-			print("[WaveDebug] в этой волне ящик с патронами — назначен мобу " .. mob.Name)
 		end
 		end) -- конец pcall спавна
 
@@ -315,7 +291,7 @@ end
 
 -- initial state
 rollSide()
-local wasDay = isDay()
+local wasDay = true -- при загрузке ночью первый опрос тоже должен запустить волну
 Workspace:SetAttribute("WaveTelegraph", stormUp())
 
 -- Day/night phasing — a fresh storm EVERY day, regardless of last night's leftovers:
@@ -338,6 +314,7 @@ task.spawn(function()
 				if _G.DismissRaidBoats then _G.DismissRaidBoats() end -- с рассветом катера уходят
 				if waveNight > 0 then
 					Workspace:SetAttribute("WaveClearedNight", waveNight)
+					waveNight = 0
 				end
 			else
 				spawnWave(dayCount.Value) -- DUSK: send this night's wave from the cloud

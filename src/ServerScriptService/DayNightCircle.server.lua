@@ -128,12 +128,30 @@ Players.PlayerRemoving:Connect(function(player)
     if holder == player then finish(true) end
 end)
 
-_G.StartNightNow = function()
+_G.StartNightNow = function(day)
     if DISABLE_NIGHT then return false, "ночи выключены (DISABLE_NIGHT)" end
     if cycleTime >= clock.day then return false, "уже ночь" end
+    if day ~= nil and (type(day) ~= "number" or day % 1 ~= 0 or day < 1 or day > 999) then
+        return false, "Введите целое число от 1 до 999"
+    end
+    -- Код 67 запускает ледяной корабль в ночь пятого дня.
+    local frost = day == 67
+    local target = frost and 5 or day or dayCount.Value
+    local delta = target - dayCount.Value
+    if delta ~= 0 and not _G.ExcludeSkippedDays then return false, "Дождитесь загрузки рекордов" end
+    if frost and not (_G.SetSecretWave and _G.SetSecretWave("frost")) then
+        return false, "Секретная волна недоступна"
+    end
+
     finish(false)
-    cycleTime = clock.day
+    -- При повторе той же ночи старая отметка не должна открыть кровать до опроса директора.
+    workspace:SetAttribute("WaveClearedNight", 0)
     dayCount:SetAttribute("Skipped", true)
+    if delta ~= 0 then
+        _G.ExcludeSkippedDays(delta)
+        dayCount.Value = target
+    end
+    cycleTime = clock.day
     publish()
     return true
 end

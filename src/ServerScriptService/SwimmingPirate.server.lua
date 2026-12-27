@@ -235,33 +235,10 @@ local function setupHealthBar(pirate, hum, hrp)
 	upd()
 end
 
--- rig for kinematic movement + animation: anchor only the root, free the rest so the
--- Motor6D-driven swim pose shows; nothing collides (we move it by hand).
-local function setupPirate(pirate)
-	local hum, hrp = ensureHumanoid(pirate)
-	if not hum or not hrp then return nil, nil end
-	hrp = hum.RootPart or hrp
-	-- NOTHING is anchored: anchored parts ignore Motor6D poses, which is why most of the
-	-- rig stood still. We keep the pirate in place by driving the root's CFrame (+ zeroing
-	-- its velocity) each frame instead, so the swim animation poses the WHOLE rig.
-	for _, d in ipairs(pirate:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = false
-			d.CanCollide = false
-			d.Massless = (d ~= hrp) -- light limbs follow the kinematic root cleanly
-		elseif d:IsA("Script") or d:IsA("LocalScript") then
-			d.Disabled = true -- kill any default Animate/AI baked into the model
-		end
-	end
-	pcall(function() pirate.PrimaryPart = hrp end)
-	if hrp:CanSetNetworkOwnership() then hrp:SetNetworkOwner(nil) end
-	hum.EvaluateStateMachine = false -- stop the Humanoid's default states fighting our tracks
-	hum.AutoRotate = false
-	-- never flip into water/swim physics — on/near the deck it must walk like on land
-	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
-	local tracks = loadTracks(hum, pirate)
-	setupHealthBar(pirate, hum, hrp)
-
+-- Охранник может погибнуть ещё в прыжке, до первого запуска плавания.
+local function wireDeath(pirate, hum, hrp, drop)
+	if pirate:GetAttribute("DeathWired") then return end
+	pirate:SetAttribute("DeathWired", true)
 	local gibbed = false
 	local function gib()
 		if gibbed or hum.Health > 0 then return end
@@ -297,20 +274,44 @@ local function setupPirate(pirate)
 				d.AssemblyAngularVelocity = Vector3.new(math.random(-20, 20), math.random(-20, 20), math.random(-20, 20))
 			end
 		end
-		if _G.SpawnPirateCoins and plr then _G.SpawnPirateCoins(pos, plr, PIRATE_DROP) end
+		if _G.SpawnPirateCoins and plr then _G.SpawnPirateCoins(pos, plr, drop) end
+		if pirate:GetAttribute("AmmoCarrier") and _G.SpawnAmmoCase then
+			_G.SpawnAmmoCase(CFrame.new(pos + Vector3.new(0, 1, 0)), "sea")
+		end
 		game:GetService("Debris"):AddItem(pirate, 3)
 	end
-	-- ⚠️ СМЕРТЬ ПОДПИСЫВАЕМ РОВНО ОДИН РАЗ ЗА ЖИЗНЬ.
-	-- Конвейер перезапускается (сошёл за борт — поплыл обратно), а каждый заход
-	-- вешал ЕЩЁ ОДНУ подписку на смерть. Все они срабатывали разом: девять
-	-- перезапусков — девять выплат, и с одного пирата сыпалось +18 монет вместо
-	-- двух. Полосу здоровья это дёргало по той же причине.
-	if not pirate:GetAttribute("DeathWired") then
-		pirate:SetAttribute("DeathWired", true)
-		-- Died doesn't fire while EvaluateStateMachine is off, so gib on HP hitting 0
-		hum.HealthChanged:Connect(function(h) if h <= 0 then gib() end end)
-		hum.Died:Connect(gib)
+	-- При выключенном EvaluateStateMachine событие Died может не прийти.
+	hum.HealthChanged:Connect(function(h) if h <= 0 then gib() end end)
+	hum.Died:Connect(gib)
+end
+
+-- rig for kinematic movement + animation: anchor only the root, free the rest so the
+-- Motor6D-driven swim pose shows; nothing collides (we move it by hand).
+local function setupPirate(pirate)
+	local hum, hrp = ensureHumanoid(pirate)
+	if not hum or not hrp then return nil, nil end
+	hrp = hum.RootPart or hrp
+	wireDeath(pirate, hum, hrp, PIRATE_DROP)
+	-- NOTHING is anchored: anchored parts ignore Motor6D poses, which is why most of the
+	-- rig stood still. We keep the pirate in place by driving the root's CFrame (+ zeroing
+	-- its velocity) each frame instead, so the swim animation poses the WHOLE rig.
+	for _, d in ipairs(pirate:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.Massless = (d ~= hrp) -- light limbs follow the kinematic root cleanly
+		elseif d:IsA("Script") or d:IsA("LocalScript") then
+			d.Disabled = true -- kill any default Animate/AI baked into the model
+		end
 	end
+	pcall(function() pirate.PrimaryPart = hrp end)
+	if hrp:CanSetNetworkOwnership() then hrp:SetNetworkOwner(nil) end
+	hum.EvaluateStateMachine = false -- stop the Humanoid's default states fighting our tracks
+	hum.AutoRotate = false
+	-- never flip into water/swim physics — on/near the deck it must walk like on land
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
+	local tracks = loadTracks(hum, pirate)
+	setupHealthBar(pirate, hum, hrp)
 	return hum, hrp, tracks
 end
 
@@ -822,7 +823,7 @@ local function waveSideDir(dirOverride, spread)
 end
 
 local warned = false
-local function spawnPirate(dirOverride, hpMult, tutorial)
+local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier)
 	if activeCount() >= Brain.MAX_WAVE then return end
 	local raft = workspace:FindFirstChild("Raft")
 	local rp = raft and raft.PrimaryPart
@@ -862,6 +863,7 @@ local function spawnPirate(dirOverride, hpMult, tutorial)
 	pirate.Name = TEMPLATE
 	pirate:SetAttribute("BoarderHP", PIRATE_HP * (hpMult or 1))
 	pirate:SetAttribute("Tutorial", tutorial)
+	pirate:SetAttribute("AmmoCarrier", ammoCarrier)
 	pirate:SetAttribute("WaterImmune", true) -- they live in the sea — ToxicWater must not hurt them
 	if pirate:IsA("Model") and not pirate.PrimaryPart then
 		pirate.WorldPivot = CFrame.new(pirate:GetBoundingBox().Position)
@@ -894,17 +896,19 @@ _G.SpawnSwimmingPirate = spawnPirate
 -- ⚠️ ЖДЁМ, ПОКА ОН РЕАЛЬНО УПАДЁТ В ВОДУ. Запустить плавание в воздухе значит
 -- сразу задать ему высоту поверхности и оборвать прыжок на полпути — сперва
 -- даём телу долететь, и только потом передаём управление.
-_G.SwimBoarderFrom = function(model)
+_G.SwimBoarderFrom = function(model, drop)
 	if typeof(model) ~= "Instance" or not model:IsA("Model") then return false end
 	if model:GetAttribute("Boarding") then return false end
+	local hum = model:FindFirstChildWhichIsA("Humanoid", true)
+	local hrp = (hum and hum.RootPart) or model:FindFirstChild("HumanoidRootPart", true)
+	if not (hum and hum.Health > 0 and hrp) then return false end
 	local started = dawn
 	model:SetAttribute("Boarding", true)
 	model:SetAttribute("WaterImmune", true)
+	model:SetAttribute("HpInit", true)
+	wireDeath(model, hum, hrp, drop or PIRATE_DROP)
 
-	task.spawn(function()
-		local hum = model:FindFirstChildWhichIsA("Humanoid", true)
-		local hrp = (hum and hum.RootPart) or model:FindFirstChild("HumanoidRootPart", true)
-		if not (hum and hrp) then return end
+	task.defer(function()
 		if not model.PrimaryPart then
 			model.WorldPivot = CFrame.new(model:GetBoundingBox().Position)
 		end

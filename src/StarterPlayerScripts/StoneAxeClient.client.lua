@@ -1,13 +1,5 @@
 -- StoneAxeClient.client.lua
--- Client-side glue for the Stone_Axe tool: highlights choppable
--- trees on hover, swaps the mouse cursor to the axe icon while
--- aiming, fires "ChopTree" on click under a 0.8 s cooldown, and
--- renders Raft-style item-drop notifications in the bottom-right
--- as the server dispenses drops on every swing.
---
--- Animation is handled by the in-tool Script
--- (src/Stone_Axe ( Tool )/Script). This file owns ONLY the chop
--- game logic + client-side HUD.
+-- Общий замах для боя и рубки. ChopTree оставлен для ответа сервера.
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -57,7 +49,6 @@ local axeEquipped     = false
 local currentTool     = nil
 local highlightedTree = nil
 local highlightBox    = nil
-local choppingCooldown = false
 -- Деталь постройки/пола плота под прицелом. Живёт отдельно от дерева:
 -- дерево рубится своим событием, плот разбирается своим.
 local demolishPart    = nil
@@ -452,7 +443,6 @@ end
 local lastChop = 0
 GamepadInput.onPrimary(mouse, function()
 	if not axeEquipped then return end
-	if choppingCooldown then return end
 
 	--[[ ⚠️ ЦЕЛЬ ДАЛЕКО — НЕ МАШЕМ ВОВСЕ.
 	     Персонаж бил топором по бревну за полсотни студов: анимация играла,
@@ -478,7 +468,7 @@ GamepadInput.onPrimary(mouse, function()
 	-- живой в конус, и сам режет частоту своим кулдауном. Без этого каменный
 	-- топор вообще не наносил урона — клики без дерева под прицелом просто
 	-- ничего не отправляли.
-	axeSwingEvent:FireServer(clip)
+	axeSwingEvent:FireServer(clip, highlightedTree)
 
 	-- РАЗБОР ПЛОТА: свой кулдаун и своё событие. Сервер решает, можно ли
 	-- ломать эту цель, — здесь только отправка.
@@ -490,19 +480,6 @@ GamepadInput.onPrimary(mouse, function()
 		end
 		return
 	end
-
-	if not highlightedTree then return end
-
-	choppingCooldown = true
-	-- щепки и звук — в момент касания, а не в начале замаха
-	local tree, axe = highlightedTree, currentTool
-	task.delay(AxeTools.HIT_DELAY, function()
-		if tree.Parent and currentTool == axe then chopTreeEvent:FireServer(tree) end
-	end)
-
-	task.delay(CHOP_COOLDOWN, function()
-		choppingCooldown = false
-	end)
 end)
 
 -- ─── Server feedback → tree-fell SFX + highlight clear ───────────

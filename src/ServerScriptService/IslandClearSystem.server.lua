@@ -594,22 +594,7 @@ local IslandReward = require(script.Parent:WaitForChild("IslandReward"))
 local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 
 local function objectivesDone(island)
-	--[[ ⚠️ ПИРАТЫ — НЕ ВСЁ. Остров зачищен, когда перебит гарнизон, ВЗОРВАНЫ все
-	     бочки вируса и ВЫЖЖЕНО всё красное поле — ровно те три ступени, что ведёт
-	     квест острова (IslandQuestSystem). Раньше баннер «Остров зачищен!» падал
-	     после последнего пирата, а поле стояло нетронутым (владелец). Имена и
-	     атрибуты те же, что у TerraceIsland: Virus_drum/Exploded, Virus_crop_sm/Burnt.
-	     Острова без бочек и поля это не задерживает: считать там нечего. ]]
-	local leftDrums, leftCrops = 0, 0
-	for _, d in ipairs(island.model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			if d.Name:sub(1, 10) == "Virus_drum" and not d:GetAttribute("Exploded") then leftDrums += 1
-			elseif (d.Name:sub(1, 13) == "Virus_crop_sm" or d.Name:sub(1, 12) == "GH_BurnCrop_")
-				and not d:GetAttribute("Burnt") then   -- префиксы как в TerraceIsland.CROP_PREFIXES
-				leftCrops += 1
-			end
-		end
-	end
+	local leftDrums, leftCrops = IslandReward.objectives(island.model:GetDescendants())
 	if leftDrums > 0 or leftCrops > 0 then
 		if not island.holdLogged then
 			island.holdLogged = true

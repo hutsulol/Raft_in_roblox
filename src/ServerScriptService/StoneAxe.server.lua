@@ -414,17 +414,13 @@ local function shakeTree(model, fromPos)
 end
 
 -- ─── Tree chopping ──────────────────────────────────────────────────
-chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
+_G.ChopTree = function(player, treeModel)
 	if typeof(treeModel) ~= "Instance" or not treeModel:IsA("Model") or not treeModel:IsDescendantOf(workspace) then return end
 	if not treeModel:GetAttribute("Choppable") then return end
 
-	-- Equip check
 	local char = player.Character
-	if not char then return end
-	-- рубит любой топор из списка рубящих (ReplicatedStorage.AxeTools), а не только
-	-- каменный: боевой Axe туда намеренно не входит
-	local tool = char:FindFirstChildWhichIsA("Tool")
-	if not AxeTools.isChopper(tool) then return end
+	-- рубит только топор из списка рубящих: боевой Axe туда намеренно не входит
+	if not char or not AxeTools.isChopper(AxeTools.held(player)) then return end
 
 	-- Range check
 	local hrp = char:FindFirstChild("HumanoidRootPart")
@@ -484,4 +480,4 @@ chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
 			treeModel:Destroy()
 		end
 	end
-end)
+end

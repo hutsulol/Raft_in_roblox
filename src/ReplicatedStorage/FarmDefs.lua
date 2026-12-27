@@ -77,6 +77,13 @@ Farm.FLAT_TOL = 3      -- разброс высот под углами (сту�
 Farm.DAILY_PIRATES = 100
 Farm.PAY_HOUR      = 23
 
+-- Игровые сутки начинаются в 06:00. Во сне опрос может перескочить полночь.
+function Farm.payDue(previous, hour)
+	local pay = (Farm.PAY_HOUR - 6) % 24
+	local now = (hour - 6) % 24
+	return now >= pay and (now < pay + 0.9 or (previous - 6) % 24 < pay)
+end
+
 -- смена фермера: как у вышки (OilRigDefs.WORK_START/END)
 Farm.WORK_START = 6.5
 Farm.WORK_END   = 23

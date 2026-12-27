@@ -31,7 +31,7 @@ local services = {
 local env = {
 	_G = api, game = {GetService = function(_, k) return services[k] end},
 	script = {Parent = object({})}, require = function(k) return assert(modules[k]) end,
-	workspace = {GetServerTimeNow = os.clock},
+	workspace = object({GetServerTimeNow = os.clock}),
 	task = {delay = function(_, f, ...)
 		local args = {...}
 		table.insert(delayed, function() f(table.unpack(args)) end)

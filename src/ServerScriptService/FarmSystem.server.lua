@@ -2139,6 +2139,7 @@ local function runFarm(farm)
 
 	-- раз в секунду: фермер из дома, доход, вывеска
 	task.spawn(function()
+		local previous = clock()
 		while farm.model.Parent do
 			task.wait(1)
 			local rec = farmerRecord(farm)
@@ -2151,9 +2152,11 @@ local function runFarm(farm)
 			end
 			-- ⚠️ ДОХОД РОВНО РАЗ В ДЕНЬ, В 23:00, И ТОЛЬКО С ФЕРМЕРОМ.
 			local day = typeof(_G.GetDayCount) == "function" and _G.GetDayCount() or 0
-			if rec and clock() >= Defs.PAY_HOUR and clock() < Defs.PAY_HOUR + 0.9 then
+			local hour = clock()
+			if rec and Defs.payDue(previous, hour) then
 				payFarmerIncome(farm, day, false)
 			end
+			previous = hour
 			if farm.redraw then farm.redraw() end
 		end
 		despawnWorker(farm)

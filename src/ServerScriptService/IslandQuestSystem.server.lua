@@ -31,8 +31,7 @@ local TIMER_SEC   = 180     -- три минуты на бонус
 local BONUS       = 30      -- монет за быструю зачистку
 local CREDIT_RANGE = 80     -- ближайший игрок к трупу, если оружие не подписалось
 local LAND_PREFIX = "island_terrain"
-local DRUM_NAME   = "Virus_drum"
-local CROP_NAME   = { "Virus_crop_sm", "GH_BurnCrop_" }   -- трава BurnGrass_ горит, но в квест не входит
+local IslandReward = require(script.Parent:WaitForChild("IslandReward"))
 local ENEMIES     = "Enemies"
 local DONE_LINGER = 6       -- сколько секунд карточка «Остров зачищен» ещё висит
 
@@ -184,39 +183,20 @@ local function hookEnemies(island, q)
 	end
 end
 
--- ── бочки и поля ──
-local function countParts(island, prefix, skipAttr)
-	local list = type(prefix) == "table" and prefix or { prefix }
-	local n = 0
-	for _, d in ipairs(island:GetDescendants()) do
-		if d:IsA("BasePart") and not (skipAttr and d:GetAttribute(skipAttr)) then
-			for _, pre in ipairs(list) do
-				if d.Name:sub(1, #pre) == pre then n += 1 break end
-			end
-		end
-	end
-	return n
-end
-
 -- ── снимок для клиентов ──
 local function snapshot(island, q)
 	local alive = aliveCount(island)
 	-- подкрепление (враг появился после старта) растит общее число, а не крадёт убитых
 	q.total = math.max(q.total, q.killed + alive)
 	local killed = q.killed
-	local drums = countParts(island, DRUM_NAME, "Exploded")
-	local cropsLeft = countParts(island, CROP_NAME, "Burnt")
-	local hold = island:GetAttribute("ClearHold") == true
-	local stage
-	if q.done then stage = "done"
-	elseif alive > 0 then stage = "pirates"
-	elseif hold and cropsLeft > 0 then stage = (drums > 0) and "barrels" or "crops"
-	else stage = "wait" end
+	local drums, cropsLeft = IslandReward.objectives(island:GetDescendants())
+	q.drumsTotal = math.max(q.drumsTotal, drums)
+	local stage = IslandReward.stage(q.done, alive, drums, cropsLeft)
 	local now = Workspace:GetServerTimeNow()
 	return {
 		island = island, stage = stage,
 		alive = alive, total = q.total, killed = killed,
-		drums = drums, cropsLeft = cropsLeft, cropsTotal = q.cropsTotal,
+		drums = drums, drumsTotal = q.drumsTotal, cropsLeft = cropsLeft, cropsTotal = q.cropsTotal,
 		deadline = q.deadline, expired = now > q.deadline and not q.done,
 		done = q.done, winner = q.winner, bonus = q.bonusGiven and BONUS or nil,
 	}
@@ -225,16 +205,17 @@ end
 local function startQuest(island)
 	if quests[island] then return end
 	local now = Workspace:GetServerTimeNow()
+	local drums, crops = IslandReward.objectives(island:GetDescendants())
 	local q = {
 		startedAt = now, deadline = now + TIMER_SEC,
 		total = aliveCount(island), killed = 0,
-		cropsTotal = countParts(island, CROP_NAME, "Burnt"),
+		drumsTotal = drums, cropsTotal = crops,
 		hooked = {}, done = false,
 	}
 	quests[island] = q
 	hookEnemies(island, q)
 	print(("%s %s: старт, пиратов %d, кустов %d, бочек %d, таймер %d с"):format(
-		LOG, island.Name, q.total, q.cropsTotal, countParts(island, DRUM_NAME, "Exploded"), TIMER_SEC))
+		LOG, island.Name, q.total, q.cropsTotal, drums, TIMER_SEC))
 end
 
 local function finishQuest(island, q)

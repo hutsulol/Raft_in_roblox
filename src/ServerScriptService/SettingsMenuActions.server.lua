@@ -263,25 +263,8 @@ remote.OnServerEvent:Connect(function(player, action, a, b)
 		end
 
 	elseif action == "startNight" then
-		-- ТЕСТ: перемотать сутки к началу ночи. Ждать полный день ради проверки
-		-- ночной волны — 380 секунд, поэтому кнопка.
-		-- a — номер дня: «ночь 7-го дня» проверяет поздние волны без семи
-		-- реальных суток. Счётчик ставится ДО перемотки, чтобы волна и вывески
-		-- увидели уже новый день; рекорды на таком сервере StartNightNow гасит.
-		local day = math.floor(tonumber(a) or 0)
-		-- ⚠️ 67 — ТАЙНЫЙ КОД: ночь пятого дня, а в волне только ледяной корабль
-		-- (WaveDirector._G.SetSecretWave). По сути обычный день 5, просто волна другая.
-		if day == 67 then
-			day = 5
-			if typeof(_G.SetSecretWave) == "function" then _G.SetSecretWave("frost") end
-			print(("[SettingsMenu] %s: секретная волна — только ледяной корабль"):format(player.Name))
-		end
-		if day >= 1 and typeof(_G.SetDayCount) == "function" then
-			_G.SetDayCount(day)
-			print(("[SettingsMenu] %s: день переставлен на %d (тест)"):format(player.Name, day))
-		end
 		if _G.StartNightNow then
-			local ok, why = _G.StartNightNow()
+			local ok, why = _G.StartNightNow(a)
 			print(("[SettingsMenu] %s: ночь сейчас — %s"):format(
 				player.Name, ok and "запущена" or tostring(why)))
 		else

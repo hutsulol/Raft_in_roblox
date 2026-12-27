@@ -178,7 +178,7 @@ local function paint(s)
 		counter.Text = ("осталось %d из %d"):format(s.alive, s.total)
 	elseif s.stage == "barrels" then
 		title.Text = "Взорви бочки"
-		setBar(s.cropsTotal > 0 and (s.cropsTotal - s.cropsLeft) / s.cropsTotal or 0)
+		setBar(1 - s.drums / s.drumsTotal)
 		counter.Text = ("бочек: %d"):format(s.drums)
 	elseif s.stage == "crops" then
 		title.Text = "Выжги поля"
@@ -275,7 +275,9 @@ end
 local function partsOf(island, prefix, skipAttr)
 	local out = {}
 	for _, d in ipairs(island:GetDescendants()) do
-		if d:IsA("BasePart") and d.Name:sub(1, #prefix) == prefix and not d:GetAttribute(skipAttr) then
+		local matches = d.Name:sub(1, #prefix) == prefix
+			or (prefix == CROP_NAME and d.Name:sub(1, 12) == "GH_BurnCrop_")
+		if matches and d:IsA("BasePart") and not d:GetAttribute(skipAttr) then
 			table.insert(out, d)
 		end
 	end

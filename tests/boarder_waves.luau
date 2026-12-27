@@ -5,7 +5,7 @@ local function loadFile(name, env)
 end
 local brain = loadFile("ServerScriptService/BoarderBrain", {Vector3=r.Vector3})
 local flight = loadFile("ReplicatedStorage/HarpoonFlight", {Vector3=r.Vector3})
-local function simulate(night, n, interrupt, secret)
+local function simulate(night, n, interrupt, secret, raid)
 	local lighting, day, attrs = {ClockTime=10}, {Value=night}, {}
 	local team, swimmers, boats, ships, recalled = {}, {}, 0, 0, 0
 	local function join(health, rescue)
@@ -28,14 +28,29 @@ local function simulate(night, n, interrupt, secret)
 		ReplicatedStorage={WaitForChild=function() return day end},
 	}
 	local globals = {
-		SpawnSwimmingPirate=function(_,hp,tutorial)
-			table.insert(swimmers,{hp=hp,tutorial=tutorial})
+		SpawnSwimmingPirate=function(_,hp,tutorial,carrier)
+			table.insert(swimmers,{hp=hp,tutorial=tutorial,carrier=carrier})
 			assert(hp*100 <= flight.KILL_UNDER)
+			if raid and not (raid:GetAttribute("FailFirst") and #swimmers == 1) then
+				return r.Instance.new("Model")
+			end
 		end,
 		SpawnRaidBoat=function(_,hp) boats+=1 return nil,"mock" end,
 		SpawnEnemyShip=function() ships+=1 end,
 		DismissSwimmingPirates=function() recalled+=1 end,
 	}
+	local boarder, onBoarder
+	if raid then
+		boarder = r.Instance.new("Model")
+		boarder.Parent = r.Instance.new("Folder")
+		local hum = r.Instance.new("Humanoid")
+		hum.Health, hum.Parent = 25, boarder
+		globals.SpawnRaidBoat = function(_, _, _, transfer)
+			onBoarder = transfer
+			return raid
+		end
+		globals.SpawnAmmoCase = function() end
+	end
 	local threads = {}
 	local function step(thread)
 		local ok, err = coroutine.resume(thread)
@@ -47,7 +62,11 @@ local function simulate(night, n, interrupt, secret)
 		step(thread)
 	end
 	local rng = {i=0}
-	function rng:NextInteger() self.i+=1 return self.i end
+	function rng:NextInteger(lo, hi)
+		if lo == hi or hi == 3 then return lo end
+		self.i+=1 return self.i
+	end
+	function rng:NextNumber() return 0.25 end
 	loadFile("ServerScriptService/WaveDirector.server", {
 		Vector3=r.Vector3, task={spawn=spawn,wait=coroutine.yield}, Random={new=function() return rng end},
 		game={GetService=function(_,k) return services[k] end}, _G=globals,
@@ -65,6 +84,19 @@ local function simulate(night, n, interrupt, secret)
 		end
 	end
 	if not interrupt then finish() end
+	if raid then
+		assert(swimmers[1].carrier and not swimmers[3].carrier)
+		assert(swimmers[2].carrier == (raid:GetAttribute("FailFirst") == true))
+		onBoarder(boarder)
+		raid:SetAttribute("RaidOver", true)
+		step(threads[1])
+		assert(attrs.WaveClearedNight ~= night, "охранник всё ещё жив")
+		boarder:FindFirstChildWhichIsA("Humanoid").Health = 0
+		step(threads[1])
+		assert(attrs.WaveClearedNight == night)
+	elseif not threads[3] then
+		assert(attrs.WaveClearedNight == night, "ночь без волны")
+	end
 	lighting.ClockTime=6
 	step(threads[2])
 	finish()
@@ -95,3 +127,10 @@ assert(#simulate(5,4,true)==1)
 local swimmers,boats,ships = simulate(3,4,false,true)
 assert(#swimmers==0 and boats==0 and ships==1)
 print("OK — 40 ночей, секретная волна, рассвет во время спавна, порог остроги")
+local raid = r.Instance.new("Model")
+raid.Parent = r.Instance.new("Folder")
+simulate(7, 1, false, false, raid)
+raid:SetAttribute("RaidOver", nil)
+raid:SetAttribute("FailFirst", true)
+simulate(7, 1, false, false, raid)
+print("OK охранник в волне брошенного катера и выбор носителя до спавна")

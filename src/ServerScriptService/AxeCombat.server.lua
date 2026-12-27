@@ -101,7 +101,7 @@ local motion = ReplicatedStorage:FindFirstChild("WeaponMotionPlay") or Instance.
 motion.Name = "WeaponMotionPlay"
 motion.Parent = ReplicatedStorage
 
-swingRemote.OnServerEvent:Connect(function(player, clip)
+swingRemote.OnServerEvent:Connect(function(player, clip, treeModel)
 	local tool = heldAxe(player)
 	if not tool then return end
 	local now = os.clock()
@@ -117,6 +117,10 @@ swingRemote.OnServerEvent:Connect(function(player, clip)
 		-- удар засчитываем, только если топор всё ещё в руках
 		if player.Parent and heldAxe(player) == tool then
 			strike(player, tool)
+			if treeModel and _G.ChopTree then
+				local ok, err = pcall(_G.ChopTree, player, treeModel)
+				if not ok then warn("[Рубка] " .. tostring(err)) end
+			end
 		end
 		finishUse()
 	end)
