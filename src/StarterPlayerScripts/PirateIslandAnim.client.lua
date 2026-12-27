@@ -134,6 +134,28 @@ end
 -- Какие суставы забирает наложенный клип удара: рука с оружием (и чуть плечо
 -- через торс не берём — иначе бег начнёт спорить с ударом).
 local ARM_ONLY = { ["Right Arm"] = true }
+-- Перезарядка и сигналы — обеими руками, ноги продолжают бежать.
+local UPPER = { ["Right Arm"] = true, ["Left Arm"] = true, ["Head"] = true }
+
+-- Реплика отряда. По ней игрок понимает, что сейчас будет: обход, бомба, натиск.
+local function callout(npc, line)
+	local head = npc:FindFirstChild("Head", true)
+	if not head then return end
+	local old = head:FindFirstChild("SquadSay")
+	if old then old:Destroy() end
+	local b = Instance.new("BillboardGui")
+	b.Name, b.Adornee, b.MaxDistance = "SquadSay", head, 82
+	b.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+	b.Size = UDim2.fromOffset(26 + utf8.len(line) * 11, 30)
+	local label = Instance.new("TextLabel")
+	label.Size, label.BorderSizePixel = UDim2.fromScale(1, 1), 0
+	label.Font, label.TextSize = Enum.Font.GothamBold, 17
+	label.TextColor3, label.BackgroundColor3 = Color3.fromRGB(41, 27, 35), Color3.fromRGB(255, 240, 206)
+	label.Text = line
+	Instance.new("UICorner", label).CornerRadius = UDim.new(0, 10)
+	label.Parent, b.Parent = b, head
+	task.delay(2.2, function() b:Destroy() end)
+end
 
 local players = {}   -- [model] = проигрыватель (CrewClips или адаптер животного)
 
@@ -215,7 +237,15 @@ RunService.RenderStepped:Connect(function(dt)
 		local ovT = npc:GetAttribute("ClipOverlayT")
 		if ov and ovT and ovT ~= p.lastOverlayT and p.overlay then
 			p.lastOverlayT = ovT
-			p:overlay(ov, ARM_ONLY)
+			local both = ov:match("^Reload") or ov:match("^Signal") or ov:match("^Shout")
+				or ov:match("^Hit") or ov:match("^Taunt")
+			p:overlay(ov, both and UPPER or ARM_ONLY)
+		end
+		local sayAt = npc:GetAttribute("SayAt")
+		if sayAt and sayAt ~= p.lastSay then
+			p.lastSay = sayAt
+			local line = npc:GetAttribute("Say")
+			if line and Workspace:GetServerTimeNow() - sayAt < 1.5 then callout(npc, line) end
 		end
 
 		local loopName = npc:GetAttribute("Clip")

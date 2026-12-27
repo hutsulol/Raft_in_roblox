@@ -22,6 +22,8 @@ local Defs = require(ReplicatedStorage:WaitForChild("PirateIslandDefs"))
 local CrewClips = require(ReplicatedStorage:WaitForChild("CrewClips"))
 local C = Defs.COMBAT
 local Brain = require(script.Parent:WaitForChild("PirateIslandBrain"))
+local Tactics = require(script.Parent:WaitForChild("PirateTactics"))
+local PirateBomb = require(script.Parent:WaitForChild("PirateBomb"))
 -- «Пиратскую базу» ведёт свой отрядный ИИ: роли, связь, укрытия (BastionSquad)
 local BastionCrew = require(script.Parent:WaitForChild("BastionCrew"))
 
@@ -159,6 +161,102 @@ local function faceTo(model, hrp, targetPos, maxTurn)
 	hrp.CFrame = CFrame.new(hrp.Position) * CFrame.Angles(0, cur + dy, 0)
 end
 
+-- Что кричат: по этим словам игрок читает замысел отряда.
+local LINES = {
+	spot = { "Вон он!", "Чужак на острове!", "Вижу его!" },
+	flank = { "Обходи его!", "Заходи сбоку!", "За спину ему!" },
+	push = { "Он без остроги! Вперёд!", "Дави его, ребята!", "Сейчас! Навались!" },
+	bomb = { "Выкурим крысу!", "Лови подарочек!", "Бомба пошла!" },
+	reload = { "Заряжаю! Прикрой!", "Пустой, прикройте!" },
+	hurt = { "Я ранен! Прикройте!", "Зацепило меня!" },
+	regroup = { "Все ко мне!", "Отходим, собрались!" },
+}
+local SIGNAL = { spot = "ShoutAlert", flank = "SignalFlank", push = "SignalAdvance", regroup = "SignalHold" }
+
+-- Верх тела поверх ног: зарядить и махнуть рукой можно на бегу.
+local function gesture(model, clip)
+	if not CrewClips.has(clip) then return end
+	model:SetAttribute("ClipOverlay", clip)
+	model:SetAttribute("ClipOverlayT", workspace:GetServerTimeNow())
+end
+
+local function speak(model, word)
+	local pool = LINES[word]
+	if not pool then return end
+	model:SetAttribute("Say", pool[math.random(#pool)])
+	model:SetAttribute("SayAt", workspace:GetServerTimeNow())
+	if SIGNAL[word] then gesture(model, SIGNAL[word]) end
+end
+
+local function kindOf(model)
+	if model:GetAttribute("WeaponKind") ~= "ranged" then return "_Sabre" end
+	return model:GetAttribute("WeaponName") == "Rifle" and "_Rifle" or "_Pistol"
+end
+
+-- Боевая поза. Нового клипа нет — остаётся прежний, из набора оружия.
+local function battleAnim(s, moving, facing)
+	local model, o, kind = s.model, s.order, kindOf(s.model)
+	local name, old
+	if moving then
+		local speed = s.hum.WalkSpeed
+		old = speed >= 14 and "run" or "walk"
+		if o.wounded then name = "WoundedWalk"
+		elseif facing then
+			local look = s.root.CFrame.LookVector
+			local dx, dz = o.move.x - s.x, o.move.z - s.z
+			local d = math.max(.01, math.sqrt(dx * dx + dz * dz))
+			local ahead, right = (dx * look.X + dz * look.Z) / d, (dz * look.X - dx * look.Z) / d
+			if ahead < -.6 then name = "BackStep" .. kind
+			elseif ahead < .6 then name = (right > 0 and "StrafeR" or "StrafeL") .. kind end
+		elseif speed >= 17 then name = "SprintLow" .. kind
+		elseif not s.target then name = "SearchWalk" .. kind
+		elseif s.role == "flank" then name = "CrouchWalk" .. kind end
+	else
+		old = "idle"
+		if s.cover and s.nextShot and s.nextShot - os.clock() > .45 then name = "CoverIdle" .. kind
+		elseif not s.target then name = "SearchLook"
+		elseif s.ranged then name = "Aim" .. kind
+		else name = "SabreGuard" end
+	end
+	if name and CrewClips.has(name) then setClip(model, name) else loopAnim(model, old) end
+end
+
+-- Лицом к цели отдельно от ног: пятится и идёт боком, не показывая спину.
+local function faceLock(s, at)
+	local turn = s.turn
+	if not turn or not turn.Parent then
+		if not at then return end
+		local pin = Instance.new("Attachment")
+		pin.Name, pin.Parent = "TurnPin", s.root
+		turn = Instance.new("AlignOrientation")
+		turn.Mode = Enum.OrientationAlignmentMode.OneAttachment
+		turn.Attachment0 = pin
+		turn.MaxTorque, turn.Responsiveness = 60000, 16
+		turn.Enabled, turn.Parent = false, s.root
+		s.turn = turn
+	end
+	local flat = at and (at - s.root.Position) * Vector3.new(1, 0, 1)
+	local on = flat ~= nil and flat.Magnitude > .5
+	if on then turn.CFrame = CFrame.lookAlong(Vector3.zero, flat.Unit) end
+	turn.Enabled, s.hum.AutoRotate = on, not on
+end
+
+-- Выстрел без урона туда, где игрок спрятался: не даёт высунуться.
+local function suppress(s, spot)
+	local origin = s.root.Position + Vector3.new(0, 1.5, 0)
+	local to = Vector3.new(spot.x, spot.y, spot.z)
+	local blind = "BlindFire" .. kindOf(s.model)
+	playOnce(s.model, CrewClips.has(blind) and blind or "attack")
+	pcall(function()
+		require(ReplicatedStorage:WaitForChild("MuzzleFX", 2)).burst(origin, (to - origin).Unit, { scale = 0.3, smoke = false })
+	end)
+	pcall(function()
+		local sounds = require(ReplicatedStorage:WaitForChild("CombatSounds", 2))
+		sounds.play("pistolShot", origin)
+		sounds.play("ricochet", to)
+	end)
+end
+
 local function shoot(model, hrp, target)
 	local origin = hrp.Position + Vector3.new(0, 1.5, 0)
 	local to = target.Position
@@ -174,6 +272,10 @@ local function shoot(model, hrp, target)
 	end)
 
 	local hum = target.Parent and target.Parent:FindFirstChildWhichIsA("Humanoid")
+	-- По бегущему мажут: стоять под огнём хуже, чем двигаться.
+	local v = target.AssemblyLinearVelocity
+	local speed = math.sqrt(v.X * v.X + v.Z * v.Z)
+	if speed > 8 and math.random() > math.max(.45, 1 - (speed - 8) * .05) then return end
 	if hum and hum.Health > 0 then
 		hum:TakeDamage(model:GetAttribute("ShotDamage") or 15)
 	end
@@ -275,7 +377,7 @@ local function environment(skip)
 		return not Workspace:Blockcast(CFrame.new(start + Vector3.new(0, .35, 0)),
 			Vector3.new(2.5, 3.4, 2.5), vec(b) - start, params)
 	end
-	return { los = los, safe = safe, random = math.random }
+	return { los = los, safe = safe, random = math.random, tactics = Tactics }
 end
 
 local function routeTo(s, goal)
@@ -311,12 +413,21 @@ local function sample(model, crew, bodies)
 	local s = states[model]
 	if not s then
 		if model:GetAttribute("WeaponKind") then Garrison.arm(model) end
-		s = { checked = setmetatable({}, { __mode = "k" }), name = model.Name }
+		local function is(...)
+			for _, key in { ... } do if model.Name:find(key, 1, true) then return true end end
+			return false
+		end
+		s = { checked = setmetatable({}, { __mode = "k" }), name = model.Name,
+			officer = is("Captain", "Quarter"), bomber = is("Powder"),
+			skilled = is("Captain", "Quarter", "Cutthroat", "Bosun") }
 		states[model] = s
 	end
 	local pos = root.Position
 	s.x, s.y, s.z = pos.X, pos.Y, pos.Z
 	s.model, s.root, s.hum = model, root, hum
+	local hp = hum.Health / math.max(1, hum.MaxHealth)
+	s.hurt = s.hp ~= nil and hp < s.hp - .01
+	s.hp = hp
 	s.home = { x = model:GetAttribute("HomeX") or s.x, y = s.y, z = model:GetAttribute("HomeZ") or s.z }
 	s.radius = Defs.POST_WANDER[model:GetAttribute("IslandPost")]
 	s.react = model:GetAttribute("ReactDelay")
@@ -335,12 +446,14 @@ end
 local function obey(s, now)
 	local model, hum, hrp, o = s.model, s.hum, s.root, s.order
 	if s.disabled then
-		atkSt[model] = nil
+		atkSt[model], s.windup = nil, nil
+		if s.turn then faceLock(s, nil) end
 		return
 	end
 	if s.detected ~= (model:GetAttribute("Detected") == true) then
 		model:SetAttribute("Detected", s.detected)
 		model:SetAttribute("AlertedBy", o.caller)
+		if s.detected and s.target then o.say = o.say or "spot" end
 		if not s.detected then
 			model:SetAttribute("Track", 0)
 			model:SetAttribute("SeenT", nil)
@@ -354,6 +467,21 @@ local function obey(s, now)
 		model:SetAttribute("SeenT", s.seen.t)
 	end
 	if o.path then routeTo(s, o.path) end
+	if o.say then speak(model, o.say) end
+	if o.dodge then playOnce(model, o.dodge > 0 and "DodgeR" or "DodgeL") end
+	if o.reload then gesture(model, "Reload" .. kindOf(model)) end
+	if o.feint then gesture(model, math.random() < .3 and "Taunt_Sabre" or "Feint_Sabre") end
+	-- вздрогнул от удара; начатый замах не сбиваем, иначе его можно держать вечно
+	if s.hurt and not atkSt[model] and not o.reload then
+		local look = hrp.CFrame.LookVector
+		local from = s.target and vec(s.target) - hrp.Position
+		gesture(model, from and from:Dot(look) < 0 and "HitBack" or "HitFront")
+	end
+	if o.suppress then suppress(s, o.suppress) end
+	if o.bomb then
+		playOnce(model, "ThrowBomb")
+		PirateBomb.throw(model, hum, hrp, vec(o.bomb), C)
+	end
 	local target = s.target and s.target.root
 	local atk = atkSt[model]
 	if atk and (not target or target ~= atk.target or now >= atk.endAt) then
@@ -361,18 +489,29 @@ local function obey(s, now)
 	end
 	if o.move then
 		hum.WalkSpeed = atk and (atk.moveSpeed or 12) or o.speed
+		-- Бегом — лицом по ходу. Шагом в бою взгляд и оружие остаются на игроке.
+		local facing = target ~= nil and not atk and hum.WalkSpeed < 16 and not o.wounded
+		faceLock(s, facing and target.Position or nil)
 		hum:MoveTo(vec(o.move))
-		loopAnim(model, hum.WalkSpeed >= 14 and "run" or "walk")
+		if s.detected then battleAnim(s, true, facing)
+		else loopAnim(model, hum.WalkSpeed >= 14 and "run" or "walk") end
 	else
 		hum:MoveTo(hrp.Position)
-		loopAnim(model, "idle")
-		if target and not atk then faceTo(model, hrp, target.Position) end
+		faceLock(s, target and not atk and target.Position or nil)
+		if s.detected then battleAnim(s, false, target ~= nil) else loopAnim(model, "idle") end
 	end
-	if not target or not target.Parent then return end
 	if s.ranged then
-		if o.fire then shoot(model, hrp, target) end
+		-- Сначала целится (видно по стойке), потом стреляет. Линию выстрела
+		-- shoot проверяет в момент спуска: ушёл за камень — цел.
+		if o.fire then s.windup = { root = o.fire.root, at = now + C.aimTime } end
+		local w = s.windup
+		if w and now >= w.at then
+			s.windup = nil
+			if w.root.Parent then shoot(model, hrp, w.root) end
+		end
 		return
 	end
+	if not target or not target.Parent then return end
 
 	-- Замах привязан к конкретной жертве. Ещё раз проверяем расстояние
 	-- и стену в момент контакта, в том числе после ухода игрока.
@@ -407,6 +546,10 @@ local function step(enemies, now)
 			table.insert(skip, char)
 			local p = position(root.Position, plr.UserId)
 			p.root = root
+			local look, v = root.CFrame.LookVector, root.AssemblyLinearVelocity
+			p.lx, p.lz, p.vx, p.vz = look.X, look.Z, v.X, v.Z
+			p.hp = hum.Health / math.max(1, hum.MaxHealth)
+			p.aiming, p.busy = char:GetAttribute("HarpoonAim") == true, char:GetAttribute("HarpoonOut") == true
 			table.insert(players, p)
 		end
 	end

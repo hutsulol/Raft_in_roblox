@@ -18,7 +18,7 @@ local function offset(a, b, forward, side)
 end
 
 local function point(a, t)
-	return { x = a.x, y = a.y, z = a.z, t = t, id = a.id }
+	return { x = a.x, y = a.y, z = a.z, t = t, id = a.id, vx = a.vx, vz = a.vz }
 end
 
 -- Свои могут быть невидимы для Raycast (CanQuery). Проверяем ещё и коридор
@@ -84,9 +84,13 @@ local function gun(env, s, p, crew, now, C)
 	local d = distance(s, p)
 	if d > C.rangedFire then return p end
 	local clear = Brain.clear(s, p, crew)
-	if clear and now >= (s.nextShot or 0) then
+	if clear and now >= (s.nextShot or 0) and s.role ~= "angle" then
 		s.order.fire = p
 		s.nextShot = now + C.shotCd
+		if env.tactics then
+			env.tactics.shot(s, now)
+			s.nextShot, s.pinned = math.max(s.nextShot, s.reloadTill or 0), 0
+		end
 	end
 	if d < C.rangedKeep then return offset(s, p, -8, s.side * 3) end
 	if not clear then return offset(s, p, 0, s.side * 5) end
@@ -148,6 +152,12 @@ local function decide(env, s, crew, bodies, now, C)
 		s.detected, s.seen, s.focus, s.cover = false, nil, nil, nil
 		return s.home, 8
 	end
+	local tactics = env.tactics
+	if tactics then
+		tactics.reloading(s, now)
+		local goal, speed = tactics.goal(env, s, now)
+		if goal then return goal, speed end
+	end
 	if s.cover then
 		local c = s.cover
 		if lost > C.shotCd + .8 or flat(s.seen, c.enemy) > 6 or flat(s, c.peek) > 9 then
@@ -160,7 +170,17 @@ local function decide(env, s, crew, bodies, now, C)
 		end
 	end
 	if not p then
+		-- Прижимаем: пара выстрелов туда, где он спрятался, пока другие обходят.
+		if tactics and s.role == "gun" and lost > .6 and lost < 5 and (s.pinned or 0) < 3 and env.los(s, s.seen) then
+			if now >= (s.nextShot or 0) and Brain.clear(s, s.seen, crew) then
+				s.order.suppress, s.pinned = s.seen, (s.pinned or 0) + 1
+				s.nextShot = now + .9
+			end
+			return
+		end
 		if flat(s, s.seen) <= 2 then s.checkedAt = s.seen.t end
+		local fan = tactics and tactics.search(s, now, lost)
+		if fan then return fan, 12 end
 		if lost < C.forgetAfter and s.checkedAt ~= s.seen.t then return s.seen, 12 end
 		local a = math.floor(lost / 2.5) * 2.4 * s.side
 		return { x = s.seen.x + math.cos(a) * 8, y = s.seen.y, z = s.seen.z + math.sin(a) * 8 }, 10
@@ -230,6 +250,7 @@ end
 
 function Brain.step(env, now, crew, players, bodies, C)
 	assign(env, now, crew, players, C)
+	if env.tactics then env.tactics.plan(env, now, crew) end
 	for _, s in crew do
 		if s.disabled then continue end
 		local goal, speed = decide(env, s, crew, bodies, now, C)
