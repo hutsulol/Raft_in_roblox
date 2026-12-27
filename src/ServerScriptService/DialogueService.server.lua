@@ -24,7 +24,8 @@ end
 
 -- [player] = { ["MechanicIntro:6"] = true } — что уже выдано
 local claimed = {}
-Players.PlayerRemoving:Connect(function(plr) claimed[plr] = nil end)
+local started = {} -- награду можно забрать только из запущенного сервером диалога
+Players.PlayerRemoving:Connect(function(plr) claimed[plr], started[plr] = nil, nil end)
 
 -- ── выдача одной награды ──
 local function grant(player, reward)
@@ -62,12 +63,14 @@ end
 
 -- ── клиент дошёл до реплики: проверяем и выдаём ──
 remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionIndex)
+	if not started[player] or not started[player][key] then return end
+	if type(lineIndex) ~= "number" or lineIndex % 1 ~= 0 then return end
 	--[[ «ЗАБРАТЬ НАГРАДУ» — кнопка-вариант в диалоге с полем claim. Что выдать,
 	     решает подписчик _G.OnDialogueClaim(player, key, claim) — сюжет
 	     (MerchantStory). Один раз за сессию на реплику. ]]
 	if action == "claim" then
 		local dialogue = Defs.dialogues[key]
-		local line = dialogue and dialogue.lines[tonumber(lineIndex) or 0]
+		local line = dialogue and dialogue.lines[lineIndex]
 		local opt = line and line.options and line.options[tonumber(optionIndex) or 0]
 		if not (opt and opt.claim) then return end
 		local tag = "claim:" .. key .. ":" .. tostring(lineIndex)
@@ -88,7 +91,7 @@ remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionInde
 	if action ~= "reward" then return end
 	local dialogue = Defs.dialogues[key]
 	if not dialogue then return end
-	local line = dialogue.lines[tonumber(lineIndex) or 0]
+	local line = dialogue.lines[lineIndex]
 	if not line or not line.rewards then return end   -- у этой реплики наград нет
 
 	local tag = key .. ":" .. tostring(lineIndex)
@@ -111,6 +114,8 @@ end)
 _G.StartDialogue = function(player, key)
 	if not player or not player.Parent then return false, "нет игрока" end
 	if not Defs.dialogues[key] then return false, "нет диалога " .. tostring(key) end
+	started[player] = started[player] or {}
+	started[player][key] = true
 	remote:FireClient(player, "start", key)
 	return true
 end

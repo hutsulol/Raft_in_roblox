@@ -479,18 +479,16 @@ local function onRetract(player, mouseCF, rootpart, LP)
 	-- and stomp on the hooked catch.
 	tetherWatchdogId = tetherWatchdogId + 1
 
-	-- Was there a catch on the hook when the player pulled?
-	local caughtInventoryName = hookedCatch and hookedCatch.inventoryName or nil
-
-	-- Stop the bite loop but keep hookedCatch alive so the animation can drag
-	-- it back to the rod.
+	-- Забираем улов до первого ожидания. Повторное сматывание не выдаст его снова.
+	local caught = hookedCatch
+	hookedCatch = nil
 	cancelBiteLoopPreservingCatch()
 
 	-- Clean up any stray legacy BodyVelocity from the old cast code
 	local bv = Pointer:FindFirstChild("BodyVelocity")
 	if bv then bv:Destroy() end
 
-	if caughtInventoryName then
+	if caught then
 		-- The glow particle can stop; the physical catch is what matters now.
 		clearBiteEffect()
 
@@ -515,8 +513,8 @@ local function onRetract(player, mouseCF, rootpart, LP)
 		end
 
 		-- Bobber reached the player: hand over the catch and celebrate.
-		destroyHookedCatch()
-		grantCatchToPlayer(caughtInventoryName)
+		if caught.clone then caught.clone:Destroy() end
+		grantCatchToPlayer(caught.inventoryName)
 		playSound(PickUpSound)
 	else
 		clearBiteEffect()

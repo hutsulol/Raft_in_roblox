@@ -45,7 +45,6 @@ local NOTIF_MONOLITH  = { type = "unlock",  icon = "🗿", title = "Древни
 	body = "Открыто новое: Лесорубы", duration = NOTIF_DURATION }
 local NOTIF_TELEPORT  = { type = "success", icon = "🎯", title = "Остров исследован!",
 	body = "Теперь на остров можно телепортироваться", duration = NOTIF_DURATION }
-local ISLAND_REWARD_VILLAGERS = 5 -- сколько жителей реально начислить
 
 -- Сколько баннер держится перед уходом (до появления сводки).
 local BANNER_HOLD  = 4.5
@@ -235,22 +234,8 @@ local function notify(opts)
 	end)
 end
 
--- Реальное начисление жителей: валюта серверная, поэтому просим сервер (RemoteEvent
--- IslandClearedReward — его создаёт VillagersCurrency.server.lua). Раз за прогон.
-local rewardRemote = ReplicatedStorage:WaitForChild("IslandClearedReward", 5)
-local rewardGranted = false
-local function grantVillagers()
-	if rewardGranted then return end
-	rewardGranted = true
-	if rewardRemote then
-		rewardRemote:FireServer()
-	else
-		warn("[IslandCleared] RemoteEvent 'IslandClearedReward' не найден — жители не начислятся")
-	end
-end
-
 -- Готовые уведомления по событиям катсцены.
-local function notifyVillagers() notify(NOTIF_VILLAGERS); grantVillagers() end
+local function notifyVillagers() notify(NOTIF_VILLAGERS) end
 --[[ ⚠️ ПРО МОНОЛИТ ГОВОРИМ ТОЛЬКО НА ТОМ ОСТРОВЕ, ГДЕ ОН СТОИТ.
      Карточка «Древний монолит» показывалась при зачистке ЛЮБОГО острова, а
      монолит в игре один и лежит на Island_2. На остальных игрок читал про
@@ -859,7 +844,7 @@ local function playCutscene(onComplete, islandOrigin)
 		twIn.Completed:Wait()
 		spawnFreedVillagers(origin) -- освобождённые жители выходят из палатки (кадр 1)
 		task.delay(FLAG_DELAY, recolorFlag, origin) -- флаг: чёрный → Navy blue (2-я сек)
-		notifyVillagers()                  -- кадр 1: «+5 жителей» (и реально начисляем)
+		notifyVillagers()                  -- кадр 1: «+5 жителей»
 		startGrow(1)
 		holdShot(cam, frames[1], CUTSCENE_HOLDS[1] or 5)
 
@@ -923,7 +908,6 @@ local effectRunning = false
 local function playAll(islandOrigin)
 	if effectRunning then return end
 	effectRunning = true
-	rewardGranted = false -- разрешить начисление в этом прогоне
 	startMusic()
 	playIslandCleared()
 	local started = playCutscene(function()
