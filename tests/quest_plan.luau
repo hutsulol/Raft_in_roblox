@@ -3,11 +3,12 @@
 local fs, luau = require("@lune/fs"), require("@lune/luau")
 local base = "src/ServerScriptService/Quests/"
 local plan = require("../src/ServerScriptService/Quests/QuestPlan")
+local radio = require("../src/ServerScriptService/Quests/PlanRadio")
 local g = {}
 luau.load(fs.readFile(base .. "QuestCatalog.server.lua"), { environment = { _G = g } })()
 local catalog = g.QuestCatalog
 local first, second, third = "plan_hook_press", "plan_station", "plan_harpoon"
-assert(#catalog.plan == 10 and catalog.plan[9].link[1] == "outpost_clear")
+assert(#catalog.plan == 30 and catalog.plan[9].link[1] == "outpost_clear")
 for day, row in ipairs(catalog.plan) do
 	if table.find({4, 5, 6, 7, 8, 10}, day) then
 		assert(row.needs and not catalog.get(row.id))
@@ -102,7 +103,7 @@ g.AddResourceToInventory = function(p, name, count)
 end
 luau.load(fs.readFile(base .. "QuestState.server.lua"), { environment = {
 	_G = g, game = game, workspace = world, print = noop,
-	script = { Parent = { WaitForChild = child, QuestPlan = plan } },
+	script = { Parent = { WaitForChild = child, QuestPlan = plan, PlanRadio = radio } },
 	require = function(m) return m end,
 	task = {
 		spawn = function(fn, ...) coroutine.wrap(fn)(...) end,
@@ -350,3 +351,268 @@ scan()
 scan()
 assert(map.PlanStationDone and events["disabled:PoisonStation"] == 1)
 print("PASS: порядок, сроки, ручной выбор, сохранение, полный рюкзак, старая игра, дуэт и поздний вход")
+
+-- Отдельный прогон всех тридцати суток с реальными карточками и входами
+-- серверных событий. Ожидаемые дни заданы независимо от каталога.
+local story = require("@lune/serde").decode("json", fs.readFile("gamedesign/plan30/story.json"))
+local playable = { first, second, third, [9] = "outpost_clear", [11] = "plan_convoy",
+	[14] = "plan_iron", [15] = "plan_plantation" }
+assert(#story.days == #catalog.plan)
+for _, scene in ipairs(story.scenes) do assert(radio.forDay(scene[1]), scene[2]) end
+local function resetWorld()
+	for _, p in ipairs(table.clone(players.list)) do leave(p) end
+	for k in pairs(world) do
+		if k:match("^Plan") or k == "OutpostIsleScene" then world[k] = nil end
+	end
+	day(1)
+end
+function world:SetAttribute(k, v)
+	self[k] = v
+	changed(self, k).fire()
+end
+g.StartCustomDialogue = function(p, data)
+	assert(not p.radio[clock.Value], "Повтор эфира")
+	p.radio[clock.Value] = data.lines
+	return true
+end
+local function listen(p)
+	p.radio = {}
+	act(p, "radioReady")
+end
+
+-- Реальное расписание, включая занятое место и пропущенный рейс.
+local function convoySchedule()
+	local dc, runs, tick = { Value = 11 }, 0, nil
+	local cargoSpec = { ru = "грузовой" }
+	source("PiratePatrolBoat", "local function dayProgress()", "RunService.Heartbeat:Connect", "dayProgress", {
+		_G = g, Lighting = { ClockTime = 12 }, ReplicatedStorage = { DayCount = dc, WaitForChild = child },
+		task = { spawn = function(fn) tick = coroutine.wrap(fn) end, wait = coroutine.yield },
+		SPAWN_FIRST_DAY = 2, SPAWN_EVERY_DAYS = 2, SPAWN_AT_DAY_FRACTION = 0.4,
+		PATROL_FROM_DAY = 6, PATROL_CHANCE = 1, TYPES = { Cargo = cargoSpec },
+		raftModel = function() return true end, dbg = noop,
+		spawnBoat = function(spec, opts)
+			assert(opts.convoy and spec == cargoSpec)
+			runs += 1
+			if runs > 1 then return {} end
+			return nil, "занято"
+		end,
+	})
+	tick()
+	tick()
+	tick()
+	tick()
+	assert(runs == 2)
+	dc.Value = 12
+	tick()
+	assert(runs == 3)
+end
+
+local function robBoat(p)
+	local prompts = {}
+	local function newPrompt()
+		local prompt = { Enabled = true, Triggered = signal() }
+		table.insert(prompts, prompt)
+		return prompt
+	end
+	local setup = source("PiratePatrolBoat", "local function setupCargo", "local Boat =", "setupCargo", {
+		_G = g, Workspace = world, Instance = { new = newPrompt }, CARGO_RU = {}, dbg = noop,
+		giveLoot = function() return "груз" end,
+	})
+	local parts = {}
+	for _ = 1, 4 do
+		table.insert(parts, { Name = "Cargo_Crate_A", IsA = function() return true end,
+			Position = vec.zero, Parent = world, Destroy = noop })
+	end
+	local boat = { convoy = true, aggro = true }
+	local folder = { GetDescendants = function() return parts end }
+	assert(setup(folder, { Cargo_Crate_A = {{"Log", 1, 1}} }, boat) == 4)
+	p.Character.FindFirstChild = child
+	p.Character.HumanoidRootPart = { Position = vec.new(100, 0, 0) }
+	prompts[1].Triggered.fire(p)
+	assert(prompts[1].Enabled)
+	p.Character.HumanoidRootPart.Position = vec.zero
+	prompts[1].Triggered.fire(p)
+	boat.aggro, boat.convoy = false, false
+	prompts[2].Triggered.fire(p)
+	assert(not world.PlanConvoyDone)
+	boat.convoy = true
+	prompts[3].Triggered.fire(p)
+	prompts[3].Triggered.fire(p)
+	prompts[4].Triggered.fire(p)
+	flush()
+	assert(world.PlanConvoyDone and not g.IsPlanQuestOpen("plan_convoy"))
+end
+
+local function deck()
+	local offsets = source("BuildingSystem.server", "local function getFloorOffsets", "-- When PrimaryPart", "getFloorOffsets", {
+		CFrame = require("@lune/roblox").CFrame, GRID_SIZE = 10, getGridPhase = function() return 0, 0 end,
+		RaftReinforce = {
+			isFloorTile = function(t) return t.Name == "Raft_part" end,
+			isReinforced = function(t) return t.TileKind == "iron" end,
+		},
+	})
+	local tiles = {}
+	local raft = { GetChildren = function() return tiles end }
+	local function tile(x, name, kind)
+		local t = { Name = name, Position = vec.new(x * 10, 0, 0), TileKind = kind, RestYaw = 0,
+			GetAttribute = child, IsA = function(_, class) return class == "BasePart" end }
+		table.insert(tiles, t)
+		return t
+	end
+	raft.PrimaryPart = tile(0, "Raft_part", "wood")
+	for x = 1, 4 do tile(x, "Raft_part", "iron") end
+	tile(4, "Raft_part", "iron")
+	tile(5, "Net_Part", "net")
+	tile(6, "Raft_floor_upper", "iron")
+	assert(#offsets(raft, true) == 4)
+	flag("PlanIronTiles", #offsets(raft, true))
+	return function()
+		raft.PrimaryPart.TileKind = "iron"
+		flag("PlanIronTiles", #offsets(raft, true))
+	end
+end
+
+local function field(p)
+	local island = { Name = "ShipIsle_SCENE", GetAttribute = child, Parent = world }
+	local function crop(name)
+		return { Name = name, GetAttribute = child, SetAttribute = function(self, k, v) self[k] = v end,
+			FindFirstAncestor = function(_, key) return key == island.Name and island end,
+			GetChildren = function() return {} end, FindFirstChild = child }
+	end
+	local one, two, grass = crop("Virus_crop_sm"), crop("Virus_crop_sm2"), crop("BurnGrass_1")
+	local burn = source("TerraceIsland", "local function hasField", "local function ignite(", "burnOut", {
+		_G = g, Workspace = world, Players = players, task = { spawn = noop }, burning = {}, markActor = noop,
+		CROP_NAME = "Virus_crop_sm", isFreeBurn = function(n) return n == grass.Name end,
+		cropParts = function()
+			local live = {}
+			for _, t in ipairs({ one, two, grass }) do if not t.Burnt then table.insert(live, t) end end
+			return live
+		end,
+	})
+	burn(crop(one.Name), nil)
+	island.Name = "TerraceIsle_SCENE"
+	burn(one, nil)
+	flush()
+	assert(not world.PlanPlantationDone and p.visible.plan_plantation)
+	burn(two, nil)
+	flush()
+	assert(world.PlanPlantationDone and not grass.Burnt and not g.IsPlanQuestOpen("plan_plantation"))
+end
+
+local function play30(size)
+	resetWorld()
+	local team = {}
+	for i = 1, size do
+		local p = join(size * 10 + i)
+		listen(p)
+		act(p, "radioReply", "yes")
+		assert(not g.GetQuestState(p).radioReply)
+		table.insert(team, p)
+	end
+	local lastTile
+	for n, design in ipairs(story.days) do
+		if n == 2 then flag("PlanStationReady", true) end
+		if n == 9 then
+			flag("OutpostIsleScene", true)
+			flag("PlanOutpostReady", true)
+		end
+		if n == 13 then lastTile = deck() end
+		day(n)
+		local row, id = catalog.plan[n], playable[n]
+		for _, p in ipairs(team) do
+			act(p, "getState")
+			assert((p.radio[n] ~= nil) == (design[3] ~= "" and not radio.held(n, row)), "Эфир дня " .. n)
+			if id then
+				assert(not row.needs and p.visible[id] and not p.visible[id].completed, design[4])
+				assert(catalog.get(id).planDay == n and g.IsPlanQuestOpen(id))
+			else
+				assert(type(row.needs) == "string" and #row.needs > 0 and not catalog.get(row.id), design[4])
+				for key, card in pairs(p.visible) do
+					assert(not catalog.get(key).planDay or card.completed, "Зависший день " .. n)
+				end
+			end
+		end
+		if n == 1 then
+			for _, p in ipairs(team) do hook(p) end
+		elseif n == 2 then
+			credit(team[size], "disabled:PoisonStation")
+			flag("PlanStationDone", true)
+		elseif n == 3 then
+			for _, p in ipairs(team) do spear(p) end
+		elseif n == 9 then
+			credit(team[1], "killed:OutpostPirate")
+			credit(team[size], "killed:OutpostPirate")
+			for _, p in ipairs(team) do assert(p.visible.outpost_burn) end
+			credit(team[size], "burned:VirusCrop", 12)
+			flag("PlanOutpostCleared", true)
+		elseif n == 11 then
+			for i, p in ipairs(team) do
+				local options = p.radio[n][1].options
+				act(p, "radioReply", "bad")
+				act(p, "radioReply", options[i].planReply)
+				act(p, "radioReply", options[3-i].planReply)
+				assert(g.GetQuestState(p).radioReply == options[i].planReply)
+			end
+			convoySchedule()
+			robBoat(team[size])
+			for _, p in ipairs(team) do
+				assert(p.visible[id].rewardPending and p.items.Log == 6)
+				p.free = 60
+				act(p, "claimReward", id)
+				act(p, "claimReward", id)
+				assert(p.items.Log == 66)
+			end
+		elseif n == 14 then
+			flag("PlanIronTiles", 3)
+			for _, p in ipairs(team) do assert(p.visible[id].objectives[1].progress == 3) end
+			flag("PlanIronTiles", 4)
+			credit(team[1], "reinforced:RaftFloor", 5)
+			for _, p in ipairs(team) do assert(p.visible[id].objectives[1].progress == 4) end
+			lastTile()
+			for _, p in ipairs(team) do assert(g.GetQuestState(p).historyLog[1].id == id) end
+		elseif n == 15 then
+			credit(team[1], "burned:VirusCrop", 50)
+			field(team[1])
+		elseif n == 26 then
+			-- Возвращение на том же дне без дубля эфира, выбор доехал до финала.
+			local uid = team[1].UserId
+			leave(team[1])
+			team[1] = join(uid, true)
+			listen(team[1])
+			assert(not team[1].radio[n] and g.GetQuestState(team[1]).radioReply == "yes")
+		elseif n == 30 then
+			assert(radio.held(n, row) and not radio.held(n, {}))
+			local yes, no = radio.forDay(n, "yes").lines, radio.forDay(n, "no").lines
+			assert(#yes == 5 and #no == 5)
+			for i = 2, 3 do assert(yes[i].text ~= no[i].text) end
+		end
+		if id then
+			for _, p in ipairs(team) do
+				assert(g.GetQuestState(p).permanentlyCompleted[id] and not p.visible[id], "Не закрыт день " .. n)
+			end
+		end
+	end
+end
+play30(1)
+play30(2)
+
+-- При входе на готовый плот не выдаём оплату за сделанное до открытия.
+local guest = join(45)
+hook(guest)
+spear(guest)
+assert(not guest.items.Log and g.GetQuestState(guest).permanentlyCompleted.plan_plantation)
+resetWorld()
+day(30)
+local solo = join(60)
+hook(solo)
+flag("PlanStationReady", false)
+spear(solo)
+flag("PlanOutpostMissing", true)
+assert(solo.visible.plan_convoy)
+flag("PlanConvoyMissing", true)
+assert(solo.visible.plan_iron and not solo.items.Log)
+flag("PlanIronTiles", 5)
+assert(solo.visible.plan_plantation)
+flag("PlanPlantationMissing", true)
+assert(not solo.visible.plan_plantation and not solo.items.Log)
+print("PASS: 30 дней соло и вдвоём, пропуски, рейс, разные плиты, поле, эфир и обе развязки")

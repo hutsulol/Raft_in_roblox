@@ -265,7 +265,7 @@ local function getGridPhase(raft, gridSize)
 	return 0, 0
 end
 
-local function getFloorOffsets(raft)
+local function getFloorOffsets(raft, ironOnly)
 	local offsets = {}
 	local seen = {}
 
@@ -294,6 +294,9 @@ local function getFloorOffsets(raft)
 	for _, child in raft:GetChildren() do
 		local isTile = child:GetAttribute("BuildType") == "raft"
 			or child.Name == "Raft_part" or child.Name == "Net_Part" or child == primary
+		if ironOnly then
+			isTile = RaftReinforce.isReinforced(child) and RaftReinforce.isFloorTile(child)
+		end
 		if isTile then
 			-- ⚠️ ПОЗИЦИЯ ТАЙЛА — ТОЛЬКО ПО ЖИВОЙ ГЕОМЕТРИИ.
 			--
@@ -377,7 +380,7 @@ local function getFloorOffsets(raft)
 	end
 
 	-- Guarantee (0,0) is always present
-	if not seen["0_0"] then
+	if not ironOnly and not seen["0_0"] then
 		table.insert(offsets, {x = 0, z = 0})
 	end
 
@@ -2030,6 +2033,27 @@ task.spawn(function()
 		if _G.RecomputeRaftHP then _G.RecomputeRaftHP() end
 	end
 	getFloorOffsets(raft)
+	-- Считаем клетки той же решётки, что и при стройке. Учитываем и
+	-- отложенное применение меша при загрузке, и снесённые плиты.
+	local queued = false
+	local function recount()
+		if queued then return end
+		queued = true
+		task.defer(function()
+			queued = false
+			workspace:SetAttribute("PlanIronTiles", #getFloorOffsets(raft, true))
+		end)
+	end
+	local function watch(tile)
+		tile:GetAttributeChangedSignal("TileKind"):Connect(recount)
+		if RaftReinforce.isReinforced(tile) then recount() end
+	end
+	raft.ChildAdded:Connect(watch)
+	raft.ChildRemoved:Connect(function(tile)
+		if RaftReinforce.isReinforced(tile) then recount() end
+	end)
+	for _, tile in ipairs(raft:GetChildren()) do watch(tile) end
+	recount()
 	print("[BuildingSystem] стартовая сверка клеток пола выполнена")
 end)
 

@@ -557,7 +557,8 @@ task.spawn(function() -- islands
 		-- Паузу просит тот, кому она нужна (_G.HoldIslandSpawns), — здесь мы
 		-- только ждём. Спавн случится сразу, как пауза кончится: это и есть
 		-- «не раньше чем через столько-то».
-		if not storyRaised[STORY_GATE] then
+		if not storyRaised[STORY_GATE] and not Workspace:GetAttribute("PlanOutpostMissing")
+			and not Workspace:GetAttribute("PlanOutpostCleared") then
 			--[[ Сюжет ещё не дошёл до аванпаста — чужой земли на горизонте быть
 			     не должно (см. STORY_GATE). Ждём дёшево: одна проверка таблицы
 			     раз в пять секунд, и так только первые два дня. ]]
@@ -570,7 +571,24 @@ task.spawn(function() -- islands
 			-- Захваченные и сюжетные живут вечно, временные позади плота сносит
 			-- сторож ниже — переполнения не будет.
 			if raft then
-				spawnIsland(raft)
+				-- На ближайшем штатном выходе гарантируем террасу. Если
+				-- проплыли мимо и остров ушёл, повторяем на следующем выходе.
+				local needField = _G.IsPlanQuestOpen and _G.IsPlanQuestOpen("plan_plantation")
+				if needField then
+					for _, e in ipairs(islands) do
+						local m = e.model
+						if m.Parent and m:GetAttribute("PlanField") and not m:GetAttribute("Cleared") then
+							needField = false
+							break
+						end
+					end
+				end
+				if needField then
+					local island = spawnIsland(raft, { name = "TerraceIsle_SCENE", attrs = { PlanPlantation = true } })
+					if not island then Workspace:SetAttribute("PlanPlantationMissing", true) end
+				else
+					spawnIsland(raft)
+				end
 			end
 			task.wait(ISLAND_INTERVAL_MIN + math.random() * (ISLAND_INTERVAL_MAX - ISLAND_INTERVAL_MIN))
 		end

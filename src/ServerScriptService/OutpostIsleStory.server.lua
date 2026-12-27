@@ -512,6 +512,7 @@ local function raiseIsland(opts)
 	if opts and opts.test then dmin, dmax = CUTSCENE_DIST + 40, CUTSCENE_DIST + 80 end
 
 	if typeof(_G.SpawnIsland) ~= "function" then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " _G.SpawnIsland не найден — WorldEventSpawner не загрузился?")
 		return false
 	end
@@ -522,12 +523,14 @@ local function raiseIsland(opts)
 		distMax = dmax,
 	})
 	if not ok then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " не поднялся: " .. tostring(why))
 		return false
 	end
 
 	islandModel = Workspace:FindFirstChild(ISLAND_NAME)
 	if not islandModel then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " поднялся, но модели в Workspace нет — некуда целить катсцену")
 		return false
 	end
@@ -651,7 +654,8 @@ task.spawn(function()
 			watchGarrison(island)
 			-- Модели могут собраться позже катсцены. Не показываем задание
 			-- про двух пиратов и поле, пока для него нет целей в мире.
-			if questAnnounced and not Workspace:GetAttribute("PlanOutpostReady") then
+			if questAnnounced and not Workspace:GetAttribute("PlanOutpostReady")
+				and not Workspace:GetAttribute("PlanOutpostMissing") then
 				local def = _G.QuestCatalog and _G.QuestCatalog.get(FIRST_QUEST)
 				local kills = Workspace:GetAttribute("PlanOutpostKills") or 0
 				local burns = Workspace:GetAttribute("PlanOutpostBurns") or 0
@@ -661,6 +665,11 @@ task.spawn(function()
 					for _, plr in ipairs(Players:GetPlayers()) do
 						openQuest(plr, FIRST_QUEST)
 					end
+				elseif def and island:GetAttribute("GarrisonPlaced") then
+					-- Расстановка закончена, а гарнизона или кустов для целей
+					-- не хватает. Не держим последующие дни из-за неполной модели.
+					Workspace:SetAttribute("PlanOutpostMissing", true)
+					island:SetAttribute("ClearHold", nil)
 				end
 			end
 

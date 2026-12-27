@@ -436,6 +436,24 @@ local function markActor(inst, plr)
 	if island then island:SetAttribute("LastActorId", plr.UserId) end
 end
 
+-- Зачёт за целое поле ОДНОЙ террасы. Огонь ещё может идти на соседних
+-- кустах, а внешняя трава и бочки в цель не входят.
+local function hasField(island)
+	for _, crop in ipairs(cropParts(island)) do
+		if not isFreeBurn(crop.Name) then return true end
+	end
+	return false
+end
+
+local function checkPlantation(part, actor)
+	if Workspace:GetAttribute("PlanPlantationDone") or isFreeBurn(part.Name) then return end
+	local island = part:FindFirstAncestor("TerraceIsle_SCENE")
+	if not island or island.Parent ~= Workspace or island:GetAttribute("Cleared") then return end
+	if hasField(island) then return end
+	Workspace:SetAttribute("PlanPlantationDone", true)
+	if actor and _G.OnQuestEvent then pcall(_G.OnQuestEvent, actor, "burned:Plantation", 1) end
+end
+
 local function burnOut(part, igniter)
 	part:SetAttribute("Burnt", true)
 	burning[part] = nil
@@ -449,13 +467,14 @@ local function burnOut(part, igniter)
 		end
 	end
 	-- Куст исчезает навсегда, даже если поджигатель вышел до конца пожара.
-	-- Учитываем только поле аванпоста, личные монеты остаются у поджигателя.
+	local actor = igniter and igniter.Parent and igniter or Players:GetPlayers()[1]
 	if part.Name:sub(1, #CROP_NAME) == CROP_NAME and part:FindFirstAncestor("OutpostIsle_SCENE") then
 		Workspace:SetAttribute("PlanOutpostBurns", (Workspace:GetAttribute("PlanOutpostBurns") or 0) + 1)
-		local actor = igniter and igniter.Parent and igniter or Players:GetPlayers()[1]
 		if actor and typeof(_G.OnQuestEvent) == "function" then
 			pcall(_G.OnQuestEvent, actor, "burned:VirusCrop", 1)
 		end
+	else
+		checkPlantation(part, actor)
 	end
 	if LootBurstFX and not isFreeBurn(part.Name) then
 		pcall(LootBurstFX.play, part, { COIN_ICON }, { heightOffset = 1.2 })
@@ -775,6 +794,11 @@ local function setupIsland(island)
 	-- Иначе на верфи появилась бы вторая, террасная четвёрка поверх первой.
 	local garrison = 0
 	if island.Name == "TerraceIsle_SCENE" then
+		local field = hasField(island)
+		island:SetAttribute("PlanField", field)
+		if island:GetAttribute("PlanPlantation") and not field then
+			Workspace:SetAttribute("PlanPlantationMissing", true)
+		end
 		garrison = spawnGarrison(island)
 	end
 	print(("%s %s: гарнизон %d, перегонных кубов %d, бочек %d, кустов вируса %d")

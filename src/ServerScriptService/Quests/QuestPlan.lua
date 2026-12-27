@@ -25,8 +25,12 @@ function Plan.restoreShared(def, progress, totals)
 	local done, changed = true, false
 	for i, obj in ipairs(def.objectives) do
 		local total = obj.shared and totals[obj.eventType]
-		if total and math.min(total, obj.goal) > (progress[i] or 0) then
-			progress[i] = math.min(total, obj.goal)
+		-- Постройки могут снести. Для них до закрытия показываем текущее
+		-- число клеток, для необратимых событий сохраняем лучший результат.
+		local value = total and math.min(total, obj.goal)
+		local current = progress[i] or 0
+		if value and (value > current or (obj.live and value < current)) then
+			progress[i] = value
 			changed = true
 		end
 		if (progress[i] or 0) < obj.goal then done = false end

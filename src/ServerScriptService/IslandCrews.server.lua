@@ -486,6 +486,7 @@ local function setupIsland(island)
 	end
 
 	local placed, routes = spawnGarrison(island, spec)
+	if island.Name == "OutpostIsle_SCENE" then island:SetAttribute("GarrisonPlaced", true) end
 	local caged = not island:GetAttribute("PrisonersFreed") and spawnPrisoners(island, spec) or 0
 	Garrison.watch(island, Defs.ENEMIES_FOLDER, spec.prisoners ~= nil)
 

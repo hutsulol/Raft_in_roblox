@@ -38,6 +38,8 @@ local DataStoreService  = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
 local Plan = require(script.Parent:WaitForChild("QuestPlan"))
+local Radio = require(script.Parent:WaitForChild("PlanRadio"))
+local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
 local archivedQuests = require(game:GetService("ServerStorage").MechanicArchive.Quests)
@@ -106,6 +108,7 @@ local function freshState()
 		active               = {},   -- [questId] = { progress, startedAt, tracked }
 		permanentlyCompleted = {},
 		pendingRewards       = {},
+		radioDay             = 0,
 		lastDailyDate        = 0,
 		dailySelection       = {},
 		historyLog           = {},
@@ -333,6 +336,7 @@ end
 -- ниже (seedDailyActiveEntries), сюжетные — в ensureStoryActiveEntries.
 local function resetForNewRun(s)
 	s.chosenQuest, s.untrackedByUser = nil, nil
+	s.radioDay, s.radioReply = 0, nil
 	s.active               = {}
 	s.permanentlyCompleted = {}
 	s.pendingRewards       = {}
@@ -405,6 +409,8 @@ local function loadState(player)
 					end
 				end
 			end
+			loaded.radioDay = tonumber(data.radioDay) or 0
+			if data.radioReply == "yes" or data.radioReply == "no" then loaded.radioReply = data.radioReply end
 			loaded.untrackedByUser = data.untrackedByUser == true
 			if type(data.chosenQuest) == "string" and loaded.active[data.chosenQuest]
 				and not loaded.permanentlyCompleted[data.chosenQuest] and not loaded.untrackedByUser then
@@ -683,6 +689,7 @@ Players.PlayerAdded:Connect(initPlayerQuestState)
 Players.PlayerRemoving:Connect(function(player)
 	leaving[player] = true
 	initialized[player] = nil
+	radioReady[player] = nil
 	saveState(player)
 	pendingFisher[player] = nil
 	states[player]  = nil
@@ -903,7 +910,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 			for objIdx, obj in ipairs(def.objectives) do
 				local current = entry.progress[objIdx] or 0
 				-- соседу — только помеченные общими шаги (см. комментарий выше)
-				local mine = (obj.eventType == eventType)
+				local mine = not obj.live and (obj.eventType == eventType)
 					and (not onlyShared or obj.shared == true)
 				if mine and current < obj.goal then
 					-- Challenge expiry guard — if this is a timed
@@ -1153,12 +1160,15 @@ end
 local function syncPlan(player, s, catalog)
 	local clock = ReplicatedStorage:FindFirstChild("DayCount")
 	local day = clock and clock.Value or 1
-	local cleared = workspace:GetAttribute("PlanOutpostCleared")
+	local cleared = workspace:GetAttribute("PlanOutpostCleared") or workspace:GetAttribute("PlanOutpostMissing")
 	local station = workspace:GetAttribute("PlanStationReady")
 	local totals = {
 		["disabled:PoisonStation"] = workspace:GetAttribute("PlanStationDone") and 1 or 0,
 		["killed:OutpostPirate"] = cleared and math.huge or workspace:GetAttribute("PlanOutpostKills"),
 		["burned:VirusCrop"] = cleared and math.huge or workspace:GetAttribute("PlanOutpostBurns"),
+		["looted:Convoy"] = workspace:GetAttribute("PlanConvoyDone") and 1 or 0,
+		["reinforced:RaftFloor"] = workspace:GetAttribute("PlanIronTiles"),
+		["burned:Plantation"] = workspace:GetAttribute("PlanPlantationDone") and 1 or 0,
 	}
 	while true do
 		local id = Plan.nextId(catalog.plan, day, s.permanentlyCompleted, cleared)
@@ -1173,9 +1183,13 @@ local function syncPlan(player, s, catalog)
 		end
 		local done, changed = Plan.restoreShared(def, entry.progress, totals)
 		if changed then markDirty(player) end
-		if done or (id == "plan_station" and station == false) then
-			-- Команда уже закончила до выдачи или в этой сборке нет клапана.
-			-- Не создаём ни вторую награду, ни карточку с недоступной целью.
+		if done or (id == "plan_station" and station == false)
+			or (id == "plan_convoy" and workspace:GetAttribute("PlanConvoyMissing"))
+			or (id == "plan_plantation" and workspace:GetAttribute("PlanPlantationMissing")) then
+			-- Живой счётчик завершает выданный квест здесь, без прибавки
+			-- через OnQuestEvent. Проводим его через обычную запись в историю.
+			-- Сделанное до выдачи и пропуск недоступной цели не оплачиваем.
+			if done and s.unlocked[id] and def.objectives[1].live then s.pendingRewards[id] = true end
 			s.permanentlyCompleted[id] = true
 			entry.tracked = false
 			if s.chosenQuest == id then s.chosenQuest = nil end
@@ -1601,6 +1615,25 @@ local function grantPendingReward(player, questId)
 	return true
 end
 
+-- Окно диалогов подписалось, часы восстановлены. При позднем входе
+-- передаём только сегодняшний эфир, без очереди за все пропущенные дни.
+local function playRadio(player, s)
+	local session = radioReady[player]
+	if not session or not _G.StartCustomDialogue or not player:GetAttribute("RaftSaveApplied") then return end
+	local clock = ReplicatedStorage:FindFirstChild("DayCount")
+	if not clock then return end
+	local day = clock.Value
+	local offer = day == 11 and not s.radioReply and not session.offered
+	if day <= s.radioDay and not offer then return end
+	if _G.QuestCatalog and Radio.held(day, _G.QuestCatalog.plan[day]) then return end
+	local data = Radio.forDay(day, s.radioReply, workspace:GetAttribute("PlanPlantationDone"))
+	if data and _G.StartCustomDialogue(player, data) then
+		s.radioDay = day
+		if offer then session.offered = true end
+		markDirty(player)
+	end
+end
+
 function fireSnapshot(player)
 	if not player.Parent or leaving[player] then return end
 	if not initialized[player] then return end
@@ -1610,6 +1643,7 @@ function fireSnapshot(player)
 		state.unlocked.story_assign_fisher = true
 		creditPlayer(player, "assigned:Fisher", 1, true)
 	end
+	playRadio(player, state)
 	local snapshot = buildSnapshot(player)
 	local s = states[player]
 	-- Includes pending rewards from older saves and completion during chain catch-up.
@@ -1680,7 +1714,19 @@ local CLIENT_UNLOCKABLE = {
 event.OnServerEvent:Connect(function(player, action, ...)
 	if typeof(action) ~= "string" then return end
 
-	if action == "getState" then
+	if action == "radioReady" then
+		if radioReady[player] then return end
+		radioReady[player] = {}
+		schedulePush(player)
+	elseif action == "radioReply" then
+		-- Ответ меняет только две реплики финала. Ни цели, ни награды
+		-- клиент этим сообщением подтвердить не может.
+		local s, session, reply = states[player], radioReady[player], ...
+		if s and session and session.offered and not s.radioReply and (reply == "yes" or reply == "no") then
+			s.radioReply = reply
+			markDirty(player)
+		end
+	elseif action == "getState" then
 		-- Self-heal: if the player's state never recorded a successful
 		-- roll for today (lastDailyDate stuck on a previous day, or 0
 		-- because the catalog-load race meant the first PlayerAdded
@@ -1804,11 +1850,23 @@ _G.SaveQuestState    = saveState
 _G.QuestStateEvent   = event
 _G.SnapshotQuestState = buildSnapshot
 
+-- Спавнеры дают повторную встречу, пока хотя бы один игрок ждёт цель.
+_G.IsPlanQuestOpen = function(id)
+	for player in pairs(initialized) do
+		local s = states[player]
+		if s and s.unlocked[id] and not s.permanentlyCompleted[id] then return true end
+	end
+	return false
+end
+
 -- Часы и сцены могут восстановиться из сейва позже игрока.
 local function refreshPlan()
 	for player in pairs(initialized) do schedulePush(player) end
 end
-for _, attr in ipairs({ "PlanStationReady", "PlanStationDone", "PlanOutpostReady", "PlanOutpostCleared" }) do
+for _, attr in ipairs({
+	"PlanStationReady", "PlanStationDone", "PlanOutpostReady", "PlanOutpostCleared", "PlanOutpostMissing",
+	"PlanConvoyDone", "PlanConvoyMissing", "PlanIronTiles", "PlanPlantationDone", "PlanPlantationMissing",
+}) do
 	workspace:GetAttributeChangedSignal(attr):Connect(refreshPlan)
 end
 task.spawn(function()
