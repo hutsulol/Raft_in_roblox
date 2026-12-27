@@ -7,6 +7,8 @@ local HttpService = game:GetService("HttpService")
 if require(ReplicatedStorage:WaitForChild("BuildInfo")).isLobby() then return end
 local clock = require(ReplicatedStorage:WaitForChild("OceanClock"))
 local SkipDays = require(script.Parent:WaitForChild("SkipDays"))
+local NightSummary = require(script.Parent:WaitForChild("NightSummary"))
+local recordAttr = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig")).DAYS_RECORD_ATTR
 local palette = require(ReplicatedStorage:WaitForChild("OceanSkyPalette"))
 
 local DISABLE_NIGHT = false
@@ -29,6 +31,28 @@ request.Name = "OceanTimeControl"
 request.Parent = ReplicatedStorage
 
 local cycleTime, elapsed = 0, 0
+local summaryEvent = Instance.new("RemoteEvent")
+summaryEvent.Name = "NightSummary"
+summaryEvent.Parent = ReplicatedStorage
+
+local function syncNight()
+    if cycleTime < clock.day then
+        _G.NightSummary = nil
+    elseif not _G.NightSummary then
+        _G.NightSummary = NightSummary.new()
+    end
+end
+
+local function sendSummary(night, players)
+    if _G.NightSummary then return end
+    for _, player in ipairs(players) do
+        if player.Parent == Players then
+            local data = night:forPlayer(player, player:GetAttribute(recordAttr))
+            if data then summaryEvent:FireClient(player, data) end
+        end
+    end
+end
+
 local holder, gesture, previewMinute
 local lastContact, lastPreview = 0, 0
 local lastBegin = {}
@@ -39,6 +63,7 @@ local function speed()
 end
 
 local function publish()
+    syncNight()
     local hour = clock.hourAt(cycleTime)
     local now, rate = workspace:GetServerTimeNow(), speed()
     Lighting.ClockTime = hour
@@ -138,6 +163,8 @@ _G.SkipDays = function(count)
         raftHour()
     end)
     _G.SkipHungerTime(clock.duration * count)
+    -- Сутки перемотаны: выплаты за пропущенные часы к новой ночи не относятся.
+    if _G.NightSummary then _G.NightSummary = NightSummary.new() end
     dayCount:SetAttribute("Skipped", true)
     _G.ExcludeSkippedDays(count)
     dayCount.Value = target
@@ -154,6 +181,7 @@ _G.SetDayClock = function(t)
     if not t or t ~= t then return end
     finish(false)
     cycleTime = math.clamp(t, 0, clock.duration - .01)
+    _G.NightSummary = nil
     publish()
 end
 
@@ -163,11 +191,19 @@ RunService.Heartbeat:Connect(function(dt)
         if workspace:GetServerTimeNow() - lastContact > 5 then finish(true) end
         return
     end
+    local wasDay = cycleTime < clock.day
     cycleTime = clock.advance(cycleTime, dt, speed())
     local length = if DISABLE_NIGHT then clock.day else clock.duration
     if cycleTime >= length then
+        local night = _G.NightSummary
+        _G.NightSummary = nil
         dayCount.Value += math.floor(cycleTime / length)
         cycleTime %= length
+        -- Только настоящий рассвет. Даём DaysRecord обработать DayCount.Changed.
+        if night then task.delay(0.5, sendSummary, night, Players:GetPlayers()) end
+    end
+    if wasDay and cycleTime >= clock.day then
+        syncNight()
     end
     elapsed += dt
     if elapsed >= SUN_STEP then

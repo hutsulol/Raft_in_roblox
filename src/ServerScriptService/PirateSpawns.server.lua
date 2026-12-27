@@ -294,6 +294,12 @@ local function spawnPirateRaft()
 		-- so a stray ragdoll never opens the wrong recruit panel.
 		pirate:SetAttribute("NpcType", "Pirate lvl1")
 		pirate.Parent = workspace
+		local hum = pirate:FindFirstChildWhichIsA("Humanoid")
+		if hum then
+			hum.Died:Once(function()
+				if _G.NightSummary then _G.NightSummary:kill(pirate) end
+			end)
+		end
 		attachHpBar(pirate)
 
 		local hrp = pirate:FindFirstChild("HumanoidRootPart")
@@ -492,7 +498,10 @@ local function spawnPirateRaft()
 				for _, pirate in pirates do
 					if pirate and pirate.Parent then
 						local hum = pirate:FindFirstChildWhichIsA("Humanoid")
-						if hum and hum.Health > 0 then hum.Health = 0 end
+						if hum and hum.Health > 0 then
+							if _G.NightSummary then _G.NightSummary:ignore(pirate) end
+							hum.Health = 0
+						end
 					end
 				end
 				break

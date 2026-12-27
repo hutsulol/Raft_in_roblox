@@ -760,6 +760,9 @@ end
 function Pirate:die()
 	if self.dead then return end
 	self.dead = true
+	if _G.NightSummary and not self.model:GetAttribute("Retreat") then
+		_G.NightSummary:kill(self.model)
+	end
 	self:hideAim()
 	local pos = self.rig and self.rig:partCF("Torso").Position or self.model:GetPivot().Position
 
@@ -1477,11 +1480,19 @@ function Boat:hullHit(pos, mult, bullet)
 	end
 end
 
+-- Одно потопление, даже если брошенный катер потом добили из пушки.
+function Boat:markSunk()
+	if self.sinking then return end
+	self.sinking = true
+	if _G.NightSummary then _G.NightSummary:sink(self.folder) end
+end
+
 -- корпус пробит: взрыв в ближайшем взрывоопасном узле, экипаж гибнет, катер
 -- горит и тонет (погружение — в update, фаза WRECK)
 function Boat:wreck(pos)
 	if self.phase == "WRECK" then return end
 	self.phase = "WRECK"
+	self:markSunk()
 	self.folder:SetAttribute("RaidOver", true)
 	self.wreckAt = self.age
 	self.aggro = false
@@ -1604,6 +1615,7 @@ function Boat:update(dt)
 	if self.phase == "DERELICT" then
 		local t = self.age - (self.derelictAt or self.age) - DERELICT_SINK
 		if t > 0 then
+			self:markSunk()
 			local k = math.min(t / SINK_TIME, 1)
 			sunk = k * SINK_DEPTH
 			roll += math.rad(22) * k
@@ -1624,7 +1636,10 @@ function Boat:update(dt)
 
 	local p = Vector3.new(newPos.X, self.waterY + heave - sunk - floodDepth, newPos.Z)
 	self.originCF = CFrame.lookAt(p, p + self.heading) * CFrame.Angles(pitch+floodPitch, 0, roll+floodRoll)
-	if floodDepth>24 then return false end
+	if floodDepth > 24 then
+		self:markSunk()
+		return false
+	end
 
 	self:place(dt)
 	for _, pirate in ipairs(self.crew) do

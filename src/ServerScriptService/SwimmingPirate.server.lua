@@ -268,6 +268,7 @@ local function setupPirate(pirate)
 		gibbed = true
 		active[pirate] = nil
 		if pirate:GetAttribute("Retreat") then pirate:Destroy() return end
+		if _G.NightSummary then _G.NightSummary:kill(pirate) end
 		local pos = hrp.Position
 		local plr = nearestPlayer(pos)
 		-- fling away from the attacker (damage from the front → gibs fly backward)
