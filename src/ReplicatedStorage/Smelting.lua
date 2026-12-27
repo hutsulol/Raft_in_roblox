@@ -89,6 +89,9 @@ function Smelt.interact(s, held, action, key, revision, inventory, player)
 		if action == "place" then s[key] = 0 else s.fuel += Smelt.logSeconds end
 	end
 	s.revision += 1
+	if action == "collect" and key == "Iron_Ore" and inventory.OnQuestResource then
+		pcall(inventory.OnQuestResource, player, Smelt.recipes[key].output, 1)
+	end
 	return true
 end
 

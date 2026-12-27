@@ -3,6 +3,10 @@ local Smelt = require("../src/ReplicatedStorage/Smelting")
 local inventory = {}
 local stock = {Iron_Ore=2, Seaweed=2, Log=7}
 local free, paid = 1, 0
+local ingots = 0
+function inventory.OnQuestResource(_, key, n)
+	if key == "Iron_Ingot" then ingots += n end
+end
 function inventory.GetInventoryCapacity() return free end
 function inventory.RemoveResourceFromInventory(_, key, n)
 	if (stock[key] or 0) < n then return 0 end
@@ -48,10 +52,16 @@ free=0
 local rev = s.revision
 local ok,why = act(nil)
 assert(not ok and why=="full" and s.Iron_Ore==80 and paid==0)
+assert(ingots == 0)
 free=1
+local add = inventory.AddResourceToInventory
+inventory.AddResourceToInventory = function() return 0 end
+assert(not act(nil) and ingots == 0 and s.revision == rev)
+inventory.AddResourceToInventory = add
 assert(act("Seaweed") and stock.Iron_Ingot==1)
 assert(not Smelt.interact(s,nil,"collect","Iron_Ore",rev,inventory))
 assert(paid==1 and s.fuel==20)
+assert(ingots == 1, "Полученный слиток не засчитан ровно один раз")
 assert(act("Seaweed") and act(nil))
 for _=1,130 do Smelt.advance(s,.43) end
 close(s.fuel,25)
@@ -62,6 +72,7 @@ assert(stock.Log==1)
 assert(act("Iron_Ore"))
 Smelt.advance(s,80)
 assert(act(nil) and stock.Iron_Ingot==2)
+assert(ingots == 2)
 assert(not act("Iron_Ore") and s.Iron_Ore==nil)
 
 local old = model({IronState="raw",IronProg=90,SeaweedState="raw",SeaweedProg=120,FireLeft=135})
