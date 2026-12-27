@@ -259,6 +259,14 @@ local WEAPON_SOUND = {
 }
 local DEFAULT_SHOT_SOUND = "mgShot"
 
+-- Новые морпехи (MarineModels): звание по посту. Охранник грузового остаётся
+-- прежним: у него пистолетные позы, автомат в них лежит неправильно.
+local MarineCrew = require(ReplicatedStorage:WaitForChild("MarineCrew"))
+local RANKS = {
+	RaiderL0 = { Bow = { "Sergeant", "Officer" }, Stern = { "Rifleman", "Corporal" } },
+	Patrol = { Bow = { "Sergeant", "Officer" }, Cockpit = { "Private", "Corporal" }, Roof = "Rifleman" },
+}
+
 local function marineFor(specId, postName)
 	local roster = MARINES[specId]
 	local entry = roster and roster[postName]
@@ -660,6 +668,7 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 
 	self:startPost(post)
 	self:setupHealth()
+	MarineCrew.wire(model, hum, "Idle")
 	return self
 end
 
@@ -720,6 +729,7 @@ function Pirate:reveal()
 	if self.hpMode then return end
 	self.hpMode = true
 	self.track = 1
+	MarineCrew.mood(self.model, "Angry")
 	if self.bar then
 		self.bar.setVisible(true)
 		self.bar.setHP(self.hum.Health, self.hum.MaxHealth)
@@ -1342,7 +1352,11 @@ function Boat.new(spec, spawnPos, waterY, heading)
 		local weapon = rifleTpl
 		local sound = DEFAULT_SHOT_SOUND
 
-		if marine then
+		local rank = RANKS[spec.id] and RANKS[spec.id][post.name]
+		local modern = rank and MarineCrew.pick(rank)
+		if modern then
+			tpl, marine, weapon = modern, modern.Name, nil   -- автомат уже в руках
+		elseif marine then
 			local found = findTemplate("", { marine }, "морпех_" .. marine)
 			if found then
 				tpl = found

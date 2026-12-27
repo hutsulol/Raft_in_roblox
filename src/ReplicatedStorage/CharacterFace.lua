@@ -13,7 +13,7 @@
 
 	Имена: Idle, Happy, Focused, Surprised, Sad, Angry, Tired, FallingAsleep,
 	Sleeping, WakingUp.
-	Морпехи (Marine_*): ещё Rage, Hit, Dead. Гражданские с катеров
+	Морпехи (Marine_*, см. MarineCrew): ещё Rage, Hit, Dead. Гражданские с катеров
 	(грузчик, механик): Hit, Dead и Scared. Лицо у них — накладка FacePlate
 	(MeshPart), меняется её TextureID; кадры лежат в той же папке FaceTextures.
 ]]

@@ -9,6 +9,7 @@ local EnemyHealthBar    = require(ReplicatedStorage:WaitForChild("EnemyHealthBar
 local WaterSpawn        = require(ReplicatedStorage:WaitForChild("WaterSpawn"))
 local AssetFind         = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local HarpoonFlight     = require(ReplicatedStorage:WaitForChild("HarpoonFlight"))
+local MarineCrew        = require(ReplicatedStorage:WaitForChild("MarineCrew"))
 
 local Brain = require(script.Parent:WaitForChild("BoarderBrain"))
 
@@ -312,6 +313,7 @@ local function setupPirate(pirate)
 	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
 	local tracks = loadTracks(hum, pirate)
 	setupHealthBar(pirate, hum, hrp)
+	MarineCrew.wire(pirate, hum, "Angry")
 	return hum, hrp, tracks
 end
 
@@ -538,7 +540,7 @@ local function runPirate(pirate, waterY, startOnDeck)
 			if jumping then
 				-- Не вести корень сквозь настил вниз при рассвете в середине дуги.
 				for _, part in pirate:GetDescendants() do
-					if part:IsA("BasePart") and part ~= hrp then part.CanCollide = true end
+					if part:IsA("BasePart") and part ~= hrp and not part:GetAttribute("Skin") then part.CanCollide = true end
 				end
 				hum.EvaluateStateMachine = true
 			end
@@ -674,8 +676,9 @@ local function runPirate(pirate, waterY, startOnDeck)
 		-- and rides the moving raft like the player (uncollide/kinematic was for the water only)
 		for _, d in ipairs(pirate:GetDescendants()) do
 			if d:IsA("BasePart") then
-				d.Massless = false
-				d.CanCollide = (d ~= hrp) and (d:FindFirstAncestorWhichIsA("Tool") == nil)
+				-- облик (Skin) не сталкивается: твёрдые только сами детали R6
+				d.Massless = d:GetAttribute("Skin") == true
+				d.CanCollide = (d ~= hrp) and not d:GetAttribute("Skin") and (d:FindFirstAncestorWhichIsA("Tool") == nil)
 			end
 		end
 		hum.EvaluateStateMachine = true
@@ -776,6 +779,7 @@ local function runPirate(pirate, waterY, startOnDeck)
 			local swing = tracks.attack and tracks.attack.Length or .7
 			local action, value = Brain.fight(state, now, pos, target, obstacle, swing, world)
 			mark.Enabled = state.pending ~= nil
+			MarineCrew.mood(pirate, state.pending and "Rage" or "Angry")
 			if action == "walk" or action == "dodge" then
 				play(tracks.walk, true, WALK_CLIP)
 				hum:MoveTo(value, rp)
@@ -828,7 +832,7 @@ local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier)
 	local raft = workspace:FindFirstChild("Raft")
 	local rp = raft and raft.PrimaryPart
 	if not rp then return end
-	local template = AssetFind.find(TEMPLATE)
+	local template = MarineCrew.pick(MarineCrew.Boarders) or AssetFind.find(TEMPLATE)
 	if not template then
 		if not warned then
 			warned = true
