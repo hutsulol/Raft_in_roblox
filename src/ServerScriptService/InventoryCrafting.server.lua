@@ -1,4 +1,5 @@
 local rs = game:GetService("ReplicatedStorage")
+local giveCraftedTool = require(script.Parent:WaitForChild("GiveCraftedTool"))
 
 -- Русские подписи ресурсов и предметов: нужны в отказах крафта — «не хватает
 -- Rubbish» игроку ничего не говорит, в рюкзаке у него «Мусор».
@@ -633,6 +634,7 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 		template = rs:FindFirstChild(recipe.name, true)
 	end
 
+	local craftHintId
 	if recipe.craftType == "tool" then
 		local tool
 
@@ -707,12 +709,7 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 			if recipe.icon and tool.TextureId == "" then
 				tool.TextureId = recipe.icon
 			end
-			if _G.GiveToolOrDrop then
-				_G.GiveToolOrDrop(player, tool)
-			else
-				local backpack = player:FindFirstChild("Backpack")
-				if backpack then tool.Parent = backpack end
-			end
+			craftHintId = giveCraftedTool(player, tool)
 		end
 	elseif recipe.craftType == "placeable" then
 		-- Create a small placeholder tool (the full model is cloned on placement)
@@ -773,5 +770,5 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 		pcall(_G.OnQuestEvent, player, "crafted:" .. recipe.name, 1)
 	end
 
-	inventoryCraftEvent:FireClient(player, "success", recipe.name)
+	inventoryCraftEvent:FireClient(player, "success", recipe.name, craftHintId)
 end)
