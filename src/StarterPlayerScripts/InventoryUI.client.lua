@@ -419,7 +419,14 @@ local cargoSwitch = require(ReplicatedStorage:WaitForChild("OceanGear"):WaitForC
 local function selectCargo(data)
 	if not data or data.type ~= "resource" then return false end
 	if not cargoSwitch.material[data.name] then return false end
-	if not player:GetAttribute("OnTurret") then cargoSwitch.requestItem(data.name) end
+	if not player:GetAttribute("OnTurret") then
+		-- Два разделённых стака имеют одно HeldCargo. Запоминаем саму
+		-- запись, чтобы при перестановке слотов выбор ехал вместе с ней.
+		local changeStack = player:GetAttribute("HeldCargo") == data.name and cargoSwitch.selectedStack ~= data
+		cargoSwitch.selectedStack = data
+		syncSlotLayoutToServer()
+		if changeStack then renderAllSlots() else cargoSwitch.requestItem(data.name) end
+	end
 	return true
 end
 local screenGui = nil
@@ -1838,7 +1845,7 @@ function renderAllSlots()
 							end
 						end
 					end
-					if data and data.type == "resource" and data.name == player:GetAttribute("HeldCargo") then
+					if data and data == cargoSwitch.selectedStack and data.name == player:GetAttribute("HeldCargo") then
 						selected = true
 					end
 					applySlotState(slot, data ~= nil, selected, false, SLOT_STYLE_HOTBAR)
@@ -2594,9 +2601,10 @@ function syncSlotLayoutToServer()
 	if not slotLayoutEvent then return end
 
 	-- Build a serializable copy of slotData (no userdata)
-	local layout = {}
+	local layout, heldSlot = {}, nil
 	for i = 1, TOTAL_SLOTS do
 		if slotData[i] then
+			if slotData[i] == cargoSwitch.selectedStack then heldSlot = i end
 			layout[tostring(i)] = {
 				type = slotData[i].type,
 				name = slotData[i].name,
@@ -2606,7 +2614,7 @@ function syncSlotLayoutToServer()
 			}
 		end
 	end
-	slotLayoutEvent:FireServer(layout)
+	slotLayoutEvent:FireServer(layout, heldSlot)
 end
 
 local function updateUI()
@@ -3313,7 +3321,12 @@ end)
 
 -- ─── Events ───
 
-inventoryEvent.OnClientEvent:Connect(function(inv)
+inventoryEvent.OnClientEvent:Connect(function(inv, handedSlot)
+	-- Иначе distributeResource списал бы с конца, даже если отдали первый стак.
+	if handedSlot and slotData[handedSlot] == cargoSwitch.selectedStack then
+		slotData[handedSlot] = nil
+		cargoSwitch.selectedStack = nil
+	end
 	inventory = inv
 	updateUI()
 end)
