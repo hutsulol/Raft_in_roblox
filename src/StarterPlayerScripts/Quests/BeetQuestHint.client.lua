@@ -28,6 +28,7 @@ local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 local Cost = require(ReplicatedStorage:WaitForChild("QuestHintCost"))
+local PlanterTarget = require(ReplicatedStorage:WaitForChild("PlanterTarget"))
 
 local QUEST_ID = "onboarding_beet"
 
@@ -36,11 +37,8 @@ local QUEST_ID = "onboarding_beet"
 local GARDEN_COSTS = { Log = 4, Compost = 3 }
 local GOLD = Color3.fromRGB(255, 210, 58)
 local RING_PAD = 9   -- поле между целью и рамкой подсказки
--- Имена из InventoryCrafting.server.lua (рецепт) и PlanterService.server.lua
--- (модель грядки). При их правке подсказка молча перестанет находить цель,
--- поэтому они собраны здесь.
+-- Имя рецепта из InventoryCrafting.server.lua.
 local GARDEN_ITEM   = "Garden"
-local PLANTER_NAME  = "Raft_planter"
 
 local enabled, questVisible = false, false
 
@@ -149,9 +147,9 @@ bp.PaddingLeft = UDim.new(0, 16); bp.PaddingRight = UDim.new(0, 16); bp.Parent =
 
 local worldGlow = Instance.new("Highlight")
 worldGlow.FillColor = GOLD
-worldGlow.FillTransparency = 0.75
+worldGlow.FillTransparency = 1
 worldGlow.OutlineColor = GOLD
-worldGlow.OutlineTransparency = 0
+worldGlow.OutlineTransparency = 0.35
 worldGlow.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 worldGlow.Enabled = false
 worldGlow.Parent = gui
@@ -250,9 +248,9 @@ local function nearestPlanter()
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local best, bestDist
 	for _, d in ipairs(Workspace:GetDescendants()) do
-		if d:IsA("Model") and (d.Name == PLANTER_NAME or d:GetAttribute("IsPlanter")) then
+		if PlanterTarget.isPlanter(d) then
 			if not hrp then return d end
-			local base = d:FindFirstChild("Base") or d:FindFirstChildWhichIsA("BasePart", true)
+			local base = PlanterTarget.findBase(d)
 			local dist = base and (hrp.Position - base.Position).Magnitude or math.huge
 			if not bestDist or dist < bestDist then best, bestDist = d, dist end
 		end
@@ -275,8 +273,8 @@ local function planter()
 end
 
 -- ─── шаг ───
-local function step()
-	local bed = planter()
+local function step(hovered)
+	local bed = hovered or planter()
 
 	if not bed then
 		-- грядки в мире нет: либо крафтим, либо ставим из рюкзака
@@ -333,7 +331,11 @@ end
 RunService.RenderStepped:Connect(function()
 	if not enabled then return end
 	glowWant = nil
-	local target, text, world = step()
+	-- При наведении ведём по состоянию выбранной грядки и уступаем ей подсветку.
+	local hint = playerGui:FindFirstChild("PlanterHint")
+	local hover = hint and hint:FindFirstChild("PlanterHover")
+	local hovered = hover and hover.Adornee
+	local target, text, world = step(hovered)
 	wantGlow(glowWant)
 	local shown = pointAt(target)
 	-- цель прокручена за край списка — стрелка SCROLL и «пролистай» (RaftQuestHint)
@@ -345,7 +347,7 @@ RunService.RenderStepped:Connect(function()
 	banner.Visible = text ~= nil and (target == nil or shown)
 	if text then banner.Text = text end
 	worldGlow.Adornee = world
-	worldGlow.Enabled = world ~= nil
+	worldGlow.Enabled = world ~= nil and not hovered
 end)
 
 -- ─── ручки для кнопки «?» ───
