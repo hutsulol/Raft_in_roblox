@@ -143,17 +143,17 @@ Run.Heartbeat:Connect(function(dt)
 		if state == "carried" or state == "bed" then
 			title.Text, count.TextColor3 = "Кровь остановлена", GREEN
 			count.Text = state == "bed" and "Лечение" or left .. " с"
-			note.Text = state == "bed" and "Приходишь в себя" or "Друг зажал рану и несёт тебя к кровати. Время стоит"
+			note.Text = state == "bed" and "Приходишь в себя" or "Друг зажал рану и несёт тебя к лежанке. Время стоит"
 		else
 			title.Text = state == "water" and "Ты без сознания в воде" or "Кровотечение"
 			count.TextColor3, count.Text = RED, left .. " с"
-			note.Text = "Друг может взять тебя на руки и донести до кровати"
+			note.Text = "Друг может взять тебя на руки и донести до лежанки"
 		end
 	elseif friend then
 		shade.Visible, act.Visible, mode = false, true, "drop"
 		title.Text, count.Text = "Ты несёшь: " .. friend, ""
-		note.Text = hasBed() and "Донеси до кровати на плоту. Пока несёшь, кровь не идёт"
-			or "На плоту нет кровати! Нужна кровать, чтобы спасти друга"
+		note.Text = hasBed() and "Донеси до лежанки на плоту. Пока несёшь, кровь не идёт"
+			or "На плоту нет лежанки! Скрафти её, чтобы спасти друга"
 		act.Text = Pad.active() and "Положить (B)" or UIS.KeyboardEnabled and "Положить (X)" or "Положить"
 	end
 	if mode ~= "giveup" then holding = nil end
