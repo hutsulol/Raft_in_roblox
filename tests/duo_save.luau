@@ -5,7 +5,7 @@ local function slice(first, after)
 	return source:sub(i, assert(source:find(after, i + 1, true)) - 1)
 end
 local owner = { Name = "A", UserId = 11, Parent = true }
-local guest = { Name = "B", UserId = 22, Parent = true }
+local guest = { Name = "B", UserId = 22, Parent = true, SetAttribute = function() end }
 local loading, saved, applied, warnings = {}, {}, {}, {}
 local store = {}
 function store:GetAsync(key)
@@ -20,7 +20,7 @@ local env = {
 	autosaveSlot = function(_, slot) return slot end,
 	restoreInventory = function(p, data) applied[p] = data.inventory end,
 	restoreTools = function() end, restoreExtras = function() end,
-	task = { wait = function() end },
+	task = { wait = function() end, delay = function(_, fn) fn() end },
 	warn = function(s) table.insert(warnings, s) end,
 }
 local restore, save = luau.load(

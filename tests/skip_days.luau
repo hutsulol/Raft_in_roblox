@@ -151,7 +151,7 @@ env.workspace = object({ FindFirstChild = function() return nil end })
 env.WS_FLAGS, env.PLR_FLAGS = {}, {}
 env.restoreInBackground = function(_, fn) fn() end
 env.task = { wait = function() end, delay = function() end }
-admin.Character = { WaitForChild = function() end, FindFirstChildWhichIsA = function() end }
+admin.Character = object({ WaitForChild = function() end, FindFirstChildWhichIsA = function() end })
 api.GetHunger = function(p) return hunger[p] end
 api.SetHunger = function(p, n) hunger[p] = n end
 local collect, restore = run(source("RaftSaveSystem", "local function collectExtras", "-- ─── Collect raft data")
