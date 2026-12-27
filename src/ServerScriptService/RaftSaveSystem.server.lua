@@ -596,6 +596,7 @@ end
 -- TeamLives — жизни команды (DeathPenalty): без сейва перезаход возвращал бы все три
 local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "PoisonCoveScene",
 	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
+	"PlanConvoyDone", "PlanPlantationDone",
 	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus" }
 -- сюжетные метки игрока: имена из констант OutpostIsleStory (ATTR_HELP и др.)
 local PLR_FLAGS = { "RobotQuest1Done", "FreshWaterHintGiven", "WeaponPickups",
