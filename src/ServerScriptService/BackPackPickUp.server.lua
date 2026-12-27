@@ -202,6 +202,7 @@ prompt.Triggered:Connect(function(player)
 	if firstPickup then markTaken(player.UserId) end
 	Workspace:SetAttribute(WORLD_TAKEN, true)
 	player:SetAttribute(ATTR, true)
+	if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Backpack") end
 
 	pickupEvent:FireClient(player)
 	if firstPickup then

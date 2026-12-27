@@ -60,6 +60,7 @@ _G.RestoreHunger = function(player, hungerAmount, hpAmount)
 	hungerAmount = tonumber(hungerAmount) or 0
 	if hungerData[player] and hungerAmount > 0 then
 		hungerData[player] = math.min(MAX_HUNGER, hungerData[player] + hungerAmount)
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Food") end
 		hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
 	end
 	hpAmount = tonumber(hpAmount) or 0
@@ -329,6 +330,7 @@ bushActionEvent.OnServerEvent:Connect(function(player, action, target)
 
 		-- Destroy the grape tool
 		tool:Destroy()
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Food") end
 
 	elseif action == "placeBush" then
 		-- Player places a bush on a garden bed. Two kinds are accepted:

@@ -1074,6 +1074,7 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 	-- Короткая обёртка: установок ниже девять штук, и raft у всех один и тот же.
 	local function place(fn)
 		placeWithVelocityPreserved(raft, fn)
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "FirstBuilding") end
 	end
 
 	if buildType == "dock3" then

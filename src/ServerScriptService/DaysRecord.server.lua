@@ -176,7 +176,9 @@ task.spawn(function()
 	local function sweep()
 		local day = math.floor(tonumber(dayCount.Value) or 0)
 		for _, player in ipairs(Players:GetPlayers()) do
-			bump(player, survivedBy(player, day))
+			local days = survivedBy(player, day)
+			if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Day", days, dayCheated()) end
+			bump(player, days)
 		end
 	end
 
