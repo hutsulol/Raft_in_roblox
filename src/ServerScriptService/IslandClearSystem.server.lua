@@ -430,7 +430,6 @@ cutsceneDone.OnServerEvent:Connect(function(player)
 	player:SetAttribute("InCutscene", false)
 end)
 
-local islands  = {}  -- [islandModel] = { model, armed, cleared, everHadLive }
 local setupDone = setmetatable({}, { __mode = "k" })
 
 --====================================================
@@ -696,7 +695,6 @@ local function setupIsland(islandModel)
 	setupDone[islandModel] = true
 
 	local island = { model = islandModel, armed = false, cleared = false, everHadLive = false }
-	islands[islandModel] = island
 	print(("[IslandClear] setup %s — врагов в папке: %d"):format(islandModel.Name, #enemies:GetChildren()))
 
 	-- Нормализуем текущих и будущих врагов, чтобы их вообще можно было убить.

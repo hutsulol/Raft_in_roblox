@@ -903,6 +903,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
 	sessions[player] = nil
 	cooldownUntil[player] = nil
+	lastWhy[player] = nil
 end)
 
 print(("%s готов: бак %d мл = %d сек, порция от %.1f с, откат %.1f с")

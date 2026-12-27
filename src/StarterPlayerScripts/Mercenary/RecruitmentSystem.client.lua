@@ -40,7 +40,7 @@ local NpcTypes = require(ReplicatedStorage:WaitForChild("NpcTypes"))
 local currentPirate = nil
 local uiOpen = false
 local minigameRunning = false
-local claimedLocally = {} -- client-side set; immune to server replication overwriting
+local claimedLocally = setmetatable({}, { __mode = "k" })
 -- Per-NPC-type session flags. Keyed by NpcType id (e.g. "Pirate lvl1",
 -- "Infected Military") so each type gets its own first-defeat
 -- dialogue and its own "already recruited → drop blood" behaviour.
@@ -612,15 +612,7 @@ local function isModelDowned(model)
 	if hum.PlatformStand then return true end
 	-- Motor6D absence: a ragdolled R6 character has its joints replaced
 	-- with BallSocketConstraints, leaving zero Motor6Ds.
-	local hasMotor = false
-	for _, desc in model:GetDescendants() do
-		if desc:IsA("Motor6D") then
-			hasMotor = true
-			break
-		end
-	end
-	if not hasMotor then return true end
-	return false
+	return model:FindFirstChildWhichIsA("Motor6D", true) == nil
 end
 
 local function findDownedPirateNearby()
@@ -637,7 +629,7 @@ local function findDownedPirateNearby()
 	-- legacy untagged rigs working.
 	local seen = {}
 	local function consider(child, list)
-		if seen[child] or not child or not child:IsDescendantOf(workspace) then return end
+		if seen[child] or not child or not child:IsA("Model") or not child:IsDescendantOf(workspace) then return end
 		seen[child] = true
 		list[#list + 1] = child
 	end
@@ -658,11 +650,9 @@ local function findDownedPirateNearby()
 		-- "Recruit Pirate?" panel.
 		local npcInfo = NpcTypes.resolve(child)
 		if npcInfo
-			and child:IsA("Model")
 			and child:FindFirstChildWhichIsA("Humanoid")
 			and not Players:GetPlayerFromCharacter(child)
 			and not CollectionService:HasTag(child, "SpawnedMercenary")
-			and isModelDowned(child)
 			and not child:GetAttribute("Claimed")
 			and not claimedLocally[child]
 		then
@@ -676,7 +666,7 @@ local function findDownedPirateNearby()
 				or child:FindFirstChildWhichIsA("BasePart", true)
 			if part then
 				local d = (playerPos - part.Position).Magnitude
-				if d < closestDist then
+				if d < closestDist and isModelDowned(child) then
 					closest = child
 					closestDist = d
 				end

@@ -33,6 +33,17 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local jets = {}   -- [tool] = { emitters, light, sound }
 
+local function clearJet(tool)
+	local jet = jets[tool]
+	if not jet then return end
+	jets[tool] = nil
+	jet.destroying:Disconnect()
+	for _, p in ipairs(jet.parts) do p:Destroy() end
+	jet.nozzle:Destroy()
+	jet.light:Destroy()
+	jet.sound:Destroy()
+end
+
 -- ⚠️ ПРОВЕРКА ТЕКСТУР С ПОДМЕНОЙ.
 -- Частица с незагрузившейся текстурой не рисуется вовсе — эмиттер работает,
 -- топливо тратится, а на экране пусто, и понять это по игре нельзя. Поэтому
@@ -86,18 +97,13 @@ task.spawn(function()
 			end
 		end)
 	end)
+	for _, p in ipairs(probes) do p:Destroy() end
 	if not ok then return end
 
 	-- что-то подменили — пересобираем уже созданные струи
 	if next(texOverride) then
-		for tool, jet in pairs(jets) do
-			for _, p in ipairs(jet.parts) do p:Destroy() end
-			if jet.light then jet.light:Destroy() end
-			if jet.sound then jet.sound:Destroy() end
-			jets[tool] = nil
-		end
+		for tool in pairs(jets) do clearJet(tool) end
 	end
-	for _, p in ipairs(probes) do p:Destroy() end
 end)
 
 -- ⚠️ ОРУЖИЙ ДВА: ОГНЕМЁТ И РУКА КРАКЕНА (Defs.VARIANTS).
@@ -318,7 +324,9 @@ local function buildJet(tool)
 	snd.RollOffMaxDistance = 120
 	snd.Parent = muzzle
 
-	return { parts = parts, light = light, sound = snd, muzzle = muzzle, nozzle = nozzle }
+	-- В рюкзаке струя ещё нужна. Убираем её только при уничтожении или пересборке.
+	local destroying = tool.Destroying:Connect(function() clearJet(tool) end)
+	return { parts = parts, light = light, sound = snd, muzzle = muzzle, nozzle = nozzle, destroying = destroying }
 end
 
 -- Куда бьёт струя. ⚠️ ПРАВИЛО ОДИН-В-ОДИН С СЕРВЕРОМ (tickFlame): берём ось
@@ -368,9 +376,7 @@ local function setJet(tool, on)
 		and jet.nozzle and jet.nozzle.Parent == jet.muzzle
 		and jet.parts[1] and jet.parts[1].Parent == jet.nozzle
 	if not alive then
-		for _, p in ipairs(jet.parts) do p:Destroy() end
-		if jet.light then jet.light:Destroy() end
-		if jet.sound then jet.sound:Destroy() end
+		clearJet(tool)
 		jet = buildJet(tool)
 		jets[tool] = jet
 		if not jet then return end
@@ -396,7 +402,7 @@ end
 -- вариантам, а не по одному имени.
 local function eachFlamethrower(fn)
 	for _, char in ipairs(Workspace:GetChildren()) do
-		if char:IsA("Model") then
+		if char:IsA("Model") and char:FindFirstChildWhichIsA("Tool") then
 			for _, tool in ipairs(char:GetChildren()) do
 				if variantOf(tool) then fn(tool) end
 			end

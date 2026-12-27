@@ -3535,39 +3535,29 @@ task.spawn(function()
 	value:GetPropertyChangedSignal("Value"):Connect(refresh)
 end)
 
-local backpack = player:WaitForChild("Backpack")
-backpack.ChildAdded:Connect(function() task.wait(0.1) updateUI() end)
-backpack.ChildRemoved:Connect(function() task.wait(0.1) updateUI() end)
-
-player.CharacterAdded:Connect(function(char)
-	-- Reconnect to new Backpack after respawn
-	local newBackpack = player:WaitForChild("Backpack")
-	newBackpack.ChildAdded:Connect(function() task.wait(0.1) updateUI() end)
-	newBackpack.ChildRemoved:Connect(function() task.wait(0.1) updateUI() end)
-
-	char.ChildAdded:Connect(function(child)
-		if child:IsA("Tool") then task.wait(0.1) updateUI() end
-	end)
-	char.ChildRemoved:Connect(function(child)
-		if child:IsA("Tool") then task.wait(0.1) updateUI() end
+do
+	local watch = require(script.Parent:WaitForChild("InventoryWatch"))
+	local function refresh()
+		task.wait(0.1)
+		updateUI()
+	end
+	local watchBackpack = watch(refresh)
+	local watchTools = watch(function(child)
+		if child:IsA("Tool") then refresh() end
 	end)
 
-	-- ⚠️ ПЕРЕСОБРАТЬ СЛОТЫ СРАЗУ ПОСЛЕ РЕСПАВНА.
-	-- Выше мы только ПОДПИСАЛИСЬ на новый рюкзак, но сами ничего не обновили.
-	-- Если после возрождения в рюкзаке ничего не менялось, обновление не
-	-- приходило вовсе — и в хотбаре оставались иконки, привязанные к тулам
-	-- уничтоженного персонажа: слот выглядит занятым, а нажатие ничего не даёт.
-	task.wait(0.2) -- рюкзаку нужен кадр, чтобы наполниться после респавна
-	updateUI()
-end)
+	watchBackpack(player:WaitForChild("Backpack"))
+	player.CharacterAdded:Connect(function(char)
+		local backpack = player:WaitForChild("Backpack")
+		if char ~= player.Character then return end
+		watchBackpack(backpack)
+		watchTools(char)
 
-if player.Character then
-	player.Character.ChildAdded:Connect(function(child)
-		if child:IsA("Tool") then task.wait(0.1) updateUI() end
+		-- Пересобрать слоты даже при пустом рюкзаке, иначе останутся старые иконки.
+		task.wait(0.2)
+		updateUI()
 	end)
-	player.Character.ChildRemoved:Connect(function(child)
-		if child:IsA("Tool") then task.wait(0.1) updateUI() end
-	end)
+	if player.Character then watchTools(player.Character) end
 end
 
 -- ─── Listen for saved slot layout restore from server ───

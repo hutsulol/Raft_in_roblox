@@ -174,6 +174,11 @@ end
 
 -- ─── состояние мира ───
 local function findGrill()
+	-- Пока мангал не построен, не создаём массив всех объектов мира.
+	-- При совпадении имени сохраняем прежний порядок выбора среди моделей и тёзок.
+	if not Workspace:FindFirstChild(GRILL, true) and not Workspace:FindFirstChild("Raft_grill_barrel", true) then
+		return nil
+	end
 	for _, d in ipairs(Workspace:GetDescendants()) do
 		if d:IsA("Model") and GRILL_NAMES[d.Name] then return d end
 	end
