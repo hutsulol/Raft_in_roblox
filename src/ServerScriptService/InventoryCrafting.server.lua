@@ -504,6 +504,7 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 	end
 
 	if action ~= "craft" then return end
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if typeof(data) ~= "string" then return end
 
 	local char = player.Character

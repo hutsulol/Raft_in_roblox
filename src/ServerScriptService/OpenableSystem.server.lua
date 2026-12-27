@@ -95,6 +95,7 @@ local function fadeAndDestroy(model)
 end
 
 openEvent.OnServerEvent:Connect(function(player, target)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if typeof(target) ~= "Instance" then return end
 	if not target:IsA("Model") then return end
 	if not target:IsDescendantOf(workspace) then return end

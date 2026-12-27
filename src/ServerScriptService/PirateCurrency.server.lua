@@ -48,6 +48,7 @@ local function finite(n)
 end
 
 _G.AddPirate = function(player, n, refund)
+	if not player:GetAttribute("RaftSaveApplied") then return player:GetAttribute(ATTR) or 0 end
 	n = n or 0
 	if not finite(n) then
 		warn(("[PirateCurrency] AddPirate(%s, %s) — не число, отказ"):format(player.Name, tostring(n)))
@@ -80,6 +81,7 @@ _G.ResetPirateSessionCounters = function(player)
 end
 
 _G.SpendPirate = function(player, n)
+	if not player:GetAttribute("RaftSaveApplied") then return false end
 	n = n or 0
 	-- отрицательная трата = начисление в обход учёта; NaN обнулил бы баланс в NaN
 	if not finite(n) or n < 0 then

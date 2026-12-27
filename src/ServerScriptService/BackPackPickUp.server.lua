@@ -191,6 +191,7 @@ prompt.Parent = promptPart
 secureBackpackOnRaft(model, promptPart)
 
 prompt.Triggered:Connect(function(player)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if player:GetAttribute(ATTR) then return end
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")

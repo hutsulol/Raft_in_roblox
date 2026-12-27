@@ -39,6 +39,7 @@ local function run(name, env)
 end
 
 local player, other = { Parent = players }, { Parent = players }
+function player:GetAttribute(k) return self[k] end
 local grants = 0
 globals.OnDialogueClaim = function(who, key, claim)
 	assert(who == player and key == "story" and claim == "resident")
@@ -51,6 +52,9 @@ local claim = rs.DialogueEvent.OnServerEvent.emit
 claim(player, "claim", "story", 1, 1)
 assert(globals.StartDialogue(player, "story"))
 claim(other, "claim", "story", 1, 1)
+claim(player, "claim", "story", 1, 1)
+assert(grants == 0, "награда до загрузки")
+player.RaftSaveApplied = true
 for _, index in { "01", {}, math.huge, 0/0, 1.5, 1e30 } do
 	claim(player, "claim", "story", index, 1)
 end
@@ -67,7 +71,6 @@ local robot
 local raft = { FindFirstChild = function() return robot end }
 local root = { Position = Vector3.new(0, 0, 0) }
 player.Character = { FindFirstChild = function() return root end }
-function player:GetAttribute(k) return self[k] end
 function player:SetAttribute(k, v) self[k] = v end
 function player:FindFirstChild(k) return self[k] end
 player.Backpack = {}

@@ -5,7 +5,7 @@ local function slice(first, after)
 	return source:sub(i, assert(source:find(after, i + 1, true)) - 1)
 end
 local owner = { Name = "A", UserId = 11, Parent = true }
-local guest = { Name = "B", UserId = 22, Parent = true, SetAttribute = function(p, k, v) p[k] = v end }
+local guest = { Name = "B", UserId = 22, Parent = true, GetAttribute = function(p, k) return p[k] end, SetAttribute = function(p, k, v) p[k] = v end }
 local sessions, saved, applied, warnings = {}, {}, {}, {}
 local store = {}
 function store:GetAsync(key)
@@ -14,10 +14,9 @@ function store:GetAsync(key)
 end
 local env = {
 	HammerTabs = { restore = function() end }, workspace = {},
-	raftStore = store, sessions = sessions, restoring = {}, SESSION_ID = "current",
+	raftStore = store, sessions = sessions, SESSION_ID = "current",
 	Guard = require("../src/ServerScriptService/RaftSaveGuard"),
-	saveSnapshot = function(p, slot, session, waitTurn)
-		waitTurn()
+	saveSnapshot = function(p, slot)
 		saved[p] = slot
 		return true
 	end,
@@ -33,7 +32,7 @@ local restore, save = luau.load(
 	.. slice("local function restoreItems", "Players.PlayerAdded:Connect")
 	.. "\nreturn restoreGuest, savePlayerData", { environment = env })()
 local function start(sameSession)
-	sessions[guest] = { versions = {}, turn = 1, next = 1 }
+	sessions[guest] = { versions = {} }
 	guest.LoadingGuestItems = true
 	local t = coroutine.create(restore)
 	assert(coroutine.resume(t, guest, owner.UserId, 3, sameSession))

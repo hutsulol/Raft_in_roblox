@@ -343,6 +343,7 @@ end
 -- Exposed so the inventory-add path can overflow directly to the world
 -- without routing through the drop event.
 _G.SpawnResourceDrop = function(player, itemName, amount, dropPosition)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	return spawnPhysicalDrop(player, itemName, amount, false, dropPosition)
 end
 
@@ -396,6 +397,7 @@ end
 -- no template in ReplicatedStorage. Returns true if the tool went into
 -- Backpack, false if it dropped to the world.
 _G.GiveToolOrDrop = function(player, tool, dropPosition)
+	if not player:GetAttribute("RaftSaveApplied") then return false end
 	if not tool or not tool:IsA("Tool") then return false end
 	local backpack = player:FindFirstChild("Backpack")
 	local hasSlot = _G.HasFreeToolSlot and _G.HasFreeToolSlot(player)
@@ -481,6 +483,7 @@ handOver.OnServerEvent:Connect(function(player, character, target, expected, ind
 end)
 
 dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPosition)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	local droppedTool = nil   -- тул, который уедет внутри дропа (см. ниже)
 	if type(itemName) ~= "string" then return end
 	if typeof(dropPosition) ~= "Vector3" then dropPosition = nil end
@@ -573,6 +576,7 @@ end)
 
 -- E-key instant pickup for dropped items
 pickupEvent.OnServerEvent:Connect(function(player, targetPart)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if typeof(targetPart) ~= "Instance" or not targetPart:IsDescendantOf(workspace) then return end
 
 	-- Find the dropped item (could be a part or a model)

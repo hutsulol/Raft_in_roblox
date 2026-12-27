@@ -41,7 +41,7 @@ local function nearestPlayer(pos)
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if hrp and hum and hum.Health > 0 then
+		if hrp and hum and hum.Health > 0 and plr:GetAttribute("RaftSaveApplied") then
 			local d = (hrp.Position - pos).Magnitude
 			if not bestD or d < bestD then best, bestD = plr, d end
 		end
@@ -177,7 +177,7 @@ local function homeToPlayer(crate, sparkle, night)
 		spin += dt * SPIN_SPEED
 
 		-- re-acquire if the target left / died mid-flight
-		local char = target and target.Parent and target.Character
+		local char = target and target.Parent and target:GetAttribute("RaftSaveApplied") and target.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local hrp = hum and hum.Health > 0 and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then

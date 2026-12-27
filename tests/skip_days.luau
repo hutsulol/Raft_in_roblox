@@ -77,7 +77,7 @@ local env = {
 local function run(code) return luau.load(code, { environment = env })() end
 run(source("PirateCurrency"))
 run(source("SettingsMenuActions"))
-run(source("RaftSaveSystem", "local restoring =", "local function restoreWorldData"))
+run(source("RaftSaveSystem", "_G.RaftEconomyReady =", "local function restoreWorldData"))
 run(source("DaysRecord", "local joinDay =", "local function recordOf")
 	.. source("DaysRecord", "_G.SetRunDaysBase =", "--[[ ⚠️ СЧЁТЧИК ДНЕЙ"))
 api.SetRunDaysJoin(admin, 1)

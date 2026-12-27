@@ -53,6 +53,7 @@ local rng = Random.new()
 local pending = {}   -- [player] = { "Cannon", ... } — выигрыши, ещё не забранные
 
 _G.RollRewardCrate = function(plr, night)
+	if not plr:GetAttribute("RaftSaveApplied") then return end
 	local winner = RewardRollPool.pick(RewardRollPool.build(plr, night), rng)
 	if not winner then return nil end
 	pending[plr] = pending[plr] or {}
@@ -64,6 +65,7 @@ end
 Players.PlayerRemoving:Connect(function(plr) pending[plr] = nil end)
 
 claimEvent.OnServerEvent:Connect(function(plr, itemName)
+	if not plr:GetAttribute("RaftSaveApplied") then return end
 	if type(itemName) ~= "string" then return end
 	local icon = PLACEABLES[itemName]
 	if not icon then return end -- only the known buildings can be claimed

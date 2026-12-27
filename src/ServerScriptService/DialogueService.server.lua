@@ -64,6 +64,7 @@ end
 -- ── клиент дошёл до реплики: проверяем и выдаём ──
 remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionIndex)
 	if not started[player] or not started[player][key] then return end
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if type(lineIndex) ~= "number" or lineIndex % 1 ~= 0 then return end
 	--[[ «ЗАБРАТЬ НАГРАДУ» — кнопка-вариант в диалоге с полем claim. Что выдать,
 	     решает подписчик _G.OnDialogueClaim(player, key, claim) — сюжет

@@ -96,6 +96,9 @@ for _, p in { a, b } do
 	p.Parent = nil
 	refused()
 	p.Parent = players
+	p.attrs.RaftSaveApplied = nil
+	refused()
+	p.attrs.RaftSaveApplied = true
 	p.attrs.LoadingGuestItems = true
 	refused()
 	p.attrs.LoadingGuestItems = nil

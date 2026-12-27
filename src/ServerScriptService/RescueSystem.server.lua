@@ -449,7 +449,7 @@ end
 Players.PlayerAdded:Connect(function(p) watch(p) refresh() end)
 for _, p in Players:GetPlayers() do watch(p) end
 
-Players.PlayerRemoving:Connect(function(player)
+_G.FinishRescueOnExit = function(player)
 	local held = carrying[player]
 	if held then drop(held) end
 	local s = downed[player]
@@ -459,6 +459,10 @@ Players.PlayerRemoving:Connect(function(player)
 		-- выход не спасает от потери жизни
 		chargeLife(player, s.char)
 	end
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	_G.FinishRescueOnExit(player)
 	task.defer(refresh)
 end)
 

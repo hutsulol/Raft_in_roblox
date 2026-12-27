@@ -90,6 +90,7 @@ end
 -- ─── Per-player inventory storage ───
 local inventories = setmetatable({}, { __mode = "k" }) -- RaftSaveSystem читает и при выходе
 local loadingInventory = {}
+local backups = setmetatable({}, { __mode = "k" })
 local leaving = setmetatable({}, { __mode = "k" })
 local writable = setmetatable({}, { __mode = "k" })
 
@@ -226,9 +227,11 @@ local function loadInventory(player)
 			warn("[InventoryManager] Ошибка чтения, запись отключена: " .. player.Name)
 		end
 		if ok and type(data) == "table" then
+			local backup = {}
+			backups[player] = backup
 			for name, count in pairs(data) do
 				if RESOURCE_SET[name] and type(count) == "number" then
-					inv[name] = math.max(0, math.floor(count))
+					backup[name] = math.max(0, math.floor(count))
 				end
 			end
 		end
@@ -239,6 +242,7 @@ local function loadInventory(player)
 end
 
 local function saveInventory(player)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	local inv = inventories[player]
 	if not inv or not inventoryStore or not writable[inv] then return end
 
@@ -258,7 +262,19 @@ end
 -- _G API — used by every other server script
 -- ═══════════════════════════════════════════════════════════════════════
 
+-- Резерв нужен только старым слотам без поля inventory.
+_G.GetSaveInventory = function(player, legacy)
+	local inv = loadInventory(player)
+	if legacy and wantsSavedInventory(player) then
+		if not writable[inv] then return nil end
+		for name, count in backups[player] or {} do inv[name] = count end
+	end
+	backups[player] = nil
+	return inv
+end
+
 _G.GetInventory = function(player)
+	if not player:GetAttribute("RaftSaveApplied") then return createEmptyInventory() end
 	if not inventories[player] then
 		loadInventory(player)
 	end
@@ -358,6 +374,9 @@ local function getLayout(player)
 end
 
 local function computeLayoutCapacity(player, itemName)
+	if not player:GetAttribute("RaftSaveApplied") then
+		return { emptySlots = 0, partialSpace = 0, capacity = 0 }
+	end
 	local layout = getLayout(player)
 	if not layout then
 		-- Client hasn't synced its slot layout yet (typical for the
@@ -504,6 +523,7 @@ end
 -- slots they really occupy — otherwise the raw resource count would
 -- assume stacks are packed and miscount free cells.
 _G.HasFreeToolSlot = function(player)
+	if not player:GetAttribute("RaftSaveApplied") then return false end
 	local layout = _G.GetClientSlotLayout and _G.GetClientSlotLayout(player)
 	if layout then
 		return (_G.GetEmptySlotCount(player) or 0) > 0
@@ -518,6 +538,11 @@ _G.HasFreeToolSlot = function(player)
 end
 
 _G.SendInventory = function(player, handedSlot)
+	if not player:GetAttribute("RaftSaveApplied") then
+		-- До восстановления всех инструментов нельзя выбрасывать «лишнее».
+		if inventories[player] then inventoryEvent:FireClient(player, inventories[player]) end
+		return
+	end
 	-- Mirror only the count of physical cargo. No second inventory or save key.
 	local inv = _G.GetInventory(player)
 	local maxSlots = getMaxResourceSlots(player)
@@ -589,6 +614,7 @@ local function noteInventoryFull(player, overflow)
 end
 
 _G.AddResourceToInventory = function(player, itemName, amount, dropPosition, silent)
+	if not player:GetAttribute("RaftSaveApplied") then return 0, 0 end
 	if type(itemName) ~= "string" or itemName == "" then return 0, 0 end
 	amount = tonumber(amount) or 0
 	-- NaN проходит `amount <= 0` (сравнение ложно) — отсекаем явно, как и inf
@@ -626,6 +652,7 @@ end
 -- Возвращает, сколько РЕАЛЬНО списано (0 — ничего). Раньше не возвращала ничего,
 -- и вызывающие не могли узнать, что списали меньше, чем просили.
 _G.RemoveResourceFromInventory = function(player, itemName, amount)
+	if not player:GetAttribute("RaftSaveApplied") then return 0 end
 	if type(itemName) ~= "string" or itemName == "" then return 0 end
 	amount = tonumber(amount) or 0
 	-- ⚠️ NaN: `NaN <= 0` ложно, math.min(NaN, x) = NaN, и счётчик становился

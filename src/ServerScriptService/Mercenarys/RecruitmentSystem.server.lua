@@ -107,6 +107,7 @@ local function fadePirate(pirate, delay, duration)
 end
 
 recruitEvent.OnServerEvent:Connect(function(player, action, pirate)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if typeof(pirate) ~= "Instance" then return end
 	if CollectionService:HasTag(pirate, "SpawnedMercenary") then return end
 	-- Strict NPC-type gate: only models registered in NpcTypes can

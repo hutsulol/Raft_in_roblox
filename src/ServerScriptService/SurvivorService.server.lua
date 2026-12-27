@@ -397,6 +397,7 @@ end
 local busy = {}
 rf.OnServerInvoke = function(player, action, a1, a2)
 	if action == "state" then return publicState(player) end
+	if not player:GetAttribute("RaftSaveApplied") then return { ok = false, why = "Сохранение не загружено" } end
 	if busy[player] then return { ok = false, why = "Подожди секунду" } end
 	if type(a1) ~= "string" then return { ok = false, why = "bad" } end
 	busy[player] = true
@@ -477,6 +478,7 @@ end
 -- silent = true: без попапа «Новый персонаж» (капитан аккаунта, полученный раньше —
 -- например, в лобби, где попап уже сыгран)
 _G.GrantSurvivor = function(player, defId, silent)
+	if not player:GetAttribute("RaftSaveApplied") then return false, "Сохранение не загружено" end
 	defId = defId or "rose"
 	local crew = crews[player]
 	if not (crew and D.CATALOG[defId]) then return false, "нет такого выжившего" end
@@ -526,6 +528,7 @@ end
      и есть часть забега). Уже в команде — просто ставим отметку. Команда полная —
      отметку не ставим, попробуем при следующем входе. ]]
 _G.GrantDailySurvivor = function(player, defId)
+	if not player:GetAttribute("RaftSaveApplied") then return false, "Сохранение не загружено" end
 	local crew = crews[player]
 	if not (crew and D.CATALOG[defId]) then return false, "нет команды или жителя" end
 	crew.daily = crew.daily or {}
