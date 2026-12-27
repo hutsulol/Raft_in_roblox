@@ -37,6 +37,9 @@ local Players           = game:GetService("Players")
 local DataStoreService  = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
+local Plan = require(script.Parent:WaitForChild("QuestPlan"))
+local Radio = require(script.Parent:WaitForChild("PlanRadio"))
+local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
 local archivedQuests = require(game:GetService("ServerStorage").MechanicArchive.Quests)
@@ -73,8 +76,8 @@ end)
 
 -- ─── State cache + dirty tracking ────────────────────────────────────
 local states = {}    -- [player] = state table
-local dirty  = {}    -- [player] = true when in-memory state has
--- diverged from the last persisted snapshot
+local initialized = {}
+local dirty = {} -- [player] = версия несохранённых изменений
 
 -- Forward-declared so onQuestEvent (defined further down) can push
 -- a snapshot to the client whenever progress changes. The actual
@@ -86,12 +89,14 @@ local fireSnapshot
 -- single snapshot push. Without this, chopping 10 logs would push
 -- 10 separate state events.
 local snapshotPending = {}
+-- Назначение на единственное место не повторится для догружающегося напарника.
+local pendingFisher = {}
 local function schedulePush(player)
 	if snapshotPending[player] then return end
 	snapshotPending[player] = true
 	task.defer(function()
 		snapshotPending[player] = nil
-		if states[player] and fireSnapshot then
+		if player.Parent and states[player] and fireSnapshot then
 			fireSnapshot(player)
 		end
 	end)
@@ -102,6 +107,7 @@ local function freshState()
 		active               = {},   -- [questId] = { progress, startedAt, tracked }
 		permanentlyCompleted = {},
 		pendingRewards       = {},
+		radioDay             = 0,
 		lastDailyDate        = 0,
 		dailySelection       = {},
 		historyLog           = {},
@@ -309,17 +315,27 @@ end
 -- пустым рюкзаком и голым плотом, а сюжетные квесты у него уже пройдены и
 -- пройти их заново нельзя.
 -- Решение должно быть ОДНО на всю тройку, иначе они и дальше будут расходиться.
+local joinedGuests = {}
 local function isNewRun(player)
 	local ok, joinData = pcall(function() return player:GetJoinData() end)
 	if not ok then return true end
 	local td = joinData and joinData.TeleportData
 	if type(td) ~= "table" then return true end   -- без лобби = новый забег
+	-- Гость может вернуться на тот же сервер без loadSave. Плот и вещи
+	-- продолжают этот забег, заново зарабатывать награды здесь нельзя.
+	if td.raftOwnerId and td.raftOwnerId ~= player.UserId then
+		local returning = joinedGuests[player.UserId] == td.raftOwnerId
+		joinedGuests[player.UserId] = td.raftOwnerId
+		if returning then return false end
+	end
 	return not td.loadSave
 end
 
 -- Сброс всего, что относится к ЗАБЕГУ. Активные записи дневных пересоздаются
 -- ниже (seedDailyActiveEntries), сюжетные — в ensureStoryActiveEntries.
 local function resetForNewRun(s)
+	s.chosenQuest, s.untrackedByUser = nil, nil
+	s.radioDay, s.radioReply = 0, nil
 	s.active               = {}
 	s.permanentlyCompleted = {}
 	s.pendingRewards       = {}
@@ -330,10 +346,11 @@ end
 
 -- Идёт ли прямо сейчас GetAsync по этому игроку.
 local loading = {}
+local leaving = setmetatable({}, { __mode = "k" })
 
 local writable = setmetatable({}, { __mode = "k" })
-local saving = {}
 local function loadState(player)
+	if leaving[player] then return nil end
 	if states[player] then return states[player] end
 
 	-- ⚠️ ЗАГРУЗКА ОДНА НА ИГРОКА, И РЕЗУЛЬТАТ ПЕРВОЙ — ГЛАВНЫЙ.
@@ -345,9 +362,9 @@ local function loadState(player)
 	-- старой игры, а «Первая древесина» значилась пройденной, пока её через десять
 	-- секунд не выдавали силой.
 	if loading[player] then
-		while loading[player] and player.Parent do task.wait(0.05) end
+		while loading[player] and not leaving[player] do task.wait(0.05) end
+		if leaving[player] then return nil end
 		if states[player] then return states[player] end
-		if not player.Parent then return freshState() end
 	end
 	loading[player] = true
 
@@ -398,6 +415,13 @@ local function loadState(player)
 					end
 				end
 			end
+			loaded.radioDay = tonumber(data.radioDay) or 0
+			if data.radioReply == "yes" or data.radioReply == "no" then loaded.radioReply = data.radioReply end
+			loaded.untrackedByUser = data.untrackedByUser == true
+			if type(data.chosenQuest) == "string" and loaded.active[data.chosenQuest]
+				and not loaded.permanentlyCompleted[data.chosenQuest] and not loaded.untrackedByUser then
+				loaded.chosenQuest = data.chosenQuest
+			end
 			loaded.lastDailyDate = tonumber(data.lastDailyDate) or 0
 			if type(data.dailySelection) == "table" then
 				for i, id in ipairs(data.dailySelection) do
@@ -422,8 +446,8 @@ local function loadState(player)
 		end
 	end
 
-	if not loading[player] then return loaded end -- вышел во время GetAsync
 	loading[player] = nil
+	if leaving[player] then return nil end
 	-- Пока мы ждали DataStore, состояние могли создать другой веткой. Она главнее:
 	-- к ней уже успели применить сброс забега, а у нас на руках нетронутая копия
 	-- прошлой игры. Свою — выбрасываем.
@@ -433,25 +457,28 @@ local function loadState(player)
 	return loaded
 end
 
+local saving = {}
 local function saveState(player)
 	if not store or not writable[states[player]] then return end
-	while saving[player] do task.wait() end
-	if not dirty[player] then return end
+	-- Напарник может закрыть общий шаг во время записи. На выходе ждём
+	-- старый запрос и сохраняем более свежую версию следом за ним.
+	while saving[player] do task.wait(0.05) end
+	local version = dirty[player]
+	if not version then return end
 	local s = states[player]
 	if not s then return end
 
 	saving[player] = true
-	dirty[player] = nil -- новые изменения во время SetAsync останутся грязными
 	local ok = pcall(function()
 		store:SetAsync("Player_" .. player.UserId, s)
 	end)
 	saving[player] = nil
-	if not ok then dirty[player] = true end
+	if ok and dirty[player] == version then dirty[player] = nil end
 end
 
 local function markDirty(player)
 	if states[player] then
-		dirty[player] = true
+		dirty[player] = (dirty[player] or 0) + 1
 	end
 end
 
@@ -604,41 +631,32 @@ end
 
 -- Player-init helper that loadState calls into below.
 local function initPlayerQuestState(player)
-	loadState(player)
-	if not states[player] then return end
+	if not loadState(player) then return end
+	local freshRun = isNewRun(player)
 
 	-- НОВАЯ ИГРА — стираем прогресс забега ДО раскатки дневных и сюжетных:
 	-- ниже они пересоздадутся с нулевым прогрессом, как при первом заходе.
-	if states[player] and isNewRun(player) then
+	if states[player] and freshRun then
 		resetForNewRun(states[player])
 		markDirty(player)
 		print("[QuestState] новая игра — квесты сброшены для " .. player.Name)
 	end
 
-	if STUDIO_RESET and states[player] then
+	if STUDIO_RESET and states[player] and freshRun then
 		resetOnboarding(states[player])
 		markDirty(player)
 		print("[QuestState] Studio: онбординг-квест сброшен для " .. player.Name)
 	end
-	-- При продолжении не выдаём первый квест поверх прогресса или награды.
-	-- Проверяем до ensureStoryActiveEntries, пока нет автоматически созданных записей.
-	local state = states[player]
-	local resume = state.active[FIRST_QUEST_ID] or state.permanentlyCompleted[FIRST_QUEST_ID]
-		or state.pendingRewards[FIRST_QUEST_ID]
 	rollDailiesIfNeeded(player)
 	seedDailyActiveEntries(player) -- вернуть дневные, если их снёс сброс
 	ensureStoryActiveEntries(player)
-	if resume then
-		state.unlocked[FIRST_QUEST_ID] = true
-		return
-	end
 
 	-- ⚠️ ПЕРВЫЙ КВЕСТ ВЫДАЁТСЯ СРАЗУ ПРИ ВХОДЕ (2026-11-24, решение владельца).
 	-- Раньше стояла пауза в 10 с: игрок не успевал прочесть задание, а
 	-- восстановленные брёвна прилетали в квест как «добытые». Второе больше не
 	-- грозит: прогресс «resource:Log» шлёт только настоящая добыча
 	-- (_G.OnQuestResource из ResourceSpawner и прочих), восстановление
-	-- инвентаря его не вызывает; к тому же прогресс обнуляется ниже при выдаче.
+	-- инвентаря его не вызывает.
 	-- Заставку «Новое задание» для первого квеста клиент не показывает
 	-- (QuestPresentation.NO_INTRO) — квест просто активен с первой секунды.
 	task.spawn(function()
@@ -654,23 +672,20 @@ local function initPlayerQuestState(player)
 			warn("[QuestState] каталог не поднялся — первый квест не выдан: " .. player.Name)
 			return
 		end
-		-- ⚠️ ВЫДАЁМ СИЛОЙ, А НЕ «ЕСЛИ ЕЩЁ НЕ ПРОЙДЕН».
-		-- Такая проверка здесь стояла и всё ломала: к десятой секунде квест уже
-		-- значился пройденным (см. запрет начисления ниже), и выдача молча
-		-- отменялась — список оставался пустым. Начало забега — это начало
-		-- забега: чистим отметки и выдаём.
-		s.permanentlyCompleted[FIRST_QUEST_ID] = nil
-		s.pendingRewards[FIRST_QUEST_ID] = nil
-		local progress = {}
-		for i = 1, #def.objectives do progress[i] = 0 end
-		s.active[FIRST_QUEST_ID] = { progress = progress, startedAt = nil, tracked = true }
+		-- Новую игру уже обнулили выше. При продолжении сохраняем число брёвен,
+		-- закрытые задания и ручной выбор. Сюжеты сцен ждут своего мира.
 		s.unlocked[FIRST_QUEST_ID] = true
-		for id, e in pairs(s.active) do
-			if id ~= FIRST_QUEST_ID then e.tracked = false end
+		for id, entry in pairs(s.active) do
+			local q = catalog.get(id)
+			if id == s.chosenQuest and q and not q.planDay and not SCENE_QUESTS[id] then
+				s.unlocked[id] = true
+			end
+			entry.tracked = id == s.chosenQuest and s.unlocked[id] == true
 		end
+		initialized[player] = true
+		player:GetAttributeChangedSignal("RaftSaveApplied"):Connect(function() schedulePush(player) end)
 		markDirty(player)
-		fireSnapshot(player)
-		print("[QuestState] " .. player.Name .. ": выдан первый квест — " .. FIRST_QUEST_ID)
+		schedulePush(player)
 	end)
 end
 
@@ -678,7 +693,11 @@ end
 Players.PlayerAdded:Connect(initPlayerQuestState)
 
 Players.PlayerRemoving:Connect(function(player)
+	leaving[player] = true
+	initialized[player] = nil
+	radioReady[player] = nil
 	saveState(player)
+	pendingFisher[player] = nil
 	states[player]  = nil
 	dirty[player]   = nil
 	loading[player] = nil   -- иначе ожидающая ветка зависла бы на вышедшем игроке
@@ -722,6 +741,9 @@ end)
 
 -- Мысль + карточка «Новый квест». Обе идут игроку, который его закрыл.
 local function announceNext(player, def, thoughtKey)
+	if def.id == "outpost_burn" and (workspace:GetAttribute("PlanOutpostBurns") or 0) >= def.objectives[1].goal then
+		return
+	end
 	if thoughtKey and _G.StartDialogue then
 		pcall(_G.StartDialogue, player, thoughtKey)
 	end
@@ -749,7 +771,7 @@ end
 local function alreadyDone(player, eventType)
 	local toolName = typeof(eventType) == "string" and eventType:match("^crafted:(.+)$")
 	if not toolName then return 0 end
-	for _, where in ipairs({ player.Character,
+	for _, where in pairs({ player.Character,
 		player:FindFirstChildOfClass("Backpack"),
 		player:FindFirstChild("StarterGear") }) do
 		if where then
@@ -768,6 +790,14 @@ local function freshProgress(player, def)
 		progress[i] = math.min(alreadyDone(player, obj.eventType), obj.goal or 1)
 	end
 	return progress
+end
+
+-- Выдача сюжетом или подсказкой не отменяет выбор из меню, в том числе
+-- «снять с отслеживания». После закрытия выбранного задания снова можно
+-- автоматически вести игрока по цепочке.
+local function autoTrack(s, id)
+	if s.untrackedByUser or (s.chosenQuest and s.chosenQuest ~= id) then return end
+	for otherId, entry in pairs(s.active) do entry.tracked = otherId == id end
 end
 
 local function openNextInChain(player, s, questId)
@@ -818,7 +848,6 @@ local function openNextInChain(player, s, questId)
      карточка приходит в состоянии «забери награду», как при обычном выполнении. ]]
 	if allDone then
 		s.unlocked[nextId] = true
-		for _, other in pairs(s.active) do other.tracked = false end
 		s.active[nextId] = { progress = progress, startedAt = nil, tracked = false }
 		s.pendingRewards[nextId] = true
 		if nextDef.permanent then s.permanentlyCompleted[nextId] = true end
@@ -837,8 +866,8 @@ local function openNextInChain(player, s, questId)
 	-- квест, а не только что выданный: трекер показывал одно, подсказка вела другое,
 	-- баннеры двух подсказок налезали друг на друга. _G.TrackQuest снимает флаг со
 	-- всех и делает это правильно — делаем так же.
-	for _, other in pairs(s.active) do other.tracked = false end
-	s.active[nextId] = { progress = progress, startedAt = nil, tracked = true }
+	s.active[nextId] = { progress = progress, startedAt = nil, tracked = false }
+	autoTrack(s, nextId)
 	announceNext(player, nextDef, CHAIN_THOUGHT[questId])
 	return true
 end
@@ -887,7 +916,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 			for objIdx, obj in ipairs(def.objectives) do
 				local current = entry.progress[objIdx] or 0
 				-- соседу — только помеченные общими шаги (см. комментарий выше)
-				local mine = (obj.eventType == eventType)
+				local mine = not obj.live and (obj.eventType == eventType)
 					and (not onlyShared or obj.shared == true)
 				if mine and current < obj.goal then
 					-- Challenge expiry guard — if this is a timed
@@ -935,6 +964,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 					-- which doesn't depend on tracked, so claiming
 					-- still works from any tab.
 					entry.tracked = false
+					if s.chosenQuest == questId then s.chosenQuest = nil end
 
 					-- ⚠️ ЦЕПОЧКА ОНБОРДИНГА СВЯЗЫВАЕТСЯ ЗДЕСЬ, А НЕ ТАЙМЕРОМ.
 					-- Следующий квест выдаётся ровно в момент закрытия
@@ -953,8 +983,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 					local resumeEntry = resumeId and s.active[resumeId]
 					if resumeEntry and s.unlocked[resumeId]
 						and not s.permanentlyCompleted[resumeId] then
-						for _, other in pairs(s.active) do other.tracked = false end
-						resumeEntry.tracked = true
+						autoTrack(s, resumeId)
 						if RESUME_THOUGHT[questId] and _G.StartDialogue then
 							pcall(_G.StartDialogue, player, RESUME_THOUGHT[questId])
 						end
@@ -1030,13 +1059,23 @@ end
      сервер поднимается под одну компанию (лобби резервирует его на пати), так
      что все игроки сервера и есть эта компания. ]]
 local function onQuestEvent(player, eventType, count)
-	creditPlayer(player, eventType, count, false)
-
+	local fisherStage = eventType == "assigned:Fisher" and _G.MerchantStoryExport and _G.MerchantStoryExport().stage
+	local function credit(p, onlyShared)
+		if leaving[p] then return end
+		if fisherStage == "fisher" or fisherStage == "fisher_wait" then
+			local s = states[p]
+			if not s or not s.active.story_assign_fisher then
+				if not (s and s.permanentlyCompleted.story_assign_fisher) then pendingFisher[p] = true end
+				return
+			end
+			s.unlocked.story_assign_fisher = true
+		end
+		creditPlayer(p, eventType, count, onlyShared)
+	end
+	credit(player, false)
 	if not isSharedEvent(eventType) then return end
 	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			creditPlayer(other, eventType, count, true)
-		end
+		if other ~= player then credit(other, true) end
 	end
 end
 
@@ -1111,6 +1150,7 @@ local function sweepExpiredChallenges(player)
 					-- Expired without a win → reset for retry.
 					entry.startedAt = nil
 					entry.tracked   = false
+					if s.chosenQuest == id then s.chosenQuest = nil end
 					for i = 1, #def.objectives do
 						entry.progress[i] = 0
 					end
@@ -1121,13 +1161,71 @@ local function sweepExpiredChallenges(player)
 	end
 end
 
--- Build a defensive snapshot the client can render directly. Each
--- visible-to-player quest goes in once, with display fields baked
--- in alongside the player's progress so the menu has everything
--- needed to paint a card without follow-up server calls.
+-- На входе и на смене дня заново выводим доступность из тех же permanent,
+-- что и для остальных историй. События до открытия не выдаём за личные.
+local function syncPlan(player, s, catalog)
+	local clock = ReplicatedStorage:FindFirstChild("DayCount")
+	local day = clock and clock.Value or 1
+	local cleared = workspace:GetAttribute("PlanOutpostCleared") or workspace:GetAttribute("PlanOutpostMissing")
+	local station = workspace:GetAttribute("PlanStationReady")
+	local totals = {
+		["disabled:PoisonStation"] = workspace:GetAttribute("PlanStationDone") and 1 or 0,
+		["killed:OutpostPirate"] = cleared and math.huge or workspace:GetAttribute("PlanOutpostKills"),
+		["burned:VirusCrop"] = cleared and math.huge or workspace:GetAttribute("PlanOutpostBurns"),
+		["looted:Convoy"] = workspace:GetAttribute("PlanConvoyDone") and 1 or 0,
+		["reinforced:RaftFloor"] = workspace:GetAttribute("PlanIronTiles"),
+		["burned:Plantation"] = workspace:GetAttribute("PlanPlantationDone") and 1 or 0,
+	}
+	while true do
+		local id = Plan.nextId(catalog.plan, day, s.permanentlyCompleted, cleared)
+		if not id then return end
+		local def, entry = catalog.get(id), s.active[id]
+		if not entry then return end
+		-- Инструменты гостя могут восстановиться позже часов плота.
+		if id == "plan_harpoon" and (entry.progress[1] or 0) == 0
+			and alreadyDone(player, "crafted:Harpoon") == 1 then
+			entry.progress[1] = 1
+			markDirty(player)
+		end
+		local done, changed = Plan.restoreShared(def, entry.progress, totals)
+		if changed then markDirty(player) end
+		if done or (id == "plan_station" and station == false)
+			or (id == "plan_convoy" and workspace:GetAttribute("PlanConvoyMissing"))
+			or (id == "plan_plantation" and workspace:GetAttribute("PlanPlantationMissing")) then
+			-- Живой счётчик завершает выданный квест здесь, без прибавки
+			-- через OnQuestEvent. Проводим его через обычную запись в историю.
+			-- Сделанное до выдачи и пропуск недоступной цели не оплачиваем.
+			if done and s.unlocked[id] and def.objectives[1].live then s.pendingRewards[id] = true end
+			s.permanentlyCompleted[id] = true
+			entry.tracked = false
+			if s.chosenQuest == id then s.chosenQuest = nil end
+			markDirty(player)
+			continue
+		end
+		if (id == "plan_station" and not station)
+			or (SCENE_QUESTS[id] and not workspace:GetAttribute("PlanOutpostReady")) then
+			s.unlocked[id], entry.tracked = nil, false
+			return
+		end
+		if not s.unlocked[id] then
+			s.unlocked[id] = true
+			markDirty(player)
+		end
+		-- План подхватываем только при свободном трекере. Первый приоритет
+		-- при старте — подсказка о брёвнах.
+		if s.chosenQuest ~= id then
+			if not s.permanentlyCompleted[FIRST_QUEST_ID] then return end
+			for _, other in pairs(s.active) do if other.tracked then return end end
+		end
+		autoTrack(s, id)
+		return
+	end
+end
+
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
 	local s = states[player] or loadState(player)
+	if not s then return nil end
 	local catalog = _G.QuestCatalog
 	if not catalog then
 		return { quests = {}, pendingRewards = {}, historyLog = {} }
@@ -1171,7 +1269,8 @@ local function buildSnapshot(player)
 				end
 			end
 		end
-		if prevDone and not skipDone and not s.unlocked[nextId]
+		local linked = catalog.get(nextId)
+		if prevDone and not (linked and linked.planDay) and not skipDone and not s.unlocked[nextId]
 			and not s.permanentlyCompleted[nextId] and not s.pendingRewards[nextId] then
 			s.unlocked[nextId] = true
 			-- Запись прогресса нужна, чтобы событийный хук вообще увидел квест:
@@ -1188,6 +1287,7 @@ local function buildSnapshot(player)
 		end
 	end
 
+	syncPlan(player, s, catalog)
 	local quests = {}
 
 	local function pushQuest(def, activeEntry)
@@ -1211,7 +1311,8 @@ local function buildSnapshot(player)
 			title            = def.title,
 			giverPortrait    = def.giverPortrait,
 			giverUserId      = def.giverUserId,
-			body             = def.body,
+			body             = if def.planDay and def.reward and s.pendingRewards[def.id]
+				then "Освободи место в рюкзаке и нажми «Забрать награду»." else def.body,
 			icon             = def.icon,
 			reward           = rewardFor(player, def),
 			durationSec      = def.durationSec,
@@ -1314,31 +1415,17 @@ local function buildSnapshot(player)
 		     перемотки дня): квест «поставь подарок» прятался за эксклюзивом, хотя
 		     уже засчитывался. Пускаем открытые сюжетные квесты рядом, как сцену. ]]
 		local storyTracked = false
-		for _, id in ipairs({ "story_fishing_place", "story_assign_fisher", "story_farm_build", "story_tavern_build" }) do
-			local d = catalog.get(id)
-			if d and s.unlocked[id] and (not s.permanentlyCompleted[id] or s.pendingRewards[id]) then
+		for _, d in ipairs(catalog.getByKind("story")) do
+			local id = d.id
+			local visible = d.planDay or id:match("^story_") or id == s.chosenQuest
+			if SCENE_QUESTS[id] then visible = s.pendingRewards[id] or (worldQuestOpen and sceneQuestOpen(s, id)) end
+			if id ~= FIRST_QUEST_ID and visible and (s.pendingRewards[id]
+				or (s.unlocked[id] and not s.permanentlyCompleted[id])) then
 				pushQuest(d, s.active[id])
 				if s.active[id] and s.active[id].tracked then storyTracked = true end
 			end
 		end
-		if storyTracked then
-			-- трекер у сюжета (его поставил _G.TrackQuest) — не отбираем
-		elseif worldQuestOpen then
-			-- трекер отдаём сцене: его уже переставила цепочка (openNextInChain),
-			-- и принудительная простановка здесь отобрала бы его обратно
-			for questId in pairs(SCENE_QUESTS) do
-				local sceneDef = catalog.get(questId)
-				if sceneDef and sceneQuestOpen(s, questId) then
-					pushQuest(sceneDef, s.active[questId])
-				end
-			end
-		elseif not s.untrackedByUser then
-			-- ⚠️ ИГРОК СНЯЛ С ОТСЛЕЖИВАНИЯ РУКАМИ — НЕ ВОЗВРАЩАЕМ (владелец).
-			-- Снапшот принудительно ставил онбординг на трекер каждый раз, и кнопка
-			-- «Отслеживается» в меню ничего не делала: карточка возвращалась
-			-- следующим же снапшотом. Флаг снимает «track» из меню.
-			entry.tracked = true
-		end
+		if not storyTracked then autoTrack(s, FIRST_QUEST_ID) end
 		pushQuest(obDef, entry)
 	else
 		-- обычный режим (онбординг закрыт): сюжет + ежедневные + испытания
@@ -1384,7 +1471,7 @@ local function buildSnapshot(player)
 			-- самолечение цепочки выводит открытость из сохранённого «предыдущее
 			-- звено закрыто». Цель такого квеста стоит в мире, которого здесь нет,
 			-- — карточка была бы невыполнимой (см. SCENE_QUESTS).
-			if SCENE_QUESTS[def.id] and not sceneRunning(def.id) then hidden = true end
+			if SCENE_QUESTS[def.id] and not sceneRunning(def.id) and not s.pendingRewards[def.id] then hidden = true end
 			if not hidden
 				and (not s.permanentlyCompleted[def.id] or s.pendingRewards[def.id]) then
 				pushQuest(def, s.active[def.id])
@@ -1448,6 +1535,13 @@ local function grantPendingReward(player, questId)
 	-- inventory-full overflow handling); item rewards fall back
 	-- to the same path with the item's name string.
 	if def.reward and def.reward.kind and def.reward.name then
+		-- Обычная выдача выбрасывает излишек на палубу. Награду плана
+		-- оставляем целиком до освобождения места, включая перезаход.
+		if def.planDay and (not player:GetAttribute("RaftSaveApplied")
+			or not _G.GetInventoryCapacity
+			or _G.GetInventoryCapacity(player, def.reward.name) < def.reward.count) then
+			return false
+		end
 		local fn = _G.AddResourceToInventory
 		if typeof(fn) == "function" then
 			-- Consume before calling the inventory API, which may yield.
@@ -1527,7 +1621,35 @@ local function grantPendingReward(player, questId)
 	return true
 end
 
+-- Окно диалогов подписалось, часы восстановлены. При позднем входе
+-- передаём только сегодняшний эфир, без очереди за все пропущенные дни.
+local function playRadio(player, s)
+	local session = radioReady[player]
+	if not session or not _G.StartCustomDialogue or not player:GetAttribute("RaftSaveApplied") then return end
+	local clock = ReplicatedStorage:FindFirstChild("DayCount")
+	if not clock then return end
+	local day = clock.Value
+	local offer = day == 11 and not s.radioReply and not session.offered
+	if day <= s.radioDay and not offer then return end
+	if _G.QuestCatalog and Radio.held(day, _G.QuestCatalog.plan[day]) then return end
+	local data = Radio.forDay(day, s.radioReply, workspace:GetAttribute("PlanPlantationDone"))
+	if data and _G.StartCustomDialogue(player, data) then
+		s.radioDay = day
+		if offer then session.offered = true end
+		markDirty(player)
+	end
+end
+
 function fireSnapshot(player)
+	if not player.Parent or leaving[player] then return end
+	if not initialized[player] then return end
+	local state = states[player]
+	if pendingFisher[player] and state and state.active.story_assign_fisher then
+		pendingFisher[player] = nil
+		state.unlocked.story_assign_fisher = true
+		creditPlayer(player, "assigned:Fisher", 1, true)
+	end
+	playRadio(player, state)
 	local snapshot = buildSnapshot(player)
 	local s = states[player]
 	-- Includes pending rewards from older saves and completion during chain catch-up.
@@ -1540,9 +1662,10 @@ function fireSnapshot(player)
 			if grantPendingReward(player, id) then granted = true end
 		end
 		if not granted then break end
+		if not player.Parent or states[player] ~= s then return end
 		snapshot = buildSnapshot(player)
 	end
-	event:FireClient(player, "state", snapshot)
+	if player.Parent and snapshot then event:FireClient(player, "state", snapshot) end
 end
 
 -- Helper used by track / untrack / startChallenge / claimReward.
@@ -1558,18 +1681,21 @@ end
 _G.TrackQuest = function(player, questId)
 	local s = states[player]
 	if not s or typeof(questId) ~= "string" then return false end
+	local def = _G.QuestCatalog and _G.QuestCatalog.get(questId)
+	if not def or s.permanentlyCompleted[questId] then return false end
+	if def.planDay then
+		syncPlan(player, s, _G.QuestCatalog)
+		if not s.unlocked[questId] or s.permanentlyCompleted[questId] then return false end
+	end
 	s.unlocked[questId] = true
 	local entry = s.active[questId]
 	if not entry then
 		-- записи прогресса нет (квест добавлен в каталог позже, чем игрок зашёл, или
 		-- её не создали на входе) — заводим, иначе квест молча не появлялся на трекере
-		local def = _G.QuestCatalog and _G.QuestCatalog.get(questId)
-		if not def or s.permanentlyCompleted[questId] then return false end
 		entry = { progress = freshProgress(player, def), startedAt = nil, tracked = false }
 		s.active[questId] = entry
 	end
-	for _, other in pairs(s.active) do other.tracked = false end
-	entry.tracked = true
+	autoTrack(s, questId)
 	markDirty(player)
 	fireSnapshot(player)
 	return true
@@ -1594,7 +1720,19 @@ local CLIENT_UNLOCKABLE = {
 event.OnServerEvent:Connect(function(player, action, ...)
 	if typeof(action) ~= "string" then return end
 
-	if action == "getState" then
+	if action == "radioReady" then
+		if radioReady[player] then return end
+		radioReady[player] = {}
+		schedulePush(player)
+	elseif action == "radioReply" then
+		-- Ответ меняет только две реплики финала. Ни цели, ни награды
+		-- клиент этим сообщением подтвердить не может.
+		local s, session, reply = states[player], radioReady[player], ...
+		if s and session and session.offered and not s.radioReply and (reply == "yes" or reply == "no") then
+			s.radioReply = reply
+			markDirty(player)
+		end
+	elseif action == "getState" then
 		-- Self-heal: if the player's state never recorded a successful
 		-- roll for today (lastDailyDate stuck on a previous day, or 0
 		-- because the catalog-load race meant the first PlayerAdded
@@ -1617,6 +1755,9 @@ event.OnServerEvent:Connect(function(player, action, ...)
 		ensureStoryActiveEntries(player)
 		fireSnapshot(player)
 
+	elseif action == "suggest" then
+		local id = select(1, ...)
+		if CLIENT_UNLOCKABLE[id] then _G.TrackQuest(player, id) end
 	elseif action == "track" then
 		-- One quest tracked at a time — clear any previous tracked
 		-- flag, then flip the new one. Phase H's tracker card subscribes
@@ -1624,18 +1765,14 @@ event.OnServerEvent:Connect(function(player, action, ...)
 		local questId = (select(1, ...))
 		if typeof(questId) ~= "string" then return end
 		local entry, def, s = getActiveEntry(player, questId)
-		if not entry or not def then return end
-		--[[ клиентские триггеры (мысль про кровать, мысль про воду) открывают квест
-		     этим же запросом. ⚠️ ТОЛЬКО ОНИ (аудит 2026-11-22, п.8): раньше "track"
-		     открывал ЛЮБОЙ закрытый квест, и цепочку можно было пройти не по порядку.
-		     Прочие квесты клиент лишь ставит на трекер — если они уже выданы. ]]
-		if CLIENT_UNLOCKABLE[questId] then
-			s.unlocked[questId] = true
-		elseif not isIssued(s, questId, def) then
+		if not entry or not def or s.permanentlyCompleted[questId] or s.pendingRewards[questId] then return end
+		-- Ручной выбор из меню не открывает закрытые задания.
+		if not isIssued(s, questId, def) then
 			warn(("[QuestState] %s: track закрытого квеста %s — отказ"):format(player.Name, questId))
 			return
 		end
 		s.untrackedByUser = nil
+		s.chosenQuest = questId
 		for _, other in pairs(s.active) do other.tracked = false end
 		entry.tracked = true
 		markDirty(player)
@@ -1644,6 +1781,7 @@ event.OnServerEvent:Connect(function(player, action, ...)
 	elseif action == "untrack" then
 		local s = states[player]
 		if not s then return end
+		s.chosenQuest = nil
 		s.untrackedByUser = true   -- см. снапшот: принудительный трекинг онбординга выключен
 		for _, other in pairs(s.active) do other.tracked = false end
 		markDirty(player)
@@ -1672,6 +1810,7 @@ event.OnServerEvent:Connect(function(player, action, ...)
 		if entry.startedAt then return end -- already running
 
 		entry.startedAt = os.time()
+		s.chosenQuest, s.untrackedByUser = questId, nil
 		-- Reset progress so a relogged challenge starts clean.
 		for i = 1, #def.objectives do
 			entry.progress[i] = 0
@@ -1716,3 +1855,28 @@ _G.MarkQuestDirty    = markDirty
 _G.SaveQuestState    = saveState
 _G.QuestStateEvent   = event
 _G.SnapshotQuestState = buildSnapshot
+
+-- Спавнеры дают повторную встречу, пока хотя бы один игрок ждёт цель.
+_G.IsPlanQuestOpen = function(id)
+	for player in pairs(initialized) do
+		local s = states[player]
+		if s and s.unlocked[id] and not s.permanentlyCompleted[id] then return true end
+	end
+	return false
+end
+
+-- Часы и сцены могут восстановиться из сейва позже игрока.
+local function refreshPlan()
+	for player in pairs(initialized) do schedulePush(player) end
+end
+for _, attr in ipairs({
+	"PlanStationReady", "PlanStationDone", "PlanOutpostReady", "PlanOutpostCleared", "PlanOutpostMissing",
+	"PlanConvoyDone", "PlanConvoyMissing", "PlanIronTiles", "PlanPlantationDone", "PlanPlantationMissing",
+}) do
+	workspace:GetAttributeChangedSignal(attr):Connect(refreshPlan)
+end
+task.spawn(function()
+	local day = ReplicatedStorage:WaitForChild("DayCount")
+	day.Changed:Connect(refreshPlan)
+	refreshPlan()
+end)

@@ -448,6 +448,205 @@ addQuest({
 	gated = true,
 })
 
+-- Индекс — день забега. Для будущих целей заранее договариваемся об имени
+-- серверного события. Когда оно появится, достаточно убрать строку needs.
+-- link использует существующую цепочку целиком, без второй карточки и выплаты.
+local plan = {
+	{
+		id = "plan_hook_press", title = "Крюк и пресс",
+		body = "Вылови крюком 10 предметов. Выбери сырьё в рюкзаке и загрузи его в пресс.",
+		icon = "rbxassetid://121862782555497",
+		objectives = {
+			{ eventType = "hook:landed", goal = 10, label = "Поймай крюком" },
+			{ eventType = "press:cycle", goal = 1, label = "Запусти пресс" },
+		},
+		reward = { kind = "resource", name = "Plank", count = 15, icon = "rbxassetid://118108820731466" },
+	},
+	{
+		id = "plan_station", title = "Остановить отраву",
+		body = "Перекрой клапан на ядовитой станции. Можно также взорвать станцию выстрелами.",
+		icon = "rbxassetid://96691360298069",
+		objectives = {
+			{ eventType = "disabled:PoisonStation", goal = 1, label = "Перекрой клапан", shared = true },
+		},
+	},
+	{
+		id = "plan_harpoon", title = "Первый бросок",
+		body = "Сделай острогу. Зажми и отпусти удар, чтобы убить пирата броском. Подойдёт пират на острове или катере.",
+		icon = "rbxassetid://92926554091794",
+		objectives = {
+			{ eventType = "crafted:Harpoon", goal = 1, label = "Сделай острогу" },
+			{ eventType = "kill:ThrownHarpoonPirate", goal = 1, label = "Убей пирата броском" },
+		},
+	},
+	{
+		needs = "Казарма на четыре койки и первый боец",
+		id = "plan_barracks", title = "Первая казарма", body = "Построй казарму на четыре койки.",
+		objectives = { { eventType = "built:Barracks", goal = 1, label = "Построй казарму", shared = true } },
+	},
+	{
+		needs = "Назначение работника пресса и учёт сетей",
+		id = "plan_nets", title = "Помощник", body = "Поставь две сети и найми работника пресса.",
+		objectives = {
+			{ eventType = "built:RaftNet", goal = 2, label = "Поставь сети", shared = true },
+			{ eventType = "assigned:Press", goal = 1, label = "Найми работника", shared = true },
+		},
+	},
+	{
+		needs = "Верфь и катера игрока",
+		id = "plan_guard", title = "Сторожевой", body = "Спусти на воду Сторожевой.",
+		objectives = { { eventType = "launched:Guard", goal = 1, label = "Спусти катер", shared = true } },
+	},
+	{
+		needs = "Подбор личного оружия убитого рейдера",
+		id = "plan_raider", title = "Трофей", body = "Подбери оружие с убитого рейдера.",
+		objectives = { { eventType = "picked:RaiderWeapon", goal = 1, label = "Подбери оружие" } },
+	},
+	{
+		needs = "Ловец и его список приоритетов",
+		id = "plan_collector", title = "Первый ловец", body = "Задай ловцу порядок сбора мусора.",
+		objectives = { { eventType = "ordered:Collector", goal = 1, label = "Задай приоритеты", shared = true } },
+	},
+	{ link = { "outpost_clear", "outpost_burn" }, requireClear = true },
+	{
+		needs = "Босс «Клык» и повторная встреча",
+		id = "plan_fang", title = "Клык", body = "Потопи катер капитана «Клыка».",
+		objectives = { { eventType = "sunk:Boss10", goal = 1, label = "Потопи «Клык»", shared = true } },
+	},
+	{
+		id = "plan_convoy", title = "Грузовой рейс",
+		body = "Дождись грузового катера с охраной. Обыщи любой груз, пока охрана не видит. При тревоге дождись отбоя или следующего рейса.",
+		icon = "rbxassetid://116178347748793",
+		objectives = { { eventType = "looted:Convoy", goal = 1, label = "Обыщи груз на катере", shared = true } },
+		reward = { kind = "resource", name = "Log", count = 60, icon = "rbxassetid://116178347748793" },
+	},
+	{
+		needs = "Второй причал и построения флота",
+		id = "plan_formation", title = "Строй катеров",
+		body = "Построй второй катер и задай строй.",
+		objectives = { { eventType = "ordered:Formation", goal = 1, label = "Задай строй двум катерам", shared = true } },
+	},
+	{
+		needs = "Мины, перехватчик и приказ траления",
+		id = "plan_mines", title = "Чистый фарватер",
+		body = "Прикажи перехватчику снимать мины.",
+		objectives = { { eventType = "ordered:Minesweeping", goal = 1, label = "Прикажи снять мины", shared = true } },
+	},
+	{
+		id = "plan_iron", title = "Железная палуба",
+		body = "В режиме стройки укрепи пять разных плит нижней палубы. Уже обшитые плиты тоже считаются.",
+		icon = "rbxassetid://96450657403376",
+		objectives = { { eventType = "reinforced:RaftFloor", goal = 5, label = "Обшей железом плиты", shared = true, live = true } },
+	},
+	{
+		id = "plan_plantation", title = "Плантация",
+		body = "На острове с террасами подожги поле заразы наверху. Дожги огнемётом все уцелевшие кусты.",
+		icon = "rbxassetid://131695611244502",
+		objectives = { { eventType = "burned:Plantation", goal = 1, label = "Выжги поле на террасах", shared = true } },
+	},
+	{
+		needs = "Ночной конвой и учёт разных судов за одну ночь",
+		id = "plan_night_convoy", title = "Ночной конвой",
+		body = "Ограбь два разных грузовых судна за одну ночь.",
+		objectives = { { eventType = "looted:NightConvoy", goal = 1, label = "Ограбь два судна за ночь", shared = true } },
+	},
+	{
+		needs = "Фильтрация имени плота и установка флага",
+		id = "plan_flag", title = "Свой флаг",
+		body = "Дай плоту имя и подними флаг.",
+		objectives = { { eventType = "raised:NamedRaftFlag", goal = 1, label = "Назови плот и подними флаг", shared = true } },
+	},
+	{
+		needs = "Верфь и канонерка игрока",
+		id = "plan_gunboat", title = "Дальний бой",
+		body = "Построй канонерку за 220 брёвен.",
+		objectives = { { eventType = "built:Gunboat", goal = 1, label = "Построй канонерку", shared = true } },
+	},
+	{
+		needs = "Тушение разных очагов и учёт за ночь",
+		id = "plan_fires", title = "Пожар на палубе",
+		body = "Потуши три очага на палубе за одну ночь.",
+		objectives = { { eventType = "extinguished:ThreeInNight", goal = 1, label = "Потуши три очага за ночь", shared = true } },
+	},
+	{
+		needs = "Босс «Горн» и повторная встреча",
+		id = "plan_horn", title = "Горн",
+		body = "Потопи флагман «Горн».",
+		objectives = { { eventType = "sunk:Boss20", goal = 1, label = "Потопи «Горн»", shared = true } },
+	},
+	{
+		needs = "Охраняемый конвой и захват трёх грузов за рейс",
+		id = "plan_three_cargo", title = "Под охраной",
+		body = "Уведи все три груза из охраняемого конвоя.",
+		objectives = { { eventType = "captured:GuardedConvoy", goal = 1, label = "Уведи три груза", shared = true } },
+	},
+	{
+		needs = "Бронекатер, зона кормы и выстрел с канонерки",
+		id = "plan_armour", title = "Слабое место",
+		body = "Пробей корму бронекатера выстрелом с канонерки.",
+		objectives = { { eventType = "pierced:ArmouredStern", goal = 1, label = "Пробей корму", shared = true } },
+	},
+	{
+		needs = "Глушение карты и захват радиомачты",
+		id = "plan_mast", title = "Снова в эфире",
+		body = "Верни радиомачту и восстанови связь.",
+		objectives = { { eventType = "recaptured:RadioMast", goal = 1, label = "Верни радиомачту", shared = true } },
+	},
+	{
+		needs = "Атака танкера на ферму и исход обороны",
+		id = "plan_tanker", title = "Чистая вода",
+		body = "Не подпусти ядовитый танкер к ферме.",
+		objectives = { { eventType = "defended:FarmFromTanker", goal = 1, label = "Защити ферму", shared = true } },
+	},
+	{
+		needs = "Отдельная верфь танкеров и её зачистка",
+		id = "plan_shipyard", title = "Верфь танкеров",
+		body = "Освободи верфь ядовитых танкеров.",
+		objectives = { { eventType = "cleared:TankerShipyard", goal = 1, label = "Освободи верфь танкеров", shared = true } },
+	},
+	{
+		needs = "Конвой Цитадели и перехват четырёх грузов за рейс",
+		id = "plan_citadel_cargo", title = "Последний рейс",
+		body = "Перехвати четыре груза для Цитадели.",
+		objectives = { { eventType = "captured:CitadelConvoy", goal = 1, label = "Перехвати четыре груза", shared = true } },
+	},
+	{
+		needs = "Верфь и флагман игрока",
+		id = "plan_flagship", title = "Флагман",
+		body = "Построй флагман за 480 брёвен.",
+		objectives = { { eventType = "built:Flagship", goal = 1, label = "Построй флагман", shared = true } },
+	},
+	{
+		needs = "Волна гвардии и учёт потерь защитников",
+		id = "plan_guardians", title = "Без потерь",
+		body = "Отбей атаку гвардии, не потеряв ни одного защитника.",
+		objectives = { { eventType = "defended:GuardNoLosses", goal = 1, label = "Удержи палубу без потерь", shared = true } },
+	},
+	{
+		needs = "Приказы всем ролям и проверка состава команды",
+		id = "plan_orders", title = "Перед штурмом",
+		body = "Раздай приказы всем жителям плота.",
+		objectives = { { eventType = "ordered:AllResidents", goal = 1, label = "Раздай приказы всем", shared = true } },
+	},
+	{
+		needs = "Цитадель, «Левиафан» и главный насос",
+		id = "plan_leviathan", title = "Главный насос",
+		body = "Потопи «Левиафан» и закрой главный насос под Цитаделью.",
+		objectives = {
+			{ eventType = "sunk:Boss30", goal = 1, label = "Потопи «Левиафан»", shared = true },
+			{ eventType = "disabled:CitadelPump", goal = 1, label = "Закрой насос", shared = true },
+		},
+	},
+}
+for day, row in ipairs(plan) do
+	if row.link then
+		for _, id in ipairs(row.link) do catalog[id].planDay = day end
+	elseif not row.needs then
+		row.kind, row.gated, row.permanent, row.planDay = "story", true, true, day
+		addQuest(row)
+	end
+end
+
 if not BETA_ONLY_ONBOARDING then
 
 -- ─── Story quest #1 — Lost in the Woods (C2) ───────────────────────
@@ -667,6 +866,7 @@ end
 -- ─── Publish ────────────────────────────────────────────────────────
 
 _G.QuestCatalog = {
+	plan       = plan,
 	get        = function(id) return catalog[id] end,
 	all        = function() return catalog end,
 	getByKind  = getByKind,

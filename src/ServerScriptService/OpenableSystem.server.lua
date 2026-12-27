@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
+local mayDemolish = require(script.Parent.RaftPermission).mayDemolish
 local OPEN_TAG = "Openable"
 local OPEN_RANGE = 14
 local FADE_DELAY = 8.0
@@ -34,8 +35,6 @@ if not openEvent then
 	openEvent.Name = "OpenableOpen"
 	openEvent.Parent = ReplicatedStorage
 end
-
-local opening = {}
 
 local function getModelPos(model)
 	local ok, cf = pcall(function() return model:GetPivot() end)
@@ -100,7 +99,9 @@ openEvent.OnServerEvent:Connect(function(player, target)
 	if not target:IsA("Model") then return end
 	if not target:IsDescendantOf(workspace) then return end
 	if not CollectionService:HasTag(target, OPEN_TAG) then return end
-	if opening[target] then return end
+	local raft = workspace:FindFirstChild("Raft")
+	if raft and (target == raft or (target:IsDescendantOf(raft) and not mayDemolish(player))) then return end
+	if target:GetAttribute("_Opening") or not _G.AddResourceToInventory then return end
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -110,7 +111,7 @@ openEvent.OnServerEvent:Connect(function(player, target)
 	if not pos then return end
 	if (pos - hrp.Position).Magnitude > OPEN_RANGE then return end
 
-	opening[target] = true
+	target:SetAttribute("_Opening", true) -- удерживаем и во время исчезновения до удаления Debris
 
 	-- Signal in-model Scripts that the chest is opening. They watch
 	-- via :GetAttributeChangedSignal("_Opening") to drive their own
@@ -123,7 +124,6 @@ openEvent.OnServerEvent:Connect(function(player, target)
 	-- the chest is no longer interactive even though it stays sitting
 	-- in place for FADE_DELAY seconds.
 	target:SetAttribute("_FadingDuration", HIGHLIGHT_RAMP_DURATION)
-	target:SetAttribute("_Opening", true)
 	target:SetAttribute("_Fading", true)
 
 	playOpenAnimation(target)
@@ -143,7 +143,6 @@ openEvent.OnServerEvent:Connect(function(player, target)
 		if target.Parent then
 			fadeAndDestroy(target)
 		end
-		opening[target] = nil
 	end)
 end)
 

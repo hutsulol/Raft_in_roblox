@@ -65,6 +65,7 @@ local Workspace         = game:GetService("Workspace")
 
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 local RaiderCombat = require(game.ReplicatedStorage:WaitForChild("RaiderCombat"))
 local BoatWreck    = require(script.Parent:WaitForChild("BoatWreck"))
 local DEBUG       = true    -- печатать, что нашлось и куда встал катер
@@ -948,13 +949,7 @@ function Pirate:shoot()
 	local speed = (flat(hrp.AssemblyLinearVelocity) - (self.boat.raftVel or Vector3.zero)).Magnitude
 	if math.random() >= Logic.chance(dist, speed) then return end
 
-	-- Died может прийти сразу либо после ожидания спасения при нулевом HP.
-	local lethal = hum.Health <= SHOT_DAMAGE
-	if lethal then
-		hum:SetAttribute("DeathSource", self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
-	end
-	hum:TakeDamage(SHOT_DAMAGE)
-	if lethal and hum.Health > 0 then hum:SetAttribute("DeathSource", nil) end
+	damageWithSource(hum, SHOT_DAMAGE, self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
 	if not self.boat.hitOnce then
 		self.boat.hitOnce = true
 		dbg(("урон прошёл: %d по %s с %.0f студов"):format(SHOT_DAMAGE, hrp.Parent.Name, dist))
@@ -1063,8 +1058,9 @@ local function giveLoot(player, key, amount, atPos)
 	return ("%d %s"):format(amount, key)
 end
 
-local function setupCargo(folder, loot)
+local function setupCargo(folder, loot, boat)
 	local left = 0
+	local robbed = false
 	for _, part in ipairs(folder:GetDescendants()) do
 		local entries = part:IsA("BasePart") and loot[part.Name]
 		if entries then
@@ -1080,8 +1076,18 @@ local function setupCargo(folder, loot)
 			part.CanCollide = false
 			part.CanQuery = true
 			prompt.Triggered:Connect(function(plr)
-				if not part.Parent then return end
+				if not part.Parent or not prompt.Enabled then return end
+				local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if not root or (root.Position - part.Position).Magnitude > prompt.MaxActivationDistance then return end
+				prompt.Enabled = false
 				local pos = part.Position
+				-- Засчитываем один тихий обыск за рейс, даже если двое открыли
+				-- разные ящики. Обычная добыча доступна и при тревоге.
+				if boat.convoy and not robbed and not boat.aggro and boat.phase ~= "WRECK" then
+					robbed = true
+					Workspace:SetAttribute("PlanConvoyDone", true)
+					if _G.OnQuestEvent then pcall(_G.OnQuestEvent, plr, "looted:Convoy", 1) end
+				end
 				local got = {}
 				for _, e in ipairs(entries) do
 					table.insert(got, giveLoot(plr, e[1], math.random(e[2], e[3]), pos))
@@ -1296,7 +1302,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 
 	-- груз: по промпту на каждое место
 	if spec.loot then
-		self.cargoLeft = setupCargo(folder, spec.loot)
+		self.cargoLeft = setupCargo(folder, spec.loot, self)
 	end
 
 	-- смещения всех деталей относительно origin запоминаем один раз
@@ -1718,6 +1724,10 @@ local function spawnBoat(spec, opts)
 	heading = (heading.Magnitude > 1e-3) and heading.Unit or Vector3.new(0, 0, -1)
 
 	local boat = Boat.new(spec, spawnXZ, waterY, heading)
+	if opts.convoy then
+		Workspace:SetAttribute("PlanConvoyMissing", not boat or boat.cargoLeft == 0)
+		if boat then boat.convoy = true end
+	end
 	if not boat then return nil, "нет модели катера (" .. spec.ru .. ")" end
 	if opts.raid then
 		local hpMult = opts.raid.hpMult or 1
@@ -1798,16 +1808,18 @@ task.spawn(function()
 		task.wait(2)
 		local day = dayValue.Value
 		local p = dayProgress()
+		-- Пока ждут конвой, даём попытку каждый день, в том числе на 11-й.
+		-- Если место занято прошлым катером, повторяем после его ухода.
+		local convoy = day >= 11 and _G.IsPlanQuestOpen and _G.IsPlanQuestOpen("plan_convoy")
 		if p and day ~= lastDay and day >= SPAWN_FIRST_DAY
-			and (day - SPAWN_FIRST_DAY) % SPAWN_EVERY_DAYS == 0
+			and (convoy or (day - SPAWN_FIRST_DAY) % SPAWN_EVERY_DAYS == 0)
 			and p >= SPAWN_AT_DAY_FRACTION and raftModel() then
-			lastDay = day   -- попытка на этот день засчитана в любом случае
-			-- три пирата — только с шестого дня; до него море пустует одиночками
 			local spec = TYPES.Cargo
-			if day >= PATROL_FROM_DAY and math.random() < PATROL_CHANCE then
+			if not convoy and day >= PATROL_FROM_DAY and math.random() < PATROL_CHANCE then
 				spec = patrolSpec()
 			end
-			local boat, why = spawnBoat(spec)
+			local boat, why = spawnBoat(spec, { convoy = convoy })
+			if boat or not convoy then lastDay = day end
 			dbg(("расписание: день %d, %.0f%% дня → %s%s"):format(
 				day, p * 100, spec.ru, boat and "" or (" не вышел (" .. tostring(why) .. ")")))
 		end

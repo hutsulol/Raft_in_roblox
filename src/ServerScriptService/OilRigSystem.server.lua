@@ -31,11 +31,9 @@ local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
 
 local LOG = "[Вышка]"
 
--- Цена постройки вышки. ⚠️ ТА ЖЕ ЦИФРА В МЕНЮ МОЛОТКА
--- (StarterPlayerScripts/BuildingSystem.client.lua, пункт «Нефтевышка»): клиент
--- её рисует, списывает сервер здесь. Меняешь — меняй в обоих местах.
-local RIG_COST_RES = "Log"
-local RIG_COST = 12
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
+local RIG_COST_RES = Defs.COST_TYPE
+local RIG_COST = Defs.COST
 local placeEvent = ReplicatedStorage:FindFirstChild("OilRigPlace")
 if not placeEvent then
 	placeEvent = Instance.new("RemoteEvent")
@@ -1419,6 +1417,7 @@ local function islandHostile(island)
 	return false
 end
 placeEvent.OnServerEvent:Connect(function(player, cf)
+	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
 	if typeof(cf) ~= "CFrame" then return end
 	local tpl = findTemplate(Defs.STATION)
 	if not tpl then

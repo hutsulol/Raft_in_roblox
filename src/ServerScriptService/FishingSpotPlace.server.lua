@@ -13,6 +13,7 @@ local AssetFind  = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local PlaceCheck = require(ReplicatedStorage:WaitForChild("PlaceCheck"))
 local RaftShake  = require(ReplicatedStorage:WaitForChild("RaftShake"))
 local G          = require(ReplicatedStorage:WaitForChild("FishingSpotGrid"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 
 local LOG = "[Рыбацкое место]"
 local MAX_DIST = 60
@@ -47,6 +48,7 @@ end
 
 cupActionEvent.OnServerEvent:Connect(function(player, action, hit, quarter)
 	if action ~= "placeFishingSpot" then return end
+	if not HammerTabs.isOpen(workspace, HammerTabs.BUILDINGS) then return end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local tool = char and char:FindFirstChildWhichIsA("Tool")

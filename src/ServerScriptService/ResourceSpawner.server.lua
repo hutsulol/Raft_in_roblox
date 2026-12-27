@@ -267,6 +267,11 @@ local function collect(player, m, owner, net)
 		d.claiming = nil
 	end
 	if total > 0 then
+		-- Один объект на крюке, даже если бочку разбирают за несколько раз.
+		if owner and not d.questCaught and _G.OnQuestEvent then
+			d.questCaught = true
+			pcall(_G.OnQuestEvent, player, "hook:landed", 1)
+		end
 		gearRemote:FireClient(player, "Pickup", kind, pos, total, d.slot ~= nil, d.contents and given)
 		if remaining == 0 and _G.AddStrengthXP then _G.AddStrengthXP(player, 1) end
 		if _G.OnQuestResource then
@@ -359,8 +364,10 @@ local function catch(m, d, pos)
 	d.prev = pos
 	if math.abs(mid.X)>extent+radius+math.abs(half.X) or math.abs(mid.Z)>extent+radius+math.abs(half.Z) then return end
 	local target, slot, nearest = nil, nil, math.huge
+	local hit = false
 	for net, center in mouths do
 		if not crosses(mid,half,center,radius) then continue end
+		hit = true
 		local distance = (center-prev).Magnitude
 		if distance >= nearest then continue end
 		for i = 1, NET_CAPACITY do
@@ -383,13 +390,16 @@ local function catch(m, d, pos)
 		gearRemote:FireAllClients("NetHit", m.Name, state.anchor)
 		return
 	end
-	for _, center in boards do
-		if crosses(mid,half,center,radius) then
-			forget(m,d)
-			m:SetAttribute("ResourceHP",0)
-			m:Destroy()
-			return
+	-- Полная сеть занимает клетку палубы, но в boards её нет.
+	if not hit then
+		for _, center in boards do
+			if crosses(mid,half,center,radius) then hit = true break end
 		end
+	end
+	if hit then
+		forget(m,d)
+		m:SetAttribute("ResourceHP",0)
+		m:Destroy()
 	end
 end
 local params = RaycastParams.new()

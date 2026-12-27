@@ -98,10 +98,14 @@ end
 
 function Guard.write(store, versions, key, snapshot)
 	local expected = versions[key]
-	local saved, info = store:UpdateAsync(key, function(_, current)
+	-- Ответ на запись мог потеряться, хотя она прошла. По метке узнаём свой
+	-- же снимок: иначе все следующие сохранения сессии ушли бы в отказ.
+	snapshot.writer = versions.writer
+	local saved, info = store:UpdateAsync(key, function(old, current)
 		local version = Guard.version(current)
+		local mine = snapshot.writer ~= nil and type(old) == "table" and old.writer == snapshot.writer
 		if expected == nil then expected = version end
-		if version ~= expected then return nil end
+		if version ~= expected and not mine then return nil end
 		return snapshot
 	end)
 	if saved == nil then

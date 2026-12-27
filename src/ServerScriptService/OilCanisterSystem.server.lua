@@ -95,12 +95,13 @@ local function tankVessel(tank)
 end
 
 -- ═══════════ перелив ═══════════
-local pouring = {}   -- [prompt] = state
+local pouring = {}   -- [player] = state: у одного бака могут стоять двое
 
-local function stopPour(prompt, reason)
-	local state = pouring[prompt]
-	if not state then return end
-	pouring[prompt] = nil
+local function stopPour(prompt, player, reason)
+	local state = pouring[player]
+	if not state or state.prompt ~= prompt then return end
+	pouring[player] = nil
+	if not player.Parent then return end
 	if state.moved > 0 then
 		notifyEvent:FireClient(state.player, state.okKind, math.floor(state.moved))
 	elseif reason then
@@ -111,7 +112,7 @@ end
 -- src → dst, порциями, пока держат кнопку. okKind/emptyKind/fullKind — что сказать
 -- игроку по итогу: у двух направлений разные слова.
 local function startPour(prompt, player, part, src, dst, kinds)
-	stopPour(prompt)
+	if pouring[player] then stopPour(pouring[player].prompt, player) end
 
 	if src.get() <= 0 then
 		notifyEvent:FireClient(player, kinds.empty)
@@ -122,22 +123,22 @@ local function startPour(prompt, player, part, src, dst, kinds)
 		return
 	end
 
-	local state = { player = player, moved = 0, okKind = kinds.ok }
-	pouring[prompt] = state
+	local state = { player = player, prompt = prompt, moved = 0, okKind = kinds.ok }
+	pouring[player] = state
 
 	task.spawn(function()
-		while pouring[prompt] == state do
+		while pouring[player] == state do
 			-- отошёл — перелив прекращается сам, не дожидаясь отпускания кнопки
 			local char = player.Character
 			local hrp = char and char:FindFirstChild("HumanoidRootPart")
-			if not (part.Parent and hrp and src.alive() and dst.alive()) then break end
+			if not (player.Parent and part.Parent and hrp and src.alive() and dst.alive()) then break end
 			if (hrp.Position - part.Position).Magnitude > OilCanister.REACH + 4 then break end
 
 			local step = math.min(OilCanister.POUR_RATE * OilCanister.POUR_TICK,
 				src.get(), dst.room())
 			if step <= 0 then
 				-- важно, ЧТО именно кончилось: пусто в источнике или полно в приёмнике
-				stopPour(prompt, (src.get() <= 0) and kinds.empty or kinds.full)
+				stopPour(prompt, player, (src.get() <= 0) and kinds.empty or kinds.full)
 				return
 			end
 			src.set(src.get() - step)
@@ -145,7 +146,7 @@ local function startPour(prompt, player, part, src, dst, kinds)
 			state.moved += step
 			task.wait(OilCanister.POUR_TICK)
 		end
-		stopPour(prompt)
+		if pouring[player] == state then stopPour(prompt, player) end
 	end)
 end
 
@@ -199,8 +200,8 @@ local function setupSource(source)
 		if not tool then notifyEvent:FireClient(player, "no_canister") return end
 		startPour(prompt, player, part, src, canisterVessel(tool), KINDS)
 	end)
-	prompt.PromptButtonHoldEnded:Connect(function() stopPour(prompt) end)
-	prompt.Triggered:Connect(function() stopPour(prompt) end)
+	prompt.PromptButtonHoldEnded:Connect(function(player) stopPour(prompt, player) end)
+	prompt.Triggered:Connect(function(player) stopPour(prompt, player) end)
 
 	-- Опустела — подсказка уходит совсем, чтобы игрок не жал в пустоту.
 	local function sync() prompt.Enabled = src.get() > 0 end
@@ -303,8 +304,8 @@ local function setupTank(tank)
 				dst, flameVessel(heldNamed(player, "Flamethrower")), FLAME_KINDS)
 		end
 	end)
-	prompt.PromptButtonHoldEnded:Connect(function() stopPour(prompt) end)
-	prompt.Triggered:Connect(function() stopPour(prompt) end)
+	prompt.PromptButtonHoldEnded:Connect(function(player) stopPour(prompt, player) end)
+	prompt.Triggered:Connect(function(player) stopPour(prompt, player) end)
 
 	print(("[Канистра] бак %s найден, в нём %s"):format(tank.Name,
 		OilCanister.formatVolume(OilCanister.tankStored(tank))))

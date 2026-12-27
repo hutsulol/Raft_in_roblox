@@ -16,6 +16,7 @@ local cupActionEvent = rs:WaitForChild("CupAction")
 -- Pulemet_lvl_1 ставится как обычное здание; сразу после парента в Raft его подхватывает
 -- TurretSystem (workspace.DescendantAdded по префиксу "Pulemet_") — снимает жёсткие велды
 -- отсюда и пересобирает на шарнирах (поворот/наклон/проворот стволов, сиденье).
+local mayDemolish = require(script.Parent.RaftPermission).mayDemolish
 local BUILDINGS = { Cannon = "Cannon", Deffender = "Deffender", MagmaCannon = "MagmaCannon",
 	Big_Magma_Cannon = "Big_Magma_Cannon", Torch = "Torch",
 	Pulemet_lvl_1 = "Pulemet_lvl_1", Pulemet_lvl_2 = "Pulemet_lvl_2" }
@@ -79,6 +80,7 @@ end
 cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, target)
 	-- ── ПОДБОР поставленного факела: модель исчезает, Tool возвращается в инвентарь ──
 	if action == "pickupTorch" then
+		if not mayDemolish(player) then return end
 		local model = buildingName -- вторым аргументом клиент шлёт саму модель
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then return end
 		if model.Name:sub(1, 11) ~= "PlacedTorch" then return end
@@ -102,6 +104,7 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 
 	-- ── ПОДБОР ОРУЖИЯ за пиратов: модель исчезает, Tool возвращается в инвентарь ──
 	if action == "pickupWeapon" then
+		if not mayDemolish(player) then return end
 		local model = buildingName
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then return end
 

@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AssetFind  = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local PlaceCheck = require(ReplicatedStorage:WaitForChild("PlaceCheck"))
 local FarmBlock  = require(ReplicatedStorage:WaitForChild("FarmBlock"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 
 local NAME     = "Raft_farm_block"
 local HUT      = "Raft_farmer_hut"   -- дом фермера: тоже 2×2, ставится только вплотную к ферме
@@ -311,6 +312,7 @@ end
 
 cupActionEvent.OnServerEvent:Connect(function(player, action, hit, dx, dz, quarter)
 	if action ~= "placeFarmBlock" then return end
+	if not HammerTabs.isOpen(workspace, HammerTabs.BUILDINGS) then return end
 	local function why(msg) warn(("%s %s: не поставлено — %s"):format(LOG, player.Name, msg)) end
 	print(("%s %s просит поставить: клетка %s, четверть %s %s"):format(LOG, player.Name,
 		typeof(hit) == "Instance" and hit:GetFullName() or tostring(hit), tostring(dx), tostring(dz)))

@@ -101,6 +101,7 @@ function Menu.mount(gui,opts)
 	local chips=rect(gui,"Cost",0,0,200,66)
 	chips.AnchorPoint=Vector2.new(.5,0)
 	local toast=rect(gui,"Notice",0,0,480,38,ink,12)
+	toast.ZIndex=3
 	toast.AnchorPoint=Vector2.new(.5,0)
 	toast.Position=UDim2.fromScale(.5,.2)
 	local message=text(toast,"",12,0,456,38,18)
@@ -115,7 +116,6 @@ function Menu.mount(gui,opts)
 	for _,group in groups do longest=math.max(longest,#group.items) end
 	local width=CARD_W+COLUMN+longest*PITCH
 	local center=CARD_W+COLUMN/2
-	local rowH=CARD_H/#groups
 	local root=rect(shade,"Recipe",0,0,width,CARD_H)
 	root.AnchorPoint=Vector2.new(center/width,.5)
 	local scale=new("UIScale",root,{})
@@ -131,8 +131,8 @@ function Menu.mount(gui,opts)
 	local rail=rect(card,"Categories",CARD_W,0,COLUMN,CARD_H,white,18)
 	local function railFill(frame,y,h)
 		local top,bottom=rgb("3079BC"),rgb("1B4D86")
-		new("UIGradient",frame,{Rotation=90,Color=ColorSequence.new(
-			top:Lerp(bottom,y/CARD_H),top:Lerp(bottom,(y+h)/CARD_H))})
+		local grad=frame:FindFirstChildOfClass("UIGradient") or new("UIGradient",frame,{Rotation=90})
+		grad.Color=ColorSequence.new(top:Lerp(bottom,y/CARD_H),top:Lerp(bottom,(y+h)/CARD_H))
 	end
 	railFill(rail,0,CARD_H)
 	local hero=rect(card,"Preview",77,3,115,90)
@@ -164,7 +164,7 @@ function Menu.mount(gui,opts)
 	fit()
 	local function update()
 		for _,c in counts do
-			local have=opts.count(c.key)
+			local have=opts.count(c.key,c.item)
 			c.label.Text=have.." / "..c.need
 			c.label.TextColor3=rgb(have>=c.need and "CEFFA7" or "FFB6A9")
 		end
@@ -189,11 +189,11 @@ function Menu.mount(gui,opts)
 			if id~="" then img.ImageContent=art(id)
 			elseif not details then text(box,resourceName(k),2,3,60,35,13) end
 			if details then
-				text(box,resourceName(k),51,0,105,42,19,white,Enum.TextXAlignment.Left,true)
+				text(box,item.tool and item.name or resourceName(k),51,0,105,42,19,white,Enum.TextXAlignment.Left,true)
 			end
 			local label=details and text(box,"",151,0,76,42,21,white,Enum.TextXAlignment.Right)
 				or text(box,"",3,37,58,24,17)
-			table.insert(counts,{label=label,key=k,need=prices[k]})
+			table.insert(counts,{label=label,key=k,need=prices[k],item=item})
 		end
 		update()
 	end
@@ -201,7 +201,7 @@ function Menu.mount(gui,opts)
 		chips.Visible=true
 		hint.Visible=not phone
 		if button then button.Visible=true phoneSlot.Visible=true end
-		local canTurn=selected.id=="stairs"
+		local canTurn=selected.id=="stairs" or selected.island==true
 		if rotate then rotate.Visible=canTurn end
 		local gamepad=UIS:GetLastInputType().Name:match("Gamepad")~=nil
 		help.Text=(gamepad and "LT  ·  Выбрать деталь" or RECIPE_KEY.Name.."  ·  Рецепты")
@@ -239,10 +239,13 @@ function Menu.mount(gui,opts)
 		if not open then return end
 		open=false
 		shade.Visible=false
-		if commit and preview then selectItem(active,preview) end
+		local item=commit and preview
+		if item and not item.tool then selectItem(active,item) end
 		preview=nil
 		opts.open(false)
 		showHUD()
+		-- Смена тула закрывает панель вместе с молотком.
+		if item and item.tool then opts.equip(item) end
 	end
 	local function reveal(gamepad)
 		if open or blocked() or UIS:GetFocusedTextBox() then return end
@@ -253,21 +256,24 @@ function Menu.mount(gui,opts)
 		chips.Visible=false
 		if button then button.Visible=false phoneSlot.Visible=false rotate.Visible=false end
 		inspect(groupIndex,selected)
+		api.highlightTabs()
 		root.Position=rest-xy(8,0)
 		ease(root,{Position=rest})
 	end
-	for i,group in groups do
-		local y=(i-1)*rowH
-		local inset=(rowH-TILE)/2
-		local category,mark=slot(rail,GAP,y+inset,group.items[1],opts.template)
+	local function addRow(i,group)
+		local category,mark=slot(rail,GAP,0,group.items[1],opts.template)
 		category.ZIndex=2
+		if group.hidden~=nil then
+			local caption=rect(category,"Title",0,TILE-21,TILE,21,ink,7)
+			text(caption,group.name,2,0,TILE-4,21,13)
+			category.Art.Size=xy(TILE-10,TILE-28)
+		end
 		local span=COLUMN/2+#group.items*PITCH
-		local border=rect(outline,group.name,center,y,span+8,rowH+8,ink,22)
-		local bar=rect(rail,group.name,COLUMN/2,y,span,rowH,white,18)
-		railFill(bar,y,rowH)
+		local border=rect(outline,group.name,center,0,span+8,0,ink,22)
+		local bar=rect(rail,group.name,COLUMN/2,0,span,0,white,18)
 		border.Visible=false
 		bar.Visible=false
-		rows[i]={bar=bar,border=border,mark=mark}
+		rows[i]={bar=bar,border=border,mark=mark,category=category}
 		choices[i]={}
 		local function hover()
 			if active~=i then inspect(i,group.items[1]) end
@@ -275,7 +281,7 @@ function Menu.mount(gui,opts)
 		category.MouseEnter:Connect(function() if open and not pad and not phone then hover() end end)
 		category.Activated:Connect(hover)
 		for j,item in group.items do
-			local b,highlight=slot(bar,COLUMN/2+(j-1)*PITCH,inset,item,opts.template)
+			local b,highlight=slot(bar,COLUMN/2+(j-1)*PITCH,0,item,opts.template)
 			table.insert(choices[i],{item=item,mark=highlight,art=b.Art})
 			b.MouseEnter:Connect(function() if open and not pad and not phone then inspect(i,item) end end)
 			b.Activated:Connect(function()
@@ -285,6 +291,47 @@ function Menu.mount(gui,opts)
 			end)
 		end
 	end
+	function api.highlightTabs()
+		if not open then return end
+		for i,group in groups do
+			if not group.fresh then continue end
+			group.fresh=false
+			local ring=rect(rows[i].category,"Glow",0,0,TILE,TILE,nil,13)
+			local glow=edge(ring,gold,5)
+			local fade=Tween:Create(glow,TweenInfo.new(1.6),{Transparency=1})
+			fade.Completed:Once(function() ring:Destroy() end)
+			fade:Play()
+			if not group.announced then api.toast("Новая вкладка: "..group.name) end
+		end
+	end
+	function api.refreshTabs()
+		local count=0
+		for _,group in groups do if not group.hidden then count+=1 end end
+		local rowH=CARD_H/count
+		local size=math.min(TILE,rowH-10)
+		local inset=(rowH-size)/2
+		local function fitSlot(button,x,y)
+			local s=button:FindFirstChildOfClass("UIScale") or new("UIScale",button,{})
+			s.Scale=size/TILE
+			button.Position=xy(x+(TILE-size)/2,y+inset)
+		end
+		local y=0
+		for i,group in groups do
+			if group.hidden then continue end
+			if not rows[i] then addRow(i,group) end
+			local r=rows[i]
+			fitSlot(r.category,GAP,y)
+			r.bar.Position=xy(COLUMN/2,y)
+			r.bar.Size=xy(r.bar.Size.X.Offset,rowH)
+			r.border.Position=xy(center,y)
+			r.border.Size=xy(r.border.Size.X.Offset,rowH+8)
+			railFill(r.bar,y,rowH)
+			for j,v in choices[i] do fitSlot(v.art.Parent,COLUMN/2+(j-1)*PITCH,0) end
+			y+=rowH
+		end
+		api.highlightTabs()
+	end
+	api.refreshTabs()
 	shade.Activated:Connect(function() dismiss(false) end)
 	local function cycle(delta)
 		local row=open and active or groupIndex
@@ -310,7 +357,8 @@ function Menu.mount(gui,opts)
 			elseif code==Enum.KeyCode.ButtonA then dismiss(true)
 			elseif code==Enum.KeyCode.Q or code==Enum.KeyCode.E or code==Enum.KeyCode.DPadUp or code==Enum.KeyCode.DPadDown then
 				local dir=(code==Enum.KeyCode.Q or code==Enum.KeyCode.DPadUp) and -1 or 1
-				local row=(active-1+dir)%#groups+1
+				local row=active
+				repeat row=(row-1+dir)%#groups+1 until rows[row]
 				inspect(row,groups[row].items[1])
 			elseif code==Enum.KeyCode.DPadLeft or code==Enum.KeyCode.DPadRight then
 				cycle(code==Enum.KeyCode.DPadLeft and -1 or 1)
@@ -351,6 +399,7 @@ function Menu.mount(gui,opts)
 		serial+=1
 		local id=serial
 		toast.Visible=true
+		toast.Position=UDim2.fromScale(.5,open and .02 or .2)
 		toast.BackgroundColor3=color or rgb(ink)
 		message.Text=s
 		task.delay(seconds or 1.8,function() if serial==id and toast.Parent then toast.Visible=false end end)

@@ -506,6 +506,7 @@ local function startCountdown(pad, seconds)
 
 				-- Always pass the lobby owner so only they get raft saves
 				teleportData.raftOwnerId = lobby.owner.UserId
+				teleportData.playerCount = #playersToTeleport -- RoomLock: после проверки доступа
 				teleportData.accessMode = ownerInfo.access
 				teleportData.saveSlot = ownerInfo.activeSlot
 

@@ -90,7 +90,7 @@ for _, child in workspace:GetChildren() do
 end
 
 digDirtEvent.OnServerEvent:Connect(function(player, part)
-	if not part or not part:IsA("BasePart") then return end
+	if typeof(part) ~= "Instance" or not part:IsA("BasePart") or not part:IsDescendantOf(workspace) then return end
 	if not part:GetAttribute("Diggable") then return end
 
 	local char = player.Character
@@ -103,6 +103,7 @@ digDirtEvent.OnServerEvent:Connect(function(player, part)
 	if (hrp.Position - part.Position).Magnitude > DIG_RANGE then return end
 
 	local health = part:GetAttribute("DigHealth") or DIG_HITS_REQUIRED
+	if health <= 0 then return end
 	health = health - 1
 	part:SetAttribute("DigHealth", health)
 

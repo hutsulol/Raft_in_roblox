@@ -13,6 +13,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
 local Workspace         = game:GetService("Workspace")
+local Players           = game:GetService("Players")
+local IslandOccupancy   = require(script.Parent.IslandOccupancy)
 
 -- Шаблоны островов ищем ПО ИМЕНИ во всех папках: ReplicatedStorage давно
 -- разложен по папкам, а прямой FindFirstChild на это отвечает молчаливым nil.
@@ -360,7 +362,7 @@ local function spawnIsland(raft, opts)
 	if opts.test then
 		for i = #islands, 1, -1 do
 			local e = islands[i]
-			if e.model:GetAttribute("TestSpawn") then
+			if e.model:GetAttribute("TestSpawn") and not IslandOccupancy.occupied(e.bounds, Players:GetPlayers()) then
 				e.model:Destroy()
 				table.remove(islands, i)
 			end
@@ -460,16 +462,17 @@ local function spawnIsland(raft, opts)
 	-- ResourceSpawner решает, куда не ронять ресурсы, и отсечка считает, уплыл ли
 	-- остров назад. С кривым пивотом импортированной сцены промахивалось первое,
 	-- а с плитой дна 2048×2048 второе запрещало ресурсы на километр вокруг.
+	local cf, size = island:GetBoundingBox()
 	local footCenter, footSize
 	if spec.byBounds then
 		footCenter, footSize = landInfo(island)
 	else
-		local cf, size = island:GetBoundingBox()
 		footCenter, footSize = cf.Position, size
 	end
 	table.insert(islands, {
 		model  = island,
 		center = footCenter,
+		bounds = IslandOccupancy.bounds(cf, size),
 		radius = math.max(footSize.X, footSize.Z) * 0.5,
 	})
 	-- сюжетный поднялся — запоминаем: от этого зависит, можно ли уже давать
@@ -554,7 +557,8 @@ task.spawn(function() -- islands
 		-- Паузу просит тот, кому она нужна (_G.HoldIslandSpawns), — здесь мы
 		-- только ждём. Спавн случится сразу, как пауза кончится: это и есть
 		-- «не раньше чем через столько-то».
-		if not storyRaised[STORY_GATE] then
+		if not storyRaised[STORY_GATE] and not Workspace:GetAttribute("PlanOutpostMissing")
+			and not Workspace:GetAttribute("PlanOutpostCleared") then
 			--[[ Сюжет ещё не дошёл до аванпаста — чужой земли на горизонте быть
 			     не должно (см. STORY_GATE). Ждём дёшево: одна проверка таблицы
 			     раз в пять секунд, и так только первые два дня. ]]
@@ -567,7 +571,24 @@ task.spawn(function() -- islands
 			-- Захваченные и сюжетные живут вечно, временные позади плота сносит
 			-- сторож ниже — переполнения не будет.
 			if raft then
-				spawnIsland(raft)
+				-- На ближайшем штатном выходе гарантируем террасу. Если
+				-- проплыли мимо и остров ушёл, повторяем на следующем выходе.
+				local needField = _G.IsPlanQuestOpen and _G.IsPlanQuestOpen("plan_plantation")
+				if needField then
+					for _, e in ipairs(islands) do
+						local m = e.model
+						if m.Parent and m:GetAttribute("PlanField") and not m:GetAttribute("Cleared") then
+							needField = false
+							break
+						end
+					end
+				end
+				if needField then
+					local island = spawnIsland(raft, { name = "TerraceIsle_SCENE", attrs = { PlanPlantation = true } })
+					if not island then Workspace:SetAttribute("PlanPlantationMissing", true) end
+				else
+					spawnIsland(raft)
+				end
 			end
 			task.wait(ISLAND_INTERVAL_MIN + math.random() * (ISLAND_INTERVAL_MAX - ISLAND_INTERVAL_MIN))
 		end
@@ -626,6 +647,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if e.model:GetAttribute("KeepAlive") or e.model:GetAttribute("Cleared") then
 				-- ничего не делаем: живёт, пока флаг не снимут
 			elseif (behind and rel.Magnitude > ISLAND_DESPAWN_DIST) or rel.Magnitude > ISLAND_HARD_CULL then
+				if IslandOccupancy.occupied(e.bounds, Players:GetPlayers()) then continue end
 				print(("[Остров] %s снесён: %s, %.0f студов от плота"):format(e.model.Name, behind and "позади" or "слишком далеко", rel.Magnitude))
 				e.model:Destroy()
 				table.remove(islands, i)

@@ -617,6 +617,12 @@ task.spawn(function()
 	end
 end)
 
+-- корректная нарезка по символам: строки русские, побайтовый sub рвал бы буквы
+local function subGraphemes(s, n)
+	local o = utf8.offset(s, n + 1)
+	return o and string.sub(s, 1, o - 1) or s
+end
+
 local function setAvatar(dialogue, who)
 	clearAvatar()
 	if who == "player" then
@@ -633,7 +639,7 @@ local function setAvatar(dialogue, who)
 	-- NPC не нашёлся — не оставляем пустой кружок
 	new("TextLabel", {
 		Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Font = FONT_NAME,
-		Text = string.sub(dialogue.npcName or "?", 1, 1), TextSize = 34, TextColor3 = ACCENT,
+		Text = subGraphemes(dialogue.npcName or "?", 1), TextSize = 34, TextColor3 = ACCENT,
 	}, avatarHolder)
 end
 
@@ -735,12 +741,6 @@ local function startBlinkTimer(token)
 	end)
 end
 
--- корректная нарезка по символам: строки русские, побайтовый sub рвал бы буквы
-local function subGraphemes(s, n)
-	local o = utf8.offset(s, n + 1)
-	return o and string.sub(s, 1, o - 1) or s
-end
-
 local advance   -- forward declaration
 --[[ ⚠️ НАГРАДУ НЕЛЬЗЯ ПРОПУСТИТЬ. Пока на реплике висит «Забрать награду», диалог
      не листается, не закрывается и не сменяется другим — что бы ни случилось
@@ -796,10 +796,11 @@ local function showOptions(options)
 		new("UIGradient", {
 			Rotation = 90, Color = ColorSequence.new(BTN_TOP, BTN_BOT),
 		}, btn)
-		new("UIStroke", { Color = BTN_EDGE, Thickness = 2 }, btn)
+		new("UIStroke", { Color = BTN_EDGE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 		btn.Activated:Connect(function()
 			-- «Забрать награду»: выдачу решает сервер (DialogueService → _G.OnDialogueClaim)
 			if opt.claim then remote:FireServer("claim", currentKey, lineIndex, i) end
+			if opt.planReply then ReplicatedStorage.QuestState:FireServer("radioReply", opt.planReply) end
 			clearOptions()
 			advance(opt.next)
 		end)
@@ -856,8 +857,8 @@ local function playLine(index)
 	clearRewards()
 
 	fullText = line.text or ""
-	nameLbl.Text = Defs.speakerName(current, line, player.DisplayName)
-	setAvatar(current, line.who)
+	nameLbl.Text = line.speaker or Defs.speakerName(current, line, player.DisplayName)
+	setAvatar(line.speaker and { npcName = line.speaker } or current, line.who)
 
 	-- ширину плашки считаем ПО ПОЛНОМУ тексту заранее: если пускать AutomaticSize по
 	-- ходу печати, окно дёргается и прыгает на каждой букве
@@ -954,5 +955,9 @@ _G.StartLocalDialogue = startDialogue
 -- какой диалог сейчас на экране (nil — окно закрыто): торговец открывает лавку,
 -- только когда игрок дочитал его речь (MerchantYachtClient)
 _G.DialogueCurrentKey = function() return currentKey end
+
+task.spawn(function()
+	ReplicatedStorage:WaitForChild("QuestState"):FireServer("radioReady")
+end)
 
 print("[DialogueUI] ready")

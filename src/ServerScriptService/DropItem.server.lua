@@ -2,6 +2,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerStorage = game:GetService("ServerStorage")
 local CollectionService = game:GetService("CollectionService")
 local Bricks = require(ReplicatedStorage:WaitForChild("Bricks"))
+local Players = game:GetService("Players")
+local Transfer = require(ReplicatedStorage:WaitForChild("ItemTransfer"))
+local ItemNames = require(ReplicatedStorage:WaitForChild("ItemNamesRu"))
 local SafeNumber = require(game:GetService("ServerScriptService"):WaitForChild("SafeNumber"))   -- числа от клиента (NaN/inf)
 
 local dropEvent = Instance.new("RemoteEvent")
@@ -449,6 +452,34 @@ local function findOwnedTool(player, char, itemName)
 	return nil
 end
 
+-- Одна очередь действий с предметом: выброс и передача в одном кадре
+-- не должны захватить второй одноимённый тул или соседний стак.
+local function beginDrop(player)
+	local now = tick()
+	if lastDropTime[player] and now - lastDropTime[player] < DROP_COOLDOWN then return false end
+	lastDropTime[player] = now
+	return true
+end
+
+local handOver = Instance.new("RemoteEvent")
+handOver.Name = "HandOverItem"
+handOver.Parent = ReplicatedStorage
+handOver.OnServerEvent:Connect(function(player, character, target, expected, index)
+	if character ~= player.Character or typeof(target) ~= "Instance" or not target:IsA("Model") then return end
+	local receiver = Players:GetPlayerFromCharacter(target)
+	if not receiver or receiver.Character ~= target or not _G.TransferHeldItem or not beginDrop(player) then return end
+	local name, amount, reason = _G.TransferHeldItem(player, receiver, expected, index)
+	if not _G.NotifyPlayer then return end
+	if not name then
+		if reason then _G.NotifyPlayer(player, { type = "warn", title = reason, duration = 2 }) end
+		return
+	end
+	local label = ItemNames.lookup(name) or "Предмет"
+	if amount > 1 then label ..= " ×" .. amount end
+	_G.NotifyPlayer(player, { type = "success", title = "Передано игроку " .. receiver.DisplayName, body = label, duration = 2 })
+	_G.NotifyPlayer(receiver, { type = "success", title = "Получено от " .. player.DisplayName, body = label, duration = 2 })
+end)
+
 dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPosition)
 	local droppedTool = nil   -- тул, который уедет внутри дропа (см. ниже)
 	if type(itemName) ~= "string" then return end
@@ -465,9 +496,7 @@ dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPositi
 	end
 
 	-- Cooldown
-	local now = tick()
-	if lastDropTime[player] and now - lastDropTime[player] < DROP_COOLDOWN then return end
-	lastDropTime[player] = now
+	if not beginDrop(player) then return end
 
 	local char = player.Character
 	if not char then return end
@@ -479,6 +508,10 @@ dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPositi
 	     кружки из рук уходил в ветку ресурса, ресурса «Cup» в инвентаре нет — и
 	     сервер молча выходил: кружка оставалась в руках, иконка возвращалась.
 	     Если у игрока есть Tool с этим именем — выбрасываем именно его. ]]
+	-- Получение инвентаря при первом входе может ждать DataStore.
+	-- После ожидания заново проверяем владельца и только тогда ищем тул.
+	local invNow = _G.GetInventory and _G.GetInventory(player)
+	if player.Character ~= char or player.Parent ~= Players then return end
 	local ownedTool = findOwnedTool(player, char, itemName)
 	--[[ ⚠️ РЕСУРС — ЭТО ТО, ЧТО ЛЕЖИТ СЧЁТЧИКОМ В ИНВЕНТАРЕ, А НЕ ТОЛЬКО СПИСОК ВЫШЕ.
 	     Список RESOURCE_ITEMS отставал от InventoryManager на каждый новый ресурс:
@@ -486,7 +519,6 @@ dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPositi
 	     ветку тулов, тула с таким именем нет — и сервер молча выходил, предмет
 	     «не выкидывался». Теперь спрашиваем сам инвентарь: есть счётчик по этому
 	     имени — ресурс. Список остаётся запасным на случай нулевого счётчика. ]]
-	local invNow = _G.GetInventory and _G.GetInventory(player)
 	local counted = invNow and type(invNow[itemName]) == "number"
 	local isResource = (RESOURCE_ITEMS[itemName] or counted) and not ownedTool
 
@@ -503,7 +535,10 @@ dropEvent.OnServerEvent:Connect(function(player, itemName, dropCount, dropPositi
 		-- Tool drop: find and remove the tool from backpack or character
 		local tool = ownedTool or findOwnedTool(player, char, itemName)
 		-- Последний удар ещё доигрывается. Пустой дроп выдал бы целый тул из шаблона.
-		if tool and tool:GetAttribute("Durability") == 0 then return end
+		if tool and not Transfer.canDrop(tool) then
+			if _G.SendInventory then _G.SendInventory(player) end
+			return
+		end
 		if not tool then
 			print(("[DropItem] %s: тул «%s» не найден ни в руках, ни в рюкзаке — выброс отменён"):format(player.Name, itemName))
 			return
@@ -538,7 +573,7 @@ end)
 
 -- E-key instant pickup for dropped items
 pickupEvent.OnServerEvent:Connect(function(player, targetPart)
-	if not targetPart or not targetPart.Parent then return end
+	if typeof(targetPart) ~= "Instance" or not targetPart:IsDescendantOf(workspace) then return end
 
 	-- Find the dropped item (could be a part or a model)
 	local droppedItem = nil
@@ -637,6 +672,9 @@ pickupEvent.OnServerEvent:Connect(function(player, targetPart)
 		end
 
 		local cap = _G.GetInventoryCapacity(player, resType) or 0
+		-- Пока грузился инвентарь, сосед мог забрать часть стопки или всю.
+		if not player.Parent or not droppedItem:IsDescendantOf(workspace) then return end
+		resAmount = droppedItem:GetAttribute("ResourceAmount") or 1
 		if cap <= 0 then
 			pickupEvent:FireClient(player, "inventoryFull")
 			return

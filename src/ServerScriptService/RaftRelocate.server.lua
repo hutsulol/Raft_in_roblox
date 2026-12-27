@@ -20,6 +20,7 @@ local LOG_TAG = "[RaftRelocate]"
 
 -- Что переносим и почём (монеты «Пираты»).
 -- icon — картинка кнопки переноса (как у факела) и предмета в инвентаре
+local mayDemolish = require(script.Parent.RaftPermission).mayDemolish
 local MOVABLE = {
 	Monolit_Aquamen     = { price = 150, label = "Тотем водолазов",   icon = "rbxassetid://101627643091058" },
 	-- бак с нефтью: объект переносится тем же инстансом, запас нефти (атрибут) остаётся
@@ -270,6 +271,7 @@ end
 evt.OnServerEvent:Connect(function(player, action, arg)
 	-- ── ПОДБОР: объект → предмет в инвентаре ──
 	if action == "pickup" then
+		if not mayDemolish(player) then return end
 		if busy[player] then return end
 		local model = arg
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then return end

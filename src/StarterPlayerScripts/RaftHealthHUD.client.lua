@@ -541,3 +541,5 @@ ev.OnClientEvent:Connect(function(timeout, productId)
 	TweenService:Create(root, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 		{ GroupTransparency = 0 }):Play()
 end)
+
+if not current then actionEv:FireServer("ready") end

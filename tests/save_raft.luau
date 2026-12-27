@@ -61,6 +61,7 @@ local function server(db)
 		return n
 	end }
 	local modules = {
+		HammerTabs = require("../src/ReplicatedStorage/HammerTabs"),
 		OceanBootstrap = {}, RaftSaveShared = shared, ToolSave = toolSave, RaftReinforce = { KIND = "iron" },
 		RaftWallDefs = { EdgeWalls = {}, heightOf = function() return 0 end },
 		RaftNetFit = { TEMPLATE_NAMES = {"Net_Part"}, PLACED_NAME = "Net_Part", rotFix = function() return CFrame.identity end },
@@ -123,6 +124,7 @@ do
 	db.fail[key] = true
 	local p = e:join(1)
 	e.task.step(61)
+	assert(not p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
 	e:manual(p)
 	e:close()
 	e.game.Players:remove(p)
@@ -147,6 +149,20 @@ do
 	e.game.Players:remove(p)
 	e.task.step(5)
 	assert(not db.writes[key] and p.inv.Log == 0)
+end
+
+do
+	local db, e = seeded()
+	db.values[key].world = {islands = {{name = "Island", cf = cf}}}
+	e._G.SpawnIsland = nil
+	local p = e:join(1)
+	e.task.step(5)
+	assert(p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	e.task.step(30)
+	e:manual(p)
+	e:close()
+	assert(not p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady() and p.reply == false)
+	assert(not db.writes[key] and not db.writes[index])
 end
 
 do
@@ -279,6 +295,102 @@ do
 	assert(p.reply == false and not db.writes[key])
 end
 
+-- Пустой ключ — успешное чтение. Ручная запись и выход должны идти
+-- в тот же гостевой ключ, даже у новой игры с активным слотом 1.
+for _, load in {true, false} do
+	local db, e = seeded()
+	local target = if load then guest else "guest_2_1_3"
+	local owner = e:join(1, 1, load)
+	db.readHook = function(k) if k == target then e.task.wait(3) end end
+	local p = e:join(2, 1, load)
+	e.task.step(2)
+	assert(p.attrs.LoadingGuestItems and not p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	e:manual(p)
+	assert(p.reply == false and not db.writes[target] and not db.writes[guest])
+	e.task.step(4)
+	assert(not p.attrs.LoadingGuestItems and p.attrs.RaftSaveApplied and e._G.RaftEconomyReady())
+	p.inv.Log = 8
+	e:manual(p)
+	assert(p.reply and db.writes[target] == 1 and db.values[target].inventory.Log == 8)
+	e.game.Players:remove(p)
+	assert(db.writes[target] == 2 and (load or not db.writes[guest]))
+	if not load then
+		local back = e:join(2, 1, false)
+		e.task.step(7)
+		assert(back.inv.Log == 8)
+		back.inv.Log = 11
+		e:manual(owner)
+		assert(owner.reply and db.values[guest].inventory.Log == 11 and db.values[target].inventory.Log == 8)
+	end
+end
+
+do
+	local db, e = seeded()
+	db.values[key].world = {islands = {{name = "Island", cf = cf}}, villagers = 13}
+	db.values[key].raft.hammerTabs = {buildings = true}
+	db.values[key].guestsCanDemolish = false
+	db.values[key].strength = {level = 5}
+	db.values[key].extra = {crew = {{id = "captain"}}}
+	db.values[guest] = {inventory = {Log = 17}, slotLayout = {["2"] = {type = "tool", name = "Harpoon"}},
+		extra = {crew = {{id = "friend"}}, survival = {hunger = 68}}}
+	local reads = 0
+	db.readHook = function(k)
+		if k ~= key then return end
+		reads += 1
+		if reads == 1 then e.task.wait(3) end
+	end
+	local owner, friend = e:join(1), e:join(2)
+	e.task.step(1.2)
+	assert(reads == 2 and e.raft:FindFirstChild("Garden") and e.workspace.attrs.HammerBuildingsUnlocked)
+	assert(friend.inv.Log == 17 and friend.attrs.LoadingGuestItems and not friend.attrs.RaftSaveApplied)
+	e.task.step(1)
+	assert(friend.attrs.RaftSaveApplied and not friend.attrs.LoadingGuestItems and friend.crew[1].id == "friend")
+	assert(owner.attrs.Villagers == 13 and not friend.attrs.Villagers and not friend.strength)
+	assert(not owner.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	e.task.step(2)
+	assert(owner.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	e.task.step(4)
+	assert(e._G.RaftEconomyReady() and #e.raft.children == 2 and owner.strength.level == 5)
+	assert(e.workspace.attrs.GuestsCanDemolish == false and owner.crew[1].id == "captain" and friend.hunger == 68)
+	e:close()
+	assert(db.values[guest].extra.crew[1].id == "friend" and db.values[key].raft.hammerTabs.buildings)
+end
+
+-- Гость успел поднять мир, пока чтение капитана ждало ответа.
+-- Поздний сбой или другая версия не разрешают писать смешанный снимок.
+for _, conflict in {true, false} do
+	local db, e = seeded()
+	local reads = 0
+	db.readHook = function(k)
+		if k ~= key then return end
+		reads += 1
+		local n = reads
+		if n == 1 then e.task.wait(2) end
+		-- Второе чтение — гостя. Все попытки капитана неудачны.
+		if not conflict and n ~= 2 then error("сбой запроса капитана") end
+	end
+	local owner, friend = e:join(1), e:join(2)
+	assert(e.raft:FindFirstChild("Garden"))
+	if conflict then db:SetAsync(key, {inventory = {Log = 88}, raft = {}}) end
+	e.task.step(12)
+	assert(not owner.attrs.RaftSaveApplied and friend.attrs.RaftSaveApplied)
+	friend.inv.Log = 23
+	e:close()
+	assert(db.values[key].inventory.Log == (if conflict then 88 else 37) and not db.writes[index])
+	assert(db.values[guest].inventory.Log == 23)
+end
+
+do
+	local db, e = seeded()
+	e:join(1)
+	local friend = e:join(2)
+	e.task.step(4)
+	db.conflict[guest] = {inventory = {Log = 61}}
+	e:manual(friend)
+	e:close()
+	assert(friend.reply == false and db.calls[guest] >= 2 and db.values[guest].inventory.Log == 61)
+end
+
 for _, fail in {true, false} do
 	local db, e = seeded()
 	e:join(1)
@@ -287,6 +399,7 @@ for _, fail in {true, false} do
 	db.readHook = function(k) if k == guest then e.task.wait(3) end end
 	local p = e:join(2)
 	e.task.step(fail and 6 or 2)
+	assert(p.attrs.LoadingGuestItems and not p.attrs.RaftSaveApplied)
 	e.game.Players:remove(p)
 	e.task.step(6)
 	assert(not db.writes[guest] and not db.writes.player_2 and db.values[guest].inventory.Log == 77)
@@ -351,3 +464,36 @@ do
 	print("JSON около лимита, байт", bytes)
 end
 print("OK RaftSaveSystem")
+
+-- Одиночный сбой чтения повторяется, старый слот цел и продолжает записываться.
+do
+	local db, e = seeded()
+	local reads = 0
+	db.readHook = function(k)
+		if k ~= key then return end
+		reads += 1
+		if reads == 1 then error("одиночный сбой") end
+	end
+	local owner = e:join(1)
+	e.task.step(15)
+	assert(reads == 2 and owner.attrs.RaftSaveApplied and owner.inv.Log == 37)
+	owner.inv.Log = 41
+	e:close()
+	assert(db.values[key].inventory.Log == 41)
+end
+
+-- Запись прошла, а ответ потерян. Следующая запись той же сессии не чужая.
+do
+	local Guard = require("../src/ServerScriptService/RaftSaveGuard")
+	local Mock = require("./save_mock")
+	local db = Mock.store()
+	local mine, other = { writer = "A", slot = false }, { writer = "B", slot = false }
+	local update = db.UpdateAsync
+	db.UpdateAsync = function(self, k, f) update(self, k, f) error("ответ потерян") end
+	assert(not pcall(Guard.write, db, mine, "slot", { n = 1 }))
+	db.UpdateAsync = update
+	Guard.write(db, mine, "slot", { n = 2 })
+	assert(db.values.slot.n == 2)
+	assert(not pcall(Guard.write, db, other, "slot", { n = 3 }) and db.values.slot.n == 2)
+end
+print("OK повтор чтения и потерянный ответ записи")

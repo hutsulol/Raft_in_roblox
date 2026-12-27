@@ -51,6 +51,7 @@ mineRockEvent.Name = "MineRock"
 mineRockEvent.Parent = rs
 
 local inventoryCraftEvent = rs:WaitForChild("InventoryCraft")
+local giveCraftedTool = require(script.Parent:WaitForChild("GiveCraftedTool"))
 
 -- ─── Tag rocks in a model ───
 local function tagRocksInModel(model)
@@ -175,23 +176,18 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 		warn("[PickAxeSystem] Pick-Axe template missing from ReplicatedStorage — handed placeholder Tool")
 	end
 
-	if _G.GiveToolOrDrop then
-		_G.GiveToolOrDrop(player, tool)
-	else
-		local backpack = player:FindFirstChild("Backpack")
-		if backpack then tool.Parent = backpack end
-	end
+	local craftHintId = giveCraftedTool(player, tool)
 
 	if _G.SendInventory then
 		_G.SendInventory(player)
 	end
 
-	inventoryCraftEvent:FireClient(player, "success", "Pick-Axe")
+	inventoryCraftEvent:FireClient(player, "success", "Pick-Axe", craftHintId)
 end)
 
 -- ─── Handle rock mining ───
 mineRockEvent.OnServerEvent:Connect(function(player, rockPart)
-	if not rockPart or not rockPart:IsA("BasePart") then return end
+	if typeof(rockPart) ~= "Instance" or not rockPart:IsA("BasePart") or not rockPart:IsDescendantOf(workspace) then return end
 	if not rockPart:GetAttribute("Mineable") then return end
 
 	-- Check player has Pick-Axe equipped
@@ -208,6 +204,7 @@ mineRockEvent.OnServerEvent:Connect(function(player, rockPart)
 
 	-- Decrease health
 	local health = rockPart:GetAttribute("MineHealth") or MINE_HITS_REQUIRED
+	if health <= 0 then return end
 	health = health - 1
 	rockPart:SetAttribute("MineHealth", health)
 

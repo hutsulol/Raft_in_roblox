@@ -3,6 +3,7 @@ local rs = game:GetService("ReplicatedStorage")
 
 local Config = require(rs:WaitForChild("WeaponUpgradeConfig"))
 local RaftShake = require(rs:WaitForChild("RaftShake"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 -- ─── Config ───
 local MAX_HUNGER = 100
@@ -42,7 +43,7 @@ local hungerEvent = getOrCreate("HungerUpdate")
 local bushActionEvent = getOrCreate("BushAction")
 
 -- ─── Player Hunger Data ───
-local hungerData = {}
+local hungerData = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва
 
 -- Expose drain function for other systems (e.g. radiation)
 _G.DrainHunger = function(player, amount)
@@ -71,49 +72,54 @@ _G.RestoreHunger = function(player, hungerAmount, hpAmount)
 	end
 end
 
+local SurvivalSpawn = require(script.Parent.SurvivalSpawn)
 local function initPlayer(player)
-	hungerData[player] = MAX_HUNGER
-	hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
+	SurvivalSpawn.bind(player, MAX_HUNGER, function(value)
+		hungerData[player] = value
+		hungerEvent:FireClient(player, value, MAX_HUNGER)
+	end, true)
 end
 
-Players.PlayerAdded:Connect(function(player)
-	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		hungerData[player] = MAX_HUNGER
-		hungerEvent:FireClient(player, MAX_HUNGER, MAX_HUNGER)
-	end)
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	hungerData[player] = nil
-end)
+Players.PlayerAdded:Connect(initPlayer)
 
 for _, player in Players:GetPlayers() do
 	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		hungerData[player] = MAX_HUNGER
-		hungerEvent:FireClient(player, MAX_HUNGER, MAX_HUNGER)
-	end)
 end
 
 -- ─── Hunger Drain Loop ───
+local function drainTicks(player, ticks)
+	-- ВЫЖИВШИЙ (1 ур.): голод расходуется в 2 раза медленнее
+	local drain = HUNGER_DRAIN_AMOUNT
+	if Config.activeClassLevel(player, "survivor") >= 1 then drain = drain * 0.5 end
+	_G.DrainHunger(player, drain * ticks)
+end
+
+-- При перемотке списываем сытость за полные сутки одним обновлением.
+-- Урон от голодания остаётся только в живом цикле.
+local skippedSeconds = 0
+_G.SkipHungerTime = function(seconds)
+	skippedSeconds += seconds
+	local ticks = math.floor(skippedSeconds / HUNGER_DRAIN_INTERVAL)
+	skippedSeconds -= ticks * HUNGER_DRAIN_INTERVAL
+	for _, player in Players:GetPlayers() do
+		drainTicks(player, ticks)
+	end
+end
+
 task.spawn(function()
 	while true do
 		task.wait(HUNGER_DRAIN_INTERVAL)
 		for _, player in Players:GetPlayers() do
 			if hungerData[player] then
-				-- ВЫЖИВШИЙ (1 ур.): голод расходуется в 2 раза медленнее
-				local drain = HUNGER_DRAIN_AMOUNT
-				if Config.activeClassLevel(player, "survivor") >= 1 then drain = drain * 0.5 end
-				hungerData[player] = math.max(0, hungerData[player] - drain)
-				hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
+				drainTicks(player, 1)
 
 				if hungerData[player] <= 0 then
 					local char = player.Character
 					if char then
 						local hum = char:FindFirstChildWhichIsA("Humanoid")
 						if hum and hum.Health > 0 then
-							hum:TakeDamage(HUNGER_DAMAGE)
+							local sick = player:GetAttribute("RadiationSick")
+							damageWithSource(hum, HUNGER_DAMAGE, sick and "голод при лучевой болезни" or "голод")
 						end
 					end
 				end

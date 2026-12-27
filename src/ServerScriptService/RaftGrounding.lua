@@ -28,6 +28,20 @@ G.TURN_LIMIT  = 10
 G.TURN_DONE   = math.rad(15)
 G.LEAN_OUT    = math.rad(20) -- насколько новый курс уводит в открытое море
 
+-- Зажало под настилом у берега. Считаем смещение относительно плота:
+-- волна двигает весь корпус вместе с застрявшим. Нырок и проход мимо
+-- сбрасывают выдержку, как и пропущенные замеры.
+function G.underHull(sample, now, offset, belowDeck, depth, masked, freeSwim)
+	if not belowDeck or belowDeck < 1 or belowDeck > 5 or depth > 3.5 or masked or freeSwim then
+		return nil, false
+	end
+	if not sample or now - sample.last > 0.5 or (sample.offset - offset).Magnitude > 1.5 then
+		return { since = now, last = now, offset = offset }, false
+	end
+	sample.last = now
+	return sample, now - sample.since >= 1.2
+end
+
 local function rotate(x, z, a)
 	local c, s = math.cos(a), math.sin(a)
 	return x * c - z * s, x * s + z * c

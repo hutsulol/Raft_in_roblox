@@ -11,6 +11,7 @@ local function event()
 end
 local function object(kind)
 	local obj = {Name=kind, Parent=true, attrs={}}
+	if kind=="ProximityPrompt" then obj.Triggered=event() end
 	function obj:SetAttribute(k,v) self.attrs[k]=v end
 	function obj:GetAttribute(k) return self.attrs[k] end
 	function obj:Destroy() self.Parent=nil end
@@ -27,8 +28,11 @@ floor.Position=V.zero
 function raft:GetChildren() return {floor} end
 local now=100
 local world={Raft=raft, GetServerTimeNow=function() return now end}
-local cargo={types={Log={width=5.38,height=2.04}},netScale=function() return .5 end,
-	netPose=function(cf) return cf end, float=function(m) return C.new(m.pos) end}
+local folder={WaitForChild=function() end}
+local cargo=luau.load(fs.readFile("src/ReplicatedStorage/OceanGear/Cargo.lua"),{environment={
+	game={GetService=function() return folder end},script={Parent=folder},require=function() end,CFrame=C,
+}})()
+cargo.float=function(m) return C.new(m.pos) end
 local heartbeat=event()
 local spawner=fs.readFile("src/ServerScriptService/ResourceSpawner.server.lua")
 local function section(first,last)
@@ -47,7 +51,7 @@ local floating, collect=luau.load(code,{environment={
 	raft=raft, workspace=world, RunService={Heartbeat=heartbeat}, Vector3=V, CFrame=C,
 	cargo=cargo, Instance={new=object}, haul=function() end,
 	_G=globals,user=function() return {Position=deck.CFrame.Position} end,
-	message=function() end,gearRemote={FireClient=function() end},
+	Enum=roblox.Enum, message=function() end,gearRemote={FireClient=function() end,FireAllClients=function() end},
 }})()
 local function log(x,z)
 	local m=object("Log")

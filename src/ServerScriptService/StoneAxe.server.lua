@@ -129,9 +129,33 @@ chopTreeEvent.Name = "ChopTree"
 chopTreeEvent.Parent = rs
 
 local inventoryCraftEvent = rs:WaitForChild("InventoryCraft")
+local giveCraftedTool = require(script.Parent:WaitForChild("GiveCraftedTool"))
 
 -- ─── Tag choppable tree models ───
+local COVE_PALMS = { Palm = true, CrownPalm = true, CrookPalm = true }
+local function wrapCovePalms(island)
+	local plants = island:FindFirstChild("Vegetation")
+	if not plants then return end
+	for _, palm in plants:GetChildren() do
+		if not palm:IsA("MeshPart") or not COVE_PALMS[palm.Name] then continue end
+		-- Имя меша нужно для PlantIdle. Топор ищет модель и меряет до её
+		-- пивота: у наклонной пальмы центр кроны далеко от основания.
+		local tree = Instance.new("Model")
+		tree.Name = "Palm Tree"
+		palm.CanQuery = true
+		palm.Parent = tree
+		local anchor = palm:FindFirstChild("GroundAnchor")
+		if anchor and anchor:IsA("Attachment") then
+			palm.PivotOffset = anchor.CFrame
+			tree.PrimaryPart = palm
+			tree:SetAttribute("PivotAtBase", true)
+		end
+		tree.Parent = plants
+	end
+end
+
 local function tagTreesInModel(rootModel)
+	if rootModel.Name == "StartIsle_SCENE" then wrapCovePalms(rootModel) end
 	for _, descendant in rootModel:GetDescendants() do
 		if descendant:IsA("Model") then
 			local sp = CHOPPABLE_TREE_NAMES[descendant.Name] and descendant.Name or speciesByPrefix(descendant.Name)
@@ -330,18 +354,13 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 		cloned:Destroy()
 	end
 
-	if _G.GiveToolOrDrop then
-		_G.GiveToolOrDrop(player, tool)
-	else
-		local backpack = player:FindFirstChild("Backpack")
-		if backpack then tool.Parent = backpack end
-	end
+	local craftHintId = giveCraftedTool(player, tool)
 
 	if _G.SendInventory then
 		_G.SendInventory(player)
 	end
 
-	inventoryCraftEvent:FireClient(player, "success", "Stone_Axe")
+	inventoryCraftEvent:FireClient(player, "success", "Stone_Axe", craftHintId)
 end)
 
 --[[ ─── ТРЯСКА ОТ УДАРА ───
@@ -377,7 +396,8 @@ local function shakeTree(model, fromPos)
 		-- ось наклона перпендикулярна удару: дерево кренится ОТ игрока
 		local axis = Vector3.new(-away.Z, 0, away.X)
 
-		local pivotPoint = base.Position - Vector3.new(0, size.Y * 0.5, 0)
+		local pivotPoint = model:GetAttribute("PivotAtBase") and base.Position
+			or base.Position - Vector3.new(0, size.Y * 0.5, 0)
 		local toPoint = CFrame.new(pivotPoint)
 		local backFromPoint = CFrame.new(-pivotPoint)
 
@@ -395,7 +415,7 @@ end
 
 -- ─── Tree chopping ──────────────────────────────────────────────────
 chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
-	if not treeModel or not treeModel:IsA("Model") then return end
+	if typeof(treeModel) ~= "Instance" or not treeModel:IsA("Model") or not treeModel:IsDescendantOf(workspace) then return end
 	if not treeModel:GetAttribute("Choppable") then return end
 
 	-- Equip check
@@ -415,6 +435,7 @@ chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
 
 	-- Decrement tree health + ensure the drop pool exists for this tree.
 	local healthBefore = treeModel:GetAttribute("TreeHealth") or CHOP_HITS_REQUIRED
+	if healthBefore <= 0 then return end
 	ensureDropPool(treeModel)
 	local healthAfter = healthBefore - 1
 	treeModel:SetAttribute("TreeHealth", healthAfter)

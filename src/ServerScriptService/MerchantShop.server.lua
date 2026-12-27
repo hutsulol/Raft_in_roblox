@@ -251,13 +251,17 @@ shopFn.OnServerInvoke = function(player, action, id)
 		local offer = state.byId[id]
 		if not offer then return { ok = false, why = "Такого товара нет" } end
 		if leftFor(player, offer) <= 0 then return { ok = false, why = "Продано" } end
+		if not hasCosts(player, offer) then return { ok = false, why = "Не хватает ресурсов" } end
+		local full = lacksSlots(player, offer)   -- до оплаты: товар остаётся у торговца
+		if full then return { ok = false, why = full } end
+		-- Чтение инвентаря могло уступить ход второму покупателю.
+		if not player.Parent or not state.present or state.byId[id] ~= offer or now() >= state.departAt then
+			return { ok = false, why = "Торговец уже уплыл" }
+		end
 		if offer.canBuy then   -- сюжет: подарок — один на весь плот
 			local can, why = offer.canBuy(player)
 			if not can then return { ok = false, why = why or "Продано" } end
 		end
-		if not hasCosts(player, offer) then return { ok = false, why = "Не хватает ресурсов" } end
-		local full = lacksSlots(player, offer)   -- до оплаты: товар остаётся у торговца
-		if full then return { ok = false, why = full } end
 		if typeof(_G.SpendPirate) ~= "function" or not _G.SpendPirate(player, offer.price) then
 			return { ok = false, why = "Не хватает монет" }
 		end

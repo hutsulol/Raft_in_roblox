@@ -105,7 +105,9 @@ local function personal(name, db)
 		src = section("local function freshState", "-- ─── Lifecycle hooks")
 	end
 	if name ~= "InventoryManager" then src ..= "return loadState, saveState" end
-	local load, save = Mock.run(e, src)
+	if name == "Quests/QuestState" then src ..= ", markDirty" end
+	local load, save, markDirty = Mock.run(e, src)
+	e.markDirty = markDirty or function(p) e.dirty[p] = true end
 	return e, load, save
 end
 
@@ -134,14 +136,14 @@ for _, name in {"Quests/QuestState", "InventoryManager", "Mercenarys/DnaResearch
 	p.Parent = true
 	db.values[personalKey], db.fail[personalKey] = {Log = 25}, true
 	load(p)
-	e.dirty[p] = true
+	e.markDirty(p)
 	save(p)
 	assert(not db.writes[personalKey] and db.values[personalKey].Log == 25, name)
 	db.fail[personalKey] = nil
 	local q = Mock.player(1, {loadSave = true})
 	q.Parent = true
 	load(q)
-	e.dirty[q] = true
+	e.markDirty(q)
 	save(q)
 	assert(db.writes[personalKey] == 1, name .. " не записывает после успешного чтения")
 end
@@ -156,11 +158,11 @@ do
 	local state = load(p)
 	assert(state.active.logs.progress[1] == 3 and state.active.logs.progress[2] == 0 and not state.active.bad)
 	assert(state.permanentlyCompleted.old and state.pendingRewards.gift and #state.historyLog == 0)
-	e.dirty[p] = true
+	e.markDirty(p)
 	db.writeHook = function() e.task.wait(1) end
 	e.task.spawn(save, p)
 	state.active.logs.progress[1] = 4
-	e.dirty[p] = true
+	e.markDirty(p)
 	e.task.step(2)
 	assert(e.dirty[p], "изменение во время сохранения потеряно")
 	e.task.spawn(save, p)
@@ -173,12 +175,13 @@ do
 	local e, load, save = personal("Quests/QuestState", db)
 	local name = "Quests/QuestState"
 	e.FIRST_QUEST_ID = "onboarding_logs"
-	e.waitForCatalog = function() return {get = function() return {objectives = {{}}} end} end
+	local def = {id = e.FIRST_QUEST_ID, objectives = {{}}}
+	e.waitForCatalog = function() return {get = function() return def end, getByKind = function() return {def} end} end
 	local function noop() end
-	e.loadState, e.rollDailiesIfNeeded, e.seedDailyActiveEntries, e.ensureStoryActiveEntries = load, noop, noop, noop
-	e.fireSnapshot, e.markDirty = noop, function(p) e.dirty[p] = true end
-	local init = Mock.run(e, Mock.section(name, "local function isNewRun", "local loading = {}") ..
-		Mock.section(name, "local function initPlayerQuestState", "-- ─── Lifecycle hooks") .. "return initPlayerQuestState")
+	e.loadState, e.rollDailiesIfNeeded, e.seedDailyActiveEntries = load, noop, noop
+	e.initialized, e.SCENE_QUESTS, e.schedulePush = {}, {}, noop
+	local init = Mock.run(e, Mock.section(name, "local joinedGuests =", "local loading = {}") ..
+		Mock.section(name, "local function ensureStoryActiveEntries", "-- ─── Lifecycle hooks") .. "return initPlayerQuestState")
 	for _, mode in {"частично", "награда", "новая игра"} do
 		local p = Mock.player(1, {loadSave = mode ~= "новая игра"})
 		p.Parent = true
@@ -186,7 +189,7 @@ do
 			permanentlyCompleted = {onboarding_logs = mode ~= "частично"},
 			pendingRewards = {onboarding_logs = mode ~= "частично"}}
 		init(p)
-		e.dirty[p] = true
+		assert(e.initialized[p] and e.dirty[p])
 		save(p)
 		local s = db.values[personalKey]
 		if mode == "частично" then

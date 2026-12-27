@@ -31,10 +31,7 @@ end
 local banned = {}      -- [UserId] = true: высажен в этом забеге
 local lastKick = {}
 
-local function isCaptain(player)
-	if typeof(_G.IsRaftOwner) == "function" and _G.IsRaftOwner(player) then return true end
-	return player:GetAttribute("DevLogs") == true   -- админ плейса
-end
+local isCaptain = require(script.Parent.RaftPermission).isCaptain
 
 local function sendAway(target, why)
 	local ok = false

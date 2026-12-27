@@ -36,9 +36,8 @@ local LOG = "[Аванпост]"
 
 local ISLAND_NAME = "OutpostIsle_SCENE"
 
--- ⚠️ ЧЕРЕЗ ДЕНЬ ПОСЛЕ СТАРТОВОГО, А НЕ «НА ТРЕТИЙ ДЕНЬ ВООБЩЕ».
--- Стартовый поднимается на второй день (STORY_DAY в StartIsleStory), этот —
--- следующим. Меняешь тот — меняй и этот, иначе два острова придут в один день.
+-- Остров открывает случайные встречи WorldEventSpawner на третий день.
+-- Срок выдачи заданий отделён от спавна острова и задан в QuestCatalog.
 local STORY_DAY      = 3
 local STORY_FRACTION = 0.35   -- доля дня; чуть позже стартового, чтоб не в упор
 
@@ -222,13 +221,21 @@ end
 -- исчезновению модели: труп остаётся лежать, и по исчезновению зачёт пришёл бы
 -- через минуты, уже после того, как игрок ушёл с острова.
 local watched = {}
+local garrisonSize = 0
 
 local function watchEnemy(npc)
 	if watched[npc] then return end
 	local hum = npc:FindFirstChildWhichIsA("Humanoid", true)
 	if not hum then return end
 	watched[npc] = true
+	garrisonSize += 1
+	if hum.Health <= 0 then
+		-- Первый обход мог застать уже убитого пирата.
+		Workspace:SetAttribute("PlanOutpostKills", (Workspace:GetAttribute("PlanOutpostKills") or 0) + 1)
+		return
+	end
 	hum.Died:Once(function()
+		Workspace:SetAttribute("PlanOutpostKills", (Workspace:GetAttribute("PlanOutpostKills") or 0) + 1)
 		local root = npc:FindFirstChild("HumanoidRootPart", true)
 		local pos = root and root.Position or npc:GetPivot().Position
 		local killer = nearestPlayer(pos)
@@ -414,7 +421,10 @@ local function meetPlayer(player, island)
 		-- шлёт мысль и карточку одним пакетом. Ждать конца диалога нечем — сигнала
 		-- «дочитал» у DialogueService нет вовсе.
 		task.wait(1.5)
-		openQuest(player, LAST_QUEST)
+		-- Встреча одна на сервер. Уход собеседника не должен запереть остальных.
+		for _, plr in ipairs(Players:GetPlayers()) do
+			task.spawn(openQuest, plr, LAST_QUEST)
+		end
 
 		-- дальше он просто стоит рядом: разговор окончен, но человек не исчезает
 		task.wait(14)
@@ -460,6 +470,7 @@ end
      путь через PrimaryPart оставлен на случай, если ShipCombat ещё не поднялся:
      без него сторож молчал бы вечно и катсцена не сыграла бы вовсе. ]]
 local cutscenePlayed = false
+local questAnnounced = false
 
 function armCutscene(target)
 	task.spawn(function()
@@ -475,9 +486,7 @@ function armCutscene(target)
 						:format(flat.Magnitude))
 					sceneEvent:FireAllClients("found", target)
 					task.delay(QUEST_DELAY, function()
-						for _, plr in ipairs(Players:GetPlayers()) do
-							openQuest(plr, FIRST_QUEST)
-						end
+						questAnnounced = true
 					end)
 					return
 				end
@@ -503,6 +512,7 @@ local function raiseIsland(opts)
 	if opts and opts.test then dmin, dmax = CUTSCENE_DIST + 40, CUTSCENE_DIST + 80 end
 
 	if typeof(_G.SpawnIsland) ~= "function" then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " _G.SpawnIsland не найден — WorldEventSpawner не загрузился?")
 		return false
 	end
@@ -513,12 +523,14 @@ local function raiseIsland(opts)
 		distMax = dmax,
 	})
 	if not ok then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " не поднялся: " .. tostring(why))
 		return false
 	end
 
 	islandModel = Workspace:FindFirstChild(ISLAND_NAME)
 	if not islandModel then
+		Workspace:SetAttribute("PlanOutpostMissing", true)
 		warn(LOG .. " поднялся, но модели в Workspace нет — некуда целить катсцену")
 		return false
 	end
@@ -558,6 +570,7 @@ local function storyDone()
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local ok, st = pcall(_G.GetQuestState, plr)
 		if ok and type(st) == "table" and st.permanentlyCompleted and st.permanentlyCompleted["outpost_burn"] then
+			Workspace:SetAttribute("PlanOutpostCleared", true)
 			return true
 		end
 	end
@@ -590,12 +603,14 @@ local function adoptSavedIsland()
 		cutscenePlayed = true
 		m:SetAttribute("KeepAlive", true)
 		if m:GetAttribute("Cleared") then
+			Workspace:SetAttribute("PlanOutpostCleared", true)
 			holdReleased = true
 			meetArmed = true
 		else
 			cropTotal = #crops(m)
 			if cropTotal > 0 then m:SetAttribute("ClearHold", true) end
 		end
+		questAnnounced = true
 		print(LOG .. " остров из сейва принят — катсцена не повторяется")
 	end)
 	return true
@@ -637,6 +652,26 @@ task.spawn(function()
 		local island = islandModel
 		if island and island.Parent then
 			watchGarrison(island)
+			-- Модели могут собраться позже катсцены. Не показываем задание
+			-- про двух пиратов и поле, пока для него нет целей в мире.
+			if questAnnounced and not Workspace:GetAttribute("PlanOutpostReady")
+				and not Workspace:GetAttribute("PlanOutpostMissing") then
+				local def = _G.QuestCatalog and _G.QuestCatalog.get(FIRST_QUEST)
+				local kills = Workspace:GetAttribute("PlanOutpostKills") or 0
+				local burns = Workspace:GetAttribute("PlanOutpostBurns") or 0
+				if def and math.max(garrisonSize, kills) >= def.objectives[1].goal
+					and math.max(cropTotal, burns) >= burnGoal() then
+					Workspace:SetAttribute("PlanOutpostReady", true)
+					for _, plr in ipairs(Players:GetPlayers()) do
+						openQuest(plr, FIRST_QUEST)
+					end
+				elseif def and island:GetAttribute("GarrisonPlaced") then
+					-- Расстановка закончена, а гарнизона или кустов для целей
+					-- не хватает. Не держим последующие дни из-за неполной модели.
+					Workspace:SetAttribute("PlanOutpostMissing", true)
+					island:SetAttribute("ClearHold", nil)
+				end
+			end
 
 			-- встреча разрешена, но игрок ещё не на берегу — ждём его здесь
 			if meetArmed and not metPlayer then tryMeet(island) end
@@ -654,6 +689,7 @@ task.spawn(function()
 			end
 		elseif island then
 			islandModel = nil
+			Workspace:SetAttribute("PlanOutpostReady", nil)
 			Workspace:SetAttribute("OutpostIsleScene", nil)
 		end
 	end
@@ -703,7 +739,11 @@ Players.PlayerAdded:Connect(function(player)
 		-- ⚠️ ТОЛЬКО ЕСЛИ КАТСЦЕНА УЖЕ СЫГРАЛА. Пока остров — точка на горизонте,
 		-- задание «перебей гарнизон» вошедшему читается как издевательство.
 		if cutscenePlayed and islandModel and islandModel.Parent and player.Parent then
-			openQuest(player, FIRST_QUEST)
+			if metPlayer then
+				openQuest(player, LAST_QUEST)
+			elseif not islandModel:GetAttribute("Cleared") then
+				openQuest(player, FIRST_QUEST)
+			end
 		end
 	end)
 end)
@@ -722,6 +762,7 @@ _G.OnIslandCleared = function(island)
 	if typeof(island) ~= "Instance" then return end
 
 	if island == islandModel then
+		Workspace:SetAttribute("PlanOutpostCleared", true)
 		-- свой остров: музыку гасим и разрешаем встречу. Пауза — чтобы повстанец
 		-- вышел ПОСЛЕ баннера и катсцены зачистки, а не поверх них.
 		sceneEvent:FireAllClients("cleared")
@@ -736,13 +777,13 @@ _G.OnIslandCleared = function(island)
 	end
 
 	-- ЧУЖОЙ остров — это уже задание повстанца «освободить архипелаг».
-	-- Засчитываем всем, кто был рядом: остров берут вместе, и зачёт одному
-	-- означал бы, что напарник до конца квеста не дойдёт никогда.
+	-- Одно событие на остров: QuestState сам раздаёт shared всей компании.
 	local center = island:GetPivot().Position
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 		if hrp and (hrp.Position - center).Magnitude <= 600 then
 			credit(plr, "cleared:Island", 1)
+			break
 		end
 	end
 end

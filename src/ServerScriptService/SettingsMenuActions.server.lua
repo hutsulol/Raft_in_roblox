@@ -251,6 +251,17 @@ remote.OnServerEvent:Connect(function(player, action, a, b)
 			warn("[SettingsMenu] _G.DamageRaft не найден (RaftHealth.server.lua не загружен?)")
 		end
 
+	elseif action == "skipDays" then
+		local ok, why = false, "Пропуск доступен только в океане"
+		if typeof(_G.SkipDays) == "function" then
+			ok, why = _G.SkipDays(a)
+		end
+		print(("[SettingsMenu] %s: %s"):format(player.Name, why))
+		if _G.NotifyPlayer then
+			_G.NotifyPlayer(player, { type = ok and "success" or "warn", icon = ok and "ok" or "no",
+				title = "Пропуск дней", body = why })
+		end
+
 	elseif action == "startNight" then
 		-- ТЕСТ: перемотать сутки к началу ночи. Ждать полный день ради проверки
 		-- ночной волны — 380 секунд, поэтому кнопка.

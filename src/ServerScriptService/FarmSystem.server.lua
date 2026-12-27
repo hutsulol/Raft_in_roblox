@@ -27,6 +27,7 @@ local Lighting          = game:GetService("Lighting")
 local TweenService      = game:GetService("TweenService")
 
 local Defs      = require(ReplicatedStorage:WaitForChild("FarmDefs"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 local HouseDefs = require(ReplicatedStorage:WaitForChild("HouseDefs"))
 local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local ResourceNamesRu = require(ReplicatedStorage:WaitForChild("ResourceNamesRu"))
@@ -2102,6 +2103,30 @@ local function tickFarm(farm, dt)
 	farm.clean = math.max(0, farm.clean - Defs.CLEAN_DECAY * dt)
 end
 
+-- Одна отметка и для живых часов, и для перемотки, и для сейва.
+local function payFarmerIncome(farm, day, quiet)
+	if farm.paidDay == day then return end
+	local owner = farm.owner
+	if not (owner and owner.Parent and typeof(_G.AddPirate) == "function") then return end
+	farm.paidDay = day
+	if typeof(_G.PassiveIncomeAdd) == "function" then
+		_G.PassiveIncomeAdd(owner, Defs.DAILY_PIRATES, 0)   -- выдастся на границе часа
+	else
+		pcall(_G.AddPirate, owner, Defs.DAILY_PIRATES)
+	end
+	if quiet then return end
+	notify(owner, { type = "success", icon = "coin", title = _G.FarmNameOf(farm.id),
+		body = ("Дневной доход: +%d пиратов"):format(Defs.DAILY_PIRATES) })
+	print(("%s %d: выплачено %d пиратов игроку %s"):format(LOG, farm.id, Defs.DAILY_PIRATES, owner.Name))
+end
+
+_G.SkipIslandFarmHour = function(day, hour)
+	if hour ~= Defs.PAY_HOUR then return end
+	for _, farm in ipairs(farms) do
+		if farm.model.Parent and farmerRecord(farm) then payFarmerIncome(farm, day, true) end
+	end
+end
+
 local function runFarm(farm)
 	-- физика овец — каждый кадр
 	farm.hbConn = game:GetService("RunService").Heartbeat:Connect(function(dt)
@@ -2114,7 +2139,6 @@ local function runFarm(farm)
 
 	-- раз в секунду: фермер из дома, доход, вывеска
 	task.spawn(function()
-		local lastPaidDay = farm.paidDay
 		while farm.model.Parent do
 			task.wait(1)
 			local rec = farmerRecord(farm)
@@ -2127,20 +2151,8 @@ local function runFarm(farm)
 			end
 			-- ⚠️ ДОХОД РОВНО РАЗ В ДЕНЬ, В 23:00, И ТОЛЬКО С ФЕРМЕРОМ.
 			local day = typeof(_G.GetDayCount) == "function" and _G.GetDayCount() or 0
-			if rec and clock() >= Defs.PAY_HOUR and clock() < Defs.PAY_HOUR + 0.9 and lastPaidDay ~= day then
-				lastPaidDay = day
-				farm.paidDay = day
-				local owner = farm.owner
-				if owner and owner.Parent and typeof(_G.AddPirate) == "function" then
-					if typeof(_G.PassiveIncomeAdd) == "function" then
-						_G.PassiveIncomeAdd(owner, Defs.DAILY_PIRATES, 0)   -- выдастся на границе часа
-					else
-						pcall(_G.AddPirate, owner, Defs.DAILY_PIRATES)
-					end
-					notify(owner, { type = "success", icon = "coin", title = _G.FarmNameOf(farm.id),
-						body = ("Дневной доход: +%d пиратов"):format(Defs.DAILY_PIRATES) })
-					print(("%s %d: выплачено %d пиратов игроку %s"):format(LOG, farm.id, Defs.DAILY_PIRATES, owner.Name))
-				end
+			if rec and clock() >= Defs.PAY_HOUR and clock() < Defs.PAY_HOUR + 0.9 then
+				payFarmerIncome(farm, day, false)
 			end
 			if farm.redraw then farm.redraw() end
 		end
@@ -2266,6 +2278,7 @@ end
 -- ═══════════ постановка ═══════════
 
 placeEvent.OnServerEvent:Connect(function(player, cf)
+	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
 	if typeof(cf) ~= "CFrame" then return end
 	local tpl = (findTemplate(Defs.MODEL) or findTemplate(Defs.MODEL_ALT))
 	if not tpl then

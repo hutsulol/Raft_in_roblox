@@ -33,6 +33,30 @@ local function scan()
 	for _, model in ipairs(game:GetService("CollectionService"):GetTagged("PoisonStationVFX")) do
 		if model:IsDescendantOf(workspace) then bind(model) end
 	end
+	-- В старой сборке остров может прийти без рабочей станции. Не зовём
+	-- игрока к отсутствующему клапану. Оба способа остановки ставят один флаг.
+	if workspace:GetAttribute("PlanStationDone") then return end
+	local island = workspace:FindFirstChild("StartIsle_SCENE")
+	if island and workspace:GetAttribute("PoisonCoveScene") then
+		local ready = false
+		for model, entry in pairs(active) do
+			if not model:IsDescendantOf(island) then continue end
+			if model:GetAttribute("PoisonStationDisabled") then
+				local players = game:GetService("Players")
+				local actor = players:GetPlayerByUserId(model:GetAttribute("PoisonDisabledByUserId") or 0)
+					or players:GetPlayers()[1]
+				if actor and _G.OnQuestEvent then pcall(_G.OnQuestEvent, actor, "disabled:PoisonStation", 1) end
+				workspace:SetAttribute("PlanStationDone", true)
+				return
+			end
+			local anchor = entry.prompt.Parent
+			if anchor and anchor:IsA("Attachment") and entry.prompt:IsDescendantOf(model)
+				and State.hasContents(model) then ready = true end
+		end
+		workspace:SetAttribute("PlanStationReady", ready)
+	elseif not workspace:GetAttribute("PlanStationMissing") then
+		workspace:SetAttribute("PlanStationReady", nil)
+	end
 end
 scan()
 local discovery, elapsed = 0, 0
