@@ -23,11 +23,9 @@ local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
 
 local LOG = "[Дом]"
 
--- Цена постройки дома. ⚠️ ТА ЖЕ ЦИФРА СТОИТ В МЕНЮ МОЛОТКА
--- (StarterPlayerScripts/BuildingSystem.client.lua, пункт дома): клиент её только
--- рисует, а списывает сервер здесь. Меняешь — меняй в обоих местах.
-local HOUSE_COST_RES = "Log"
-local HOUSE_COST = 20
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
+local HOUSE_COST_RES = Defs.COST_TYPE
+local HOUSE_COST = Defs.COST
 local placeEvent = ReplicatedStorage:FindFirstChild("HousePlace")
 if not placeEvent then
 	placeEvent = Instance.new("RemoteEvent")
@@ -1022,6 +1020,7 @@ local function islandHostile(island)
 	return false
 end
 placeEvent.OnServerEvent:Connect(function(player, cf)
+	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
 	if typeof(cf) ~= "CFrame" then return end
 	local tpl = findTemplate(Defs.MODEL)
 	if not tpl then

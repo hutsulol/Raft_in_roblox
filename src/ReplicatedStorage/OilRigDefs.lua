@@ -9,6 +9,8 @@
 ]]
 
 local OilRig = {}
+OilRig.COST = 12
+OilRig.COST_TYPE = "Log"
 
 OilRig.STATION   = "OilRig_station"   -- модель постройки
 OilRig.WORKER    = "OilMan"           -- шаблон рабочего

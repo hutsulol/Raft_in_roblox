@@ -27,6 +27,7 @@ local Lighting          = game:GetService("Lighting")
 local TweenService      = game:GetService("TweenService")
 
 local Defs      = require(ReplicatedStorage:WaitForChild("FarmDefs"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 local HouseDefs = require(ReplicatedStorage:WaitForChild("HouseDefs"))
 local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local ResourceNamesRu = require(ReplicatedStorage:WaitForChild("ResourceNamesRu"))
@@ -2266,6 +2267,7 @@ end
 -- ═══════════ постановка ═══════════
 
 placeEvent.OnServerEvent:Connect(function(player, cf)
+	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
 	if typeof(cf) ~= "CFrame" then return end
 	local tpl = (findTemplate(Defs.MODEL) or findTemplate(Defs.MODEL_ALT))
 	if not tpl then

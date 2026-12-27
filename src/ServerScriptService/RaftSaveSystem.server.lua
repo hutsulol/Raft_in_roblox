@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
 local RaftShared = require(ReplicatedStorage:WaitForChild("RaftSaveShared"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 -- УКРЕПЛЁННЫЙ ПОЛ: сохраняется как floors.kind = "iron" (тем же полем, что и сеть)
 local RaftReinforce = require(ReplicatedStorage:WaitForChild("RaftReinforce"))
 
@@ -728,6 +729,7 @@ local function collectRaftData(player)
 		doors = {},
 		objects = {},
 		placed = collectPlaced(raft),
+		hammerTabs = HammerTabs.snapshot(workspace),
 	}
 
 	for _, child in raft:GetChildren() do
@@ -2467,6 +2469,7 @@ Players.PlayerAdded:Connect(function(player)
 		-- Rebuild raft only once (the first player to join triggers it)
 		if saveData and not raftRebuiltFromSave then
 			raftRebuiltFromSave = true
+			HammerTabs.restore(workspace, saveData)
 			rebuildRaft(player, saveData)
 
 			-- Восстановление статуса монолита — серверно-общее, ОДИН раз на

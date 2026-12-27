@@ -2,6 +2,7 @@
 local RS = game:GetService("ReplicatedStorage")
 if require(RS:WaitForChild("BuildInfo")).isLobby() then return end
 local Map = require(RS:WaitForChild("MapDefs"))
+local HammerTabs = require(RS:WaitForChild("HammerTabs"))
 local hourly = Map.SOURCES_BY_SIZE.medium * Map.INCOME_PER_SOURCE
 local function mount(island)
 	if not island:IsA("Model") then return end
@@ -78,6 +79,7 @@ local function mount(island)
 		tower.Lamp.Glow.Enabled = true
 		tower.Lamproom.Transparency = .78
 		island:SetAttribute("Cleared", true)
+		workspace:SetAttribute(HammerTabs.ISLAND, true)
 		island:SetAttribute("BeaconIncome", hourly)
 		chest.Lid:PivotTo(closed * CFrame.new(0, 0, -1.16) * CFrame.Angles(math.rad(-103), 0, 0) * CFrame.new(0, 0, 1.16))
 		chest.Cargo.Transparency = if stage == 2 then 0 else 1
