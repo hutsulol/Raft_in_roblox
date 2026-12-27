@@ -217,7 +217,13 @@ local function setupTank(tank)
 	end
 	-- Воронки может не быть в модели — тогда льём в сам бак, а не молчим.
 	funnel = funnel or (tank:IsA("Model") and (tank.PrimaryPart or tank:FindFirstChildWhichIsA("BasePart", true)))
-	if not funnel or funnel:FindFirstChild("OilPrompt") then return end
+	if not funnel then return end
+	funnel.CanQuery = true
+	local existing = funnel:FindFirstChild("OilPrompt")
+	if existing then
+		if existing:IsA("ProximityPrompt") then existing:AddTag(OilCanister.TANK_PROMPT_TAG) end
+		return
+	end
 
 	if type(tank:GetAttribute(OilCanister.TANK_ATTR)) ~= "number" then
 		tank:SetAttribute(OilCanister.TANK_ATTR, 0)
@@ -229,9 +235,9 @@ local function setupTank(tank)
 	if TEST_FULL_TANK then
 		tank:SetAttribute(OilCanister.TANK_ATTR, OilCanister.TANK_CAPACITY)
 	end
-	funnel.CanQuery = true
-
 	local prompt = makePrompt(funnel, OilCanister.TANK_PROMPT, OilCanister.TANK_OBJECT)
+	-- У канистр на катерах тоже OilPrompt. Наведение нужно только баку плота.
+	prompt:AddTag(OilCanister.TANK_PROMPT_TAG)
 	if tank:IsA("Folder") then prompt.UIOffset = Vector2.new(0, 40) end
 	local dst = tankVessel(tank)
 	local KINDS = { ok = "stored", empty = "canister_empty", full = "tank_full" }

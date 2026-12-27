@@ -34,7 +34,7 @@ if not gardenActionEvent then
 	return
 end
 
-local RAY_DIST     = 250
+local Aim = require(ReplicatedStorage:WaitForChild("InteractionAim"))
 
 local CROP_RU = { Potato = "картофель", Beet = "свёкла" }
 local CROP_GROWN_RU = { Potato = "вырос", Beet = "выросла" }
@@ -147,21 +147,10 @@ local function setHint(text, color)
 end
 
 -- ─── Грядка под точкой экрана ───
--- GetMouseLocation и TouchTapInWorld дают координаты от края экрана.
--- Mouse.X/Y уже учитывают отступ GUI: с ViewportPointToRay луч уходил выше.
-local function aimPoint(camera, pad)
-	if pad then return camera.ViewportSize / 2 end
-	return UserInputService:GetMouseLocation()
-end
-
 local function planterAtPoint(camera, point)
-	local ray = camera:ViewportPointToRay(point.X, point.Y)
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local char = player.Character
-	if char then params.FilterDescendantsInstances = { char } end
-	local hit = workspace:Raycast(ray.Origin, ray.Direction * RAY_DIST, params)
-	local planter = Target.fromHit(hit and hit.Instance, workspace)
+	local hit = Aim.firstHit(workspace, camera, point, char)
+	local planter = Target.fromHit(hit, workspace)
 	if not planter then return nil, false end
 	return planter, Target.inReach(planter, char and char:FindFirstChild("HumanoidRootPart"))
 end
@@ -220,7 +209,7 @@ ContextActionService:BindActionAtPriority("PlanterClick", function(_, state, inp
 	if state ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
 	local camera = workspace.CurrentCamera
 	if not camera then return Enum.ContextActionResult.Pass end
-	return click(camera, aimPoint(camera, input.KeyCode == Enum.KeyCode.ButtonR2))
+	return click(camera, Aim.point(camera, UserInputService, input.KeyCode == Enum.KeyCode.ButtonR2))
 end, false, Enum.ContextActionPriority.High.Value,
 	Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonR2)
 
@@ -253,7 +242,7 @@ RunService.RenderStepped:Connect(function()
 		if touch then
 			if os.clock() < tapUntil then point = tapPoint end
 		else
-			point = aimPoint(camera, pad)
+			point = Aim.point(camera, UserInputService, pad)
 		end
 	end
 
