@@ -46,6 +46,8 @@ local function snapshot(player)
 	return copy
 end
 
+local writable = setmetatable({}, { __mode = "k" })
+local saving = {}
 local function loadState(player)
 	if states[player] then return states[player] end
 	local loaded = {}
@@ -53,6 +55,12 @@ local function loadState(player)
 		local ok, data = pcall(function()
 			return store:GetAsync("Player_" .. player.UserId)
 		end)
+		-- Пустое состояние после сбоя чтения остаётся только в памяти.
+		if ok and (data == nil or type(data) == "table") then
+			writable[loaded] = true
+		else
+			warn("[WeaponSeenState] Не удалось прочитать данные, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			for k, v in pairs(data) do
 				if type(k) == "string" and v == true then
@@ -61,12 +69,15 @@ local function loadState(player)
 			end
 		end
 	end
+	if not player.Parent then return loaded end
+	if states[player] then return states[player] end
 	states[player] = loaded
 	return loaded
 end
 
 local function saveState(player)
-	if not store then return end
+	if not store or not writable[states[player]] then return end
+	while saving[player] do task.wait() end
 	if not dirty[player] then return end
 	local src = states[player]
 	if not src then return end
@@ -74,10 +85,13 @@ local function saveState(player)
 	for k, v in pairs(src) do
 		if v then toSave[k] = true end
 	end
+	saving[player] = true
+	dirty[player] = nil -- новые изменения во время SetAsync останутся грязными
 	local ok = pcall(function()
 		store:SetAsync("Player_" .. player.UserId, toSave)
 	end)
-	if ok then dirty[player] = nil end
+	saving[player] = nil
+	if not ok then dirty[player] = true end
 end
 
 seenEvent.OnServerEvent:Connect(function(player, action, weaponId)

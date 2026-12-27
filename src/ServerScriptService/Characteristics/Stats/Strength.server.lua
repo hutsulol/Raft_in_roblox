@@ -201,5 +201,6 @@ Players.PlayerAdded:Connect(function(p)
 	task.spawn(bindPlayer, p)
 end)
 Players.PlayerRemoving:Connect(function(p)
-	state[p] = nil
+	-- Сначала RaftSaveSystem должен снять уровень и опыт на выходе.
+	task.defer(function() state[p] = nil end)
 end)

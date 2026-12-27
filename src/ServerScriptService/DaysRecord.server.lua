@@ -47,8 +47,9 @@ end
        рекорд = текущий день - день входа + 1.
      На свежем сервере день входа равен единице, и формула даёт ровно номер
      дня — то есть для честного захода ничего не изменилось. ]]
-local joinDay = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва   -- [player] = DayCount в момент входа
-local runBase = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва   -- [player] = дни ЭТОГО ЖЕ забега, принесённые из своего сейва
+-- RaftSaveSystem ещё читает дни в PlayerRemoving. Порядок подписок произвольный.
+local joinDay = setmetatable({}, { __mode = "k" })
+local runBase = setmetatable({}, { __mode = "k" })
 
 local function currentDay()
 	local dc = ReplicatedStorage:FindFirstChild("DayCount")
@@ -80,10 +81,14 @@ local function recordOf(player)
 end
 
 -- запись в базу: только вверх, с ретраями (рекорд терять обиднее всего)
-local writing = {} -- [player] = true, чтобы не слать два UpdateAsync разом
+local writing = {} -- [player] = наибольший рекорд, включая пришедший во время записи
 local function persist(player, value)
-	if not store or writing[player] then return end
-	writing[player] = true
+	if not store then return end
+	if writing[player] then
+		writing[player] = math.max(writing[player], value)
+		return
+	end
+	writing[player] = value
 	task.spawn(function()
 		local userId = player.UserId
 		local ok, err
@@ -104,7 +109,9 @@ local function persist(player, value)
 			warn(("%s %s: не удалось записать рекорд %d — %s")
 				:format(LOG_TAG, player.Name, value, tostring(err)))
 		end
+		local latest = writing[player]
 		writing[player] = nil
+		if latest > value then persist(player, latest) end
 	end)
 end
 
@@ -127,8 +134,8 @@ for _, player in ipairs(Players:GetPlayers()) do
 	joinDay[player] = currentDay()
 end
 
-Players.PlayerRemoving:Connect(function(player)
-	writing[player] = nil
+game:BindToClose(function()
+	while next(writing) do task.wait() end
 end)
 
 --[[ ⚠️ ЗАБЕГ ЖИВЁТ В СЕЙВЕ ПЛОТА, А НЕ В СЕССИИ СЕРВЕРА.

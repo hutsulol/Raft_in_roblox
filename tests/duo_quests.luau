@@ -40,6 +40,7 @@ local quest = fs.readFile(root .. "Quests/QuestState.server.lua")
 local merchant = fs.readFile(root .. "Quests/MerchantStory.server.lua")
 local snapshot = luau.load(
 	slice(quest, "local function isIssued", "\nend\n") .. "\nend\n"
+	.. slice(quest, "local function autoTrack", "local function openNextInChain")
 	.. slice(quest, "local function creditPlayer", "-- ─── _G.OnQuestResource")
 	.. slice(quest, "function fireSnapshot(player)", "local function getActiveEntry")
 	.. slice(merchant, "local function everyone", "local function giveTool")
@@ -98,14 +99,17 @@ local loadState, markDirty, saveState, leaving = luau.load(
 	slice(quest, "local function freshState", "-- ── ЦЕПОЧКА")
 	.. slice(quest, "local loading = {}", "-- ─── Daily roll")
 	.. "\nreturn loadState, markDirty, saveState, leaving", { environment = {
-		states = loaded, dirty = dirty, store = store, task = { wait = coroutine.yield },
+		states = loaded, dirty = dirty, archivedQuests = {}, store = store, task = { wait = coroutine.yield },
 	} })()
 local read = coroutine.create(loadState)
 assert(coroutine.resume(read, b))
 leaving[b] = true
 assert(coroutine.resume(read, {}))
 assert(not loaded[b])
-loaded[a] = fresh()
+local initial = coroutine.create(loadState)
+assert(coroutine.resume(initial, a))
+assert(coroutine.resume(initial, fresh()))
+assert(loaded[a] and loaded[a].active[id])
 markDirty(a)
 local write = coroutine.create(saveState)
 assert(coroutine.resume(write, a))

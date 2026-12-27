@@ -77,8 +77,7 @@ end)
 -- ─── State cache + dirty tracking ────────────────────────────────────
 local states = {}    -- [player] = state table
 local initialized = {}
-local dirty  = {}    -- [player] = true when in-memory state has
--- diverged from the last persisted snapshot
+local dirty = {} -- [player] = версия несохранённых изменений
 
 -- Forward-declared so onQuestEvent (defined further down) can push
 -- a snapshot to the client whenever progress changes. The actual
@@ -349,6 +348,7 @@ end
 local loading = {}
 local leaving = setmetatable({}, { __mode = "k" })
 
+local writable = setmetatable({}, { __mode = "k" })
 local function loadState(player)
 	if leaving[player] then return nil end
 	if states[player] then return states[player] end
@@ -376,6 +376,12 @@ local function loadState(player)
 		end)
 		-- До сброса квестов новой игры. Ошибка чтения не означает первый вход.
 		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "NewQuests", ok and data == nil) end
+		-- Пустое состояние после сбоя чтения остаётся только в памяти.
+		if ok and (data == nil or type(data) == "table") then
+			writable[loaded] = true
+		else
+			warn("[QuestState] Не удалось прочитать данные, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			-- Sanitise every field so a malformed blob (older schema,
 			-- corrupt write) can't propagate bad types into the rest
@@ -455,7 +461,7 @@ end
 
 local saving = {}
 local function saveState(player)
-	if not store then return end
+	if not store or not writable[states[player]] then return end
 	-- Напарник может закрыть общий шаг во время записи. На выходе ждём
 	-- старый запрос и сохраняем более свежую версию следом за ним.
 	while saving[player] do task.wait(0.05) end

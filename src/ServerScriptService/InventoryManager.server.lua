@@ -91,6 +91,7 @@ end
 local inventories = setmetatable({}, { __mode = "k" }) -- RaftSaveSystem читает и при выходе
 local loadingInventory = {}
 local leaving = setmetatable({}, { __mode = "k" })
+local writable = setmetatable({}, { __mode = "k" })
 
 -- ─── Helper: build a fresh empty inventory table ───
 local function createEmptyInventory()
@@ -207,6 +208,7 @@ local function loadInventory(player)
 	local inv = createEmptyInventory()
 
 	if inventoryStore and not wantsSavedInventory(player) then
+		writable[inv] = true
 		inventories[player] = inv
 		print("[InventoryManager] " .. player.Name .. ": новая игра — инвентарь пуст")
 		return inv
@@ -218,6 +220,11 @@ local function loadInventory(player)
 			return inventoryStore:GetAsync("Player_" .. player.UserId)
 		end)
 		loadingInventory[player] = nil
+		if ok and (data == nil or type(data) == "table") then
+			writable[inv] = true
+		else
+			warn("[InventoryManager] Ошибка чтения, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			for name, count in pairs(data) do
 				if RESOURCE_SET[name] and type(count) == "number" then
@@ -233,7 +240,7 @@ end
 
 local function saveInventory(player)
 	local inv = inventories[player]
-	if not inv or not inventoryStore then return end
+	if not inv or not inventoryStore or not writable[inv] then return end
 
 	local saveData = {}
 	for name, count in pairs(inv) do
