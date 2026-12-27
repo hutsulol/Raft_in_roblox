@@ -493,9 +493,28 @@ local function collectWorldData(player)
 	}
 end
 
+-- RaftSaveApplied не ждёт фоновых задач. До их завершения перемотка могла
+-- пропустить ферму или потерять списание голода при позднем восстановлении.
+local restoring = setmetatable({}, { __mode = "k" })
+local function restoreInBackground(player, fn)
+	restoring[player] = (restoring[player] or 0) + 1
+	task.spawn(function()
+		local ok, err = pcall(fn)
+		restoring[player] -= 1
+		if not ok then error(err) end
+	end)
+end
+
+_G.RaftEconomyReady = function()
+	for _, player in Players:GetPlayers() do
+		if not player:GetAttribute("RaftSaveApplied") or (restoring[player] or 0) > 0 then return false end
+	end
+	return true
+end
+
 local function restoreWorldData(player, world)
 	if type(world) ~= "table" then return end
-	task.spawn(function()
+	restoreInBackground(player, function()
 		for _ = 1, 60 do
 			if typeof(_G.SpawnIsland) == "function" then break end
 			task.wait(0.5)
@@ -646,7 +665,7 @@ local function restoreExtras(player, e, isOwner)
 	if type(e) ~= "table" then return end
 	for k, v in pairs(e.plrFlags or {}) do pcall(function() player:SetAttribute(k, v) end) end
 	-- экипировка и выживание — когда персонаж на месте
-	task.spawn(function()
+	restoreInBackground(player, function()
 		local char = player.Character or player.CharacterAdded:Wait()
 		char:WaitForChild("Humanoid", 10)
 		task.wait(1.5)
@@ -666,7 +685,8 @@ local function restoreExtras(player, e, isOwner)
 		if case then case:Destroy(); print("[RaftSave/extra] ящик патронов уже вскрыт — убран") end
 	end
 	if e.oilMl and OilCanisterMod then
-		task.delay(2, function()
+		restoreInBackground(player, function()
+			task.wait(2)
 			local okT, tank = pcall(OilCanisterMod.findTank, workspace)
 			if okT and tank then tank:SetAttribute(OilCanisterMod.TANK_ATTR, e.oilMl) end
 		end)
@@ -2318,7 +2338,7 @@ Players.PlayerAdded:Connect(function(player)
 	     достаём их и здесь, иначе он входит с пустыми руками. ]]
 	if teleportData and not teleportData.loadSave and playerIsRaftOwner[player] == false and teleportData.raftOwnerId then
 		local ownerId = teleportData.raftOwnerId
-		task.spawn(function()
+		restoreInBackground(player, function()
 			task.wait(1)
 			local key = guestKey(player.UserId, ownerId, saveSlot)
 			local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
@@ -2515,7 +2535,7 @@ Players.PlayerAdded:Connect(function(player)
 		     друга с пустыми руками на ровном месте. Достаточно знать, чей это
 		     плот. ]]
 		if not isOwner and saveOwnerId then
-			task.spawn(function()
+			restoreInBackground(player, function()
 				task.wait(1)
 				local key = guestKey(player.UserId, saveOwnerId, saveSlot)
 				local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
