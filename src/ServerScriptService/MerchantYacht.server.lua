@@ -32,6 +32,7 @@
 
 local Players           = game:GetService("Players")
 local RaftShake = require(game:GetService("ReplicatedStorage"):WaitForChild("RaftShake"))   -- сварка с плотом без рывка
+local Route = require(game:GetService("ReplicatedStorage"):WaitForChild("MerchantRoute"))
 local RunService        = game:GetService("RunService")
 local ServerStorage     = game:GetService("ServerStorage")
 
@@ -42,6 +43,7 @@ local CFG = {
 	APPROACH_DIST  = 140,   -- откуда начинает подход: от причального места, studs
 	APPROACH_TIME  = 22,    -- длительность подхода, с
 	LEAVE_TIME     = 16,    -- длительность ухода, с
+	LEAVE_CHECK    = 0.15,  -- перепроверка пути, с
 	BOW_GAP        = 1.5,   -- зазор между носом и краем палубы
 	SHOP_RADIUS    = 18,    -- до прилавка, чтобы покупать
 	CORRIDOR_W     = 14,    -- ширина проверяемого коридора подхода (корпус 11.5)
@@ -369,44 +371,115 @@ local function setState(v, s)
 end
 
 
---[[ ⚠️ НА ПОДХОДЕ И УХОДЕ ЯХТУ ДВИГАЕТ КЛИЕНТ, НЕ СЕРВЕР.
-     Сервер переставлял её каждый кадр — по сети кадры доезжали рывками и не в
-     такт плоту, который у клиента едет своей физикой: «пока плывёт — трясёт».
-     Теперь сервер только пишет маршрут в атрибуты (VoyageT0, StartRel, DockRel,
-     LeaveRel/LeaveFrom, …), а каждый клиент сам ведёт яхту относительно СВОЕГО
-     плота (MerchantYachtClient) — гладко, кадр в кадр. Серверная копия стоит
-     на месте без коллизий (о невидимую яхту плот не ударится) и встаёт на
-     причал одним PivotTo в момент швартовки, после чего приваривается. ]]
-local function startLeaving(v, raft)
-	unweld(v)
-	v.state = "Leaving"
+-- Серверная копия стоит без коллизий. Перед отходом смотрим, кто на палубе
+-- видимой яхты, а не у её старой позиции. Пловцов и стоящих на берегу не трогаем.
+local function disembark(v, raft, hull)
+	local primary = raft.PrimaryPart
+	local params = RaycastParams.new()
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	local n = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not (root and hum and hum.Health > 0) or root.Anchored or hum.SeatPart
+			or hum:GetState() == Enum.HumanoidStateType.Swimming then continue end
+		-- Не переносим вместе с персонажем чужую сборку (например, сиденье).
+		if root.AssemblyRootPart and not root.AssemblyRootPart:IsDescendantOf(char) then continue end
+		local feet = root.Size.Y/2 + hum.HipHeight
+		if hum.RigType == Enum.HumanoidRigType.R6 then
+			local leg = char:FindFirstChild("Left Leg")
+			feet += leg and leg.Size.Y or 2
+		end
+		local p = hull:PointToObjectSpace(root.Position)
+		-- Настил TeakDeck на высоте 2, к носу сужается.
+		if math.abs(p.Y - feet - 2) > 1.25 or p.Z < -14 or p.Z > 12
+			or math.abs(p.X) > math.min(5.5, (p.Z+14)*1.3 + 0.5) then continue end
+		params.FilterDescendantsInstances = { char, v.model }
+		if workspace:Raycast(root.Position, -Vector3.yAxis * (feet+0.35), params) then continue end
+		-- Как при появлении на плоту: разводим по кругу и даём скорость палубы.
+		local a = n * math.pi/2
+		local spot = primary.Position + Vector3.new(math.cos(a)*2.5, 0, math.sin(a)*2.5)
+		local hit = workspace:Raycast(spot + Vector3.yAxis*10, -Vector3.yAxis*14, params)
+		if hit and hit.Instance:IsDescendantOf(raft) then spot = hit.Position end
+		root.CFrame = CFrame.new(spot + Vector3.yAxis*(feet+1)) * root.CFrame.Rotation
+		root.AssemblyLinearVelocity = primary:GetVelocityAtPosition(spot)
+		root.AssemblyAngularVelocity = Vector3.zero
+		n += 1
+	end
+end
+
+-- Свежий снимок на высоте корпуса: отдельные детали, а не общий прямоугольник
+-- Г-образного плота. Круги суши WorldEventSpawner учитывают и отключённые коллизии.
+local function obstacles(v, raft, hull, distance)
+	local list, ignore = {}, { v.model }
+	for _, player in ipairs(Players:GetPlayers()) do
+		if player.Character then table.insert(ignore, player.Character) end
+	end
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances = ignore
+	local span = 2 * (distance + 30)
+	for _, part in ipairs(workspace:GetPartBoundsInBox(hull + Vector3.yAxis*3, Vector3.new(span, 15, span), params)) do
+		local onRaft = raft and part:IsDescendantOf(raft)
+		if (onRaft and (part.Transparency < 1 or part.CanCollide))
+			or (part.Anchored and part.CanCollide and not part:IsA("Terrain")
+				and not part:FindFirstAncestorWhichIsA("Tool")) then
+			local velocity = onRaft and hull:VectorToObjectSpace(part:GetVelocityAtPosition(part.Position))
+			table.insert(list, Route.box(hull:ToObjectSpace(part.CFrame), part.Size, velocity))
+		end
+	end
+	for _, island in ipairs(_G.IslandPositions or {}) do
+		local p = hull:PointToObjectSpace(island.center)
+		table.insert(list, { x = p.X, z = p.Z, r = island.radius })
+	end
+	return list
+end
+
+-- Отходим в мировых координатах. Поворот плота больше не проносит яхту
+-- по дуге через берег. Перестроение маршрута не продлевает сам рейс.
+local function steerAway(v, raft, hull, now)
+	local speed = CFG.APPROACH_DIST / CFG.LEAVE_TIME
+	local distance = (v.leaveEnd - now) * speed
+	local list = obstacles(v, raft, hull, distance)
+	local dir = Route.choose(list, distance, speed, v.dir)
+	if not dir then
+		-- После гребка плот может идти до 18 студов/с (BoatMovement).
+		-- Если догоняет, попробуем на ближайшем участке оторваться быстрее.
+		speed = 20
+		dir = Route.choose(list, math.max(distance, 18), speed, v.dir)
+	end
+	if not dir then endVoyage("отход перекрыт") return end
 	local m = v.model
-	local prompt = promptOf(m)
-	if prompt then prompt.Enabled = false end
-	-- у борта серверная копия стоит там, где пришвартовалась; реальное место —
-	-- от плота (expectedHull). С него и уходим, переставив копию.
-	if raft and v.moored and not v.stranded and v.dockRel then
-		placeHull(v, raftFlat(raft) * v.dockRel)
+	if dir ~= v.dir or speed ~= v.speed or now > (m:GetAttribute("LeaveUntil") or 0) then
+		v.dir, v.speed = dir, speed
+		m:SetAttribute("LeaveFrom", hull)
+		m:SetAttribute("LeaveVelocity", hull:VectorToWorldSpace(dir) * speed)
+		m:SetAttribute("LeaveT0", now)
 	end
-	if raft and not v.stranded then
-		-- уходим ровно оттуда, где стоит сейчас (с креном плота), — без скачка
-		m:SetAttribute("LeaveRel", raftFlat(raft):ToObjectSpace(v.hull.CFrame))
-		m:SetAttribute("LeaveFrom", nil)
-	else
-		m:SetAttribute("LeaveRel", nil)
-		m:SetAttribute("LeaveFrom", v.hull.CFrame)
-		m:SetAttribute("LeaveDir", -v.hull.CFrame.LookVector)
+	m:SetAttribute("LeaveUntil", math.min(now + Route.HORIZON, v.leaveEnd))
+	v.nextCheck = now + CFG.LEAVE_CHECK
+end
+
+local function startLeaving(v, raft)
+	if not v.moored then endVoyage("отмена подхода") return end
+	unweld(v)
+	local now = workspace:GetServerTimeNow()
+	local hull = v.hull.CFrame
+	if not v.stranded then
+		hull = raft and raftFlat(raft) * v.dockRel or v.expectedHull or hull
 	end
-	m:SetAttribute("LeaveT0", workspace:GetServerTimeNow())
-	v.t0 = workspace:GetServerTimeNow()
-	m:SetAttribute("VoyageState", "Leaving")
+	if raft then disembark(v, raft, hull) end
+	v.leaveEnd = now + CFG.LEAVE_TIME
+	steerAway(v, raft, hull, now)
+	if voyage == v then setState(v, "Leaving") end
 end
 
 local function step(v)
 	local raft = raftModel()
 	local now = workspace:GetServerTimeNow()
 	if v.state == "Approaching" then
-		if not raft then startLeaving(v, nil) return end
+		if not raft then endVoyage("плот пропал на подходе") return end
 		if now - v.t0 >= CFG.APPROACH_TIME then
 			placeHull(v, raftFlat(raft) * v.dockRel)
 			setState(v, "Moored")
@@ -429,16 +502,16 @@ local function step(v)
 			if v.onMoored then task.spawn(v.onMoored) end
 		end
 	elseif v.state == "Moored" then
+		if not raft then startLeaving(v, nil) return end
 		if v.stranded then
 			-- осталась у берега: плот уплыл далеко — торговец уходит (лавка закрывается,
 			-- сюжет перенесёт визит на завтра)
-			if raft and raft.PrimaryPart and (raft.PrimaryPart.Position - v.hull.Position).Magnitude > 120 then
+			if (raft.PrimaryPart.Position - v.hull.Position).Magnitude > 120 then
 				if typeof(_G.MerchantDepart) == "function" and _G.MerchantDepart() then return end
-				startLeaving(v, nil)
+				startLeaving(v, raft)
 			end
 			return
 		end
-		if not raft then startLeaving(v, nil) return end
 		-- серверная копия стоит, где встала; где яхта на самом деле — считаем от плота
 		local expected = raftFlat(raft) * v.dockRel
 		v.expectedHull = expected
@@ -467,7 +540,8 @@ local function step(v)
 			end
 		end
 	elseif v.state == "Leaving" then
-		if now - v.t0 >= CFG.LEAVE_TIME then endVoyage("ушла за горизонт") end
+		if now >= v.leaveEnd then endVoyage("ушла за горизонт") return end
+		if now >= v.nextCheck then steerAway(v, raft, Route.at(v.model, now), now) end
 	end
 end
 
@@ -481,14 +555,12 @@ _G.MerchantYachtState = function()
 	return voyage and voyage.state or "none"
 end
 
---[[ ⚠️ ГДЕ ЯХТА — ТАМ НЕ СТРОИМ. Пока торговец идёт к плоту, стоит у борта или
-     отходит, полоса воды «корма у борта → точка старта» занята: клетка пола или
-     сеть там легли бы прямо в корпус, а на отходе сбили бы яхте ход.
-     _G.MerchantYachtBlocks(worldPos) — true, если точка в этой полосе
-     (BuildingSystem: пол и сеть). Считаем в кадре плота: яхта движется с ним. ]]
+-- Пол и сеть: на подходе и стоянке занята полоса в кадре плота,
+-- при отходе — сам корпус и ближайший участок пути в мировых координатах.
 local BLOCK_PAD = 4   -- запас по бокам и у носа, studs
 _G.MerchantYachtBlocks = function(worldPos)
 	local v = voyage
+	if v and v.state == "Leaving" then return Route.blocks(v.model, workspace:GetServerTimeNow(), worldPos) end
 	if not (v and v.dockRel and v.outRel) or v.stranded then return false end
 	local raft = raftModel()
 	if not raft then return false end
@@ -564,7 +636,11 @@ _G.MerchantYachtLeave = function()
 	local v = voyage
 	if not v or v.state == "Leaving" then return end
 	action("Thanks", ACTIONS.Thanks)
-	startLeaving(v, raftModel())
+	local ok, err = pcall(startLeaving, v, raftModel())
+	if not ok then
+		warn(LOG .. " ошибка отхода: " .. tostring(err))
+		if voyage == v then endVoyage("ошибка отхода") end
+	end
 end
 
 -- игрок у прилавка? Яхты нет вовсе (модель не нашлась) — не мешаем магазину
