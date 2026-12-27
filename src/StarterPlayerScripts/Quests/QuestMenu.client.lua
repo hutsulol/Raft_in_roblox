@@ -293,7 +293,7 @@ local function buildCard(q, order)
 	new("TextLabel", {
 		Position = UDim2.fromOffset(0, rewardsY + 17), Size = UDim2.fromOffset(72, 16),
 		BackgroundTransparency = 1, Font = FONT, TextSize = 13, TextColor3 = C_MUTED,
-		TextXAlignment = Enum.TextXAlignment.Left, Text = "НАГРАДА",
+		TextXAlignment = Enum.TextXAlignment.Left, Text = "НАГРАДА", Visible = q.reward ~= nil,
 	}, content)
 	if q.reward and q.reward.count then
 		local rare = isRareReward(q.reward)

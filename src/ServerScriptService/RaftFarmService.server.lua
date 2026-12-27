@@ -37,6 +37,7 @@ local CollectionService = game:GetService("CollectionService")
 local HttpService       = game:GetService("HttpService")
 
 local C         = require(ReplicatedStorage:WaitForChild("RaftFarmConfig"))
+local BL        = require(ReplicatedStorage:WaitForChild("BuildingLevels"))
 local Defs      = require(ReplicatedStorage:WaitForChild("FarmDefs"))
 local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
 
@@ -1283,7 +1284,7 @@ end
 
 -- ═══════════ экономика ═══════════
 
-local function tickFarm(farm, dt, dh)
+local function refreshFarm(farm, dt)
 	local hut = farm.hut
 	local raft = raftOf()
 	if not raft then return end
@@ -1313,7 +1314,6 @@ local function tickFarm(farm, dt, dh)
 	findBins(farm, raft)
 
 	-- овцы в зоне
-	local sheepMax = #farm.blocks * C.SHEEP_PER_BLOCK
 	local seen = {}
 	local folder = workspace:FindFirstChild("NetCaptureSheep")
 	if folder then
@@ -1335,15 +1335,21 @@ local function tickFarm(farm, dt, dh)
 		end
 	end
 
+	-- доход идёт первым SheepMax овцам — по порядку, в каком они зашли
+	local list = {}
+	for s in pairs(seen) do table.insert(list, s) end
+	table.sort(list, function(a, b) return (farm.sheep[a] or math.huge) < (farm.sheep[b] or math.huge) end)
+	return list
+end
+
+local function settleFarm(farm, list, dh, skipping)
+	local hut = farm.hut
+	local sheepMax = #farm.blocks * C.SHEEP_PER_BLOCK
 	local tm, fm = farm.troughModel, farm.feederModel
 	local water = tm and (tm:GetAttribute("Water") or 0) or 0
 	local hay = fm and (fm:GetAttribute("Hay") or 0) or 0
 	local count = 0
 	local income, satSum = 0, 0
-	-- доход идёт первым SheepMax овцам — по порядку, в каком они зашли
-	local list = {}
-	for s in pairs(seen) do table.insert(list, s) end
-	table.sort(list, function(a, b) return (farm.sheep[a] or math.huge) < (farm.sheep[b] or math.huge) end)
 	local waterPct = water / C.TROUGH_MAX * 100
 	for _, s in ipairs(list) do
 		count += 1
@@ -1363,7 +1369,7 @@ local function tickFarm(farm, dt, dh)
 			hay = math.max(0, hay - C.EAT_HAY * dh)
 		end
 		-- пасётся на траве своего блока — наедается сама (клип Graze ставит её ИИ)
-		if s:GetAttribute("Clip") == "Graze" and sat < C.EAT_UNTIL then
+		if not skipping and s:GetAttribute("Clip") == "Graze" and sat < C.EAT_UNTIL then
 			local b = blockAt(farm, s.PrimaryPart.Position)
 			local g = b and C.GRAZE_GAIN[b:GetAttribute("Soil")]
 			if g then sat += g * dh end
@@ -1372,6 +1378,10 @@ local function tickFarm(farm, dt, dh)
 		s:SetAttribute("Satiety", math.floor(sat * 10 + 0.5) / 10)
 		local hyd = math.clamp((s:GetAttribute("Hydration") or 70) - C.HYDRATION_DRAIN * dh, 0, 100)
 		s:SetAttribute("Hydration", math.floor(hyd * 10 + 0.5) / 10)
+		if skipping and hyd < C.SEEK_WATER_BELOW and tm and (tm:GetAttribute("Water") or 0) >= 1 then
+			_G.SheepDrank(s)
+			hyd = s:GetAttribute("Hydration")
+		end
 		local inc = count <= sheepMax and C.sheepIncome(s:GetAttribute("Level"), sat, hyd) or 0
 		setAttr(s, "IncomePerHour", math.floor(inc * 10 + 0.5) / 10)   -- десятые: овца даёт около 2 в час
 		income += inc
@@ -1389,10 +1399,7 @@ local function tickFarm(farm, dt, dh)
 	-- бонус выжившего на работе (+50% прибыли фермы и т.п.)
 	income = income * (1 + (hut:GetAttribute("IncomeBonus") or 0))
 	-- уровень домика (BuildingLevels, табличка улучшения): ×1 / ×1,5 / ×2 / ×3
-	do
-		local BL = require(game:GetService("ReplicatedStorage"):WaitForChild("BuildingLevels"))
-		income = income * (BL.Mults[hut:GetAttribute("Level") or 0] or 1)
-	end
+	income = income * (BL.Mults[hut:GetAttribute("Level") or 0] or 1)
 	local stored = (hut:GetAttribute("StoredCoins") or 0) + income * dh
 	hut:SetAttribute("StoredCoins", stored)
 
@@ -1401,8 +1408,8 @@ local function tickFarm(farm, dt, dh)
 	--[[ ⚠️ ЗАРПЛАТА — ТОЛЬКО ПОКА НА ФЕРМЕ ЕСТЬ ОВЦЫ. Без овец ферма не
 	     зарабатывает ни монеты, и уже через игровой час фермер уходил в долг и
 	     бастовал — новый дом без овец всегда стоял с бастующим фермером. ]]
-	if worker and farm.payHour ~= math.floor(Lighting.ClockTime) then
-		if farm.payHour ~= nil and count > 0 then
+	if worker and (skipping or farm.payHour ~= math.floor(Lighting.ClockTime)) then
+		if (skipping or farm.payHour ~= nil) and count > 0 then
 			local debt = worker:GetAttribute("Debt") or 0
 			local want = farmWage(farm) + debt
 			if stored >= want then
@@ -1416,7 +1423,7 @@ local function tickFarm(farm, dt, dh)
 			worker:SetAttribute("Debt", math.ceil(debt))
 			hut:SetAttribute("WorkerDebt", math.ceil(debt))
 		end
-		farm.payHour = math.floor(Lighting.ClockTime)
+		if not skipping then farm.payHour = math.floor(Lighting.ClockTime) end
 	end
 	-- долг гасится из хранилища, как только там появились деньги
 	if worker and (worker:GetAttribute("Debt") or 0) > 0 and stored >= worker:GetAttribute("Debt") then
@@ -1438,9 +1445,12 @@ local function tickFarm(farm, dt, dh)
 		if payer and _G.SpendPirate(payer, debtNow) then
 			worker:SetAttribute("Debt", 0)
 			hut:SetAttribute("WorkerDebt", 0)
-			print(("%s зарплата фермеру %d — с баланса %s (в хранилище фермы не хватило)"):format(LOG, debtNow, payer.Name))
+			if not skipping then
+				print(("%s зарплата фермеру %d — с баланса %s (в хранилище фермы не хватило)"):format(LOG, debtNow, payer.Name))
+			end
 		end
 	end
+	if skipping then return end -- табличка обновится на ближайшем живом тике
 	-- когда следующая выплата (реальное время): по скорости часов
 	if worker and farm.clockRate and farm.clockRate > 0 then
 		local left = (math.floor(Lighting.ClockTime) + 1 - Lighting.ClockTime) / farm.clockRate
@@ -1465,6 +1475,23 @@ local function tickFarm(farm, dt, dh)
 
 	setAttr(hut, "HasTrough", tm ~= nil)
 	setAttr(hut, "HasFeeder", fm ~= nil)
+end
+
+local function tickFarm(farm, dt, dh)
+	local list = refreshFarm(farm, dt)
+	if list then settleFarm(farm, list, dh, false) end
+end
+
+-- За время синхронного расчёта овцы не перемещаются. Обходим плот один раз,
+-- дальше каждый шаг — ровно одна граница часа, без подмены живого payHour.
+_G.PrepareRaftFarmSkip = function()
+	local herds = {}
+	for hut, farm in pairs(farms) do
+		if hut.Parent then herds[farm] = refreshFarm(farm, 0) end
+	end
+	return function()
+		for farm, list in pairs(herds) do settleFarm(farm, list, 1, true) end
+	end
 end
 
 -- ═══════════ жизнь дома ═══════════

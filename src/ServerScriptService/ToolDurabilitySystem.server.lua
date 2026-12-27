@@ -5,7 +5,7 @@
 	исчезает, игроку уходит уведомление.
 
 	Обычный инструмент изнашивается по Tool.Activated. Крюк — только по
-	подтверждённому сервером улову, один раз за весь заброс.
+	подтверждённому сервером улову. Топоры и острога — при принятии атаки.
 
 	Что изнашивается и с каким запасом — в ReplicatedStorage.ToolDurability.
 ]]
@@ -16,6 +16,8 @@ local SoundService      = game:GetService("SoundService")
 local Debris            = game:GetService("Debris")
 
 local ToolDurability = require(ReplicatedStorage:WaitForChild("ToolDurability"))
+local AxeTools = require(ReplicatedStorage:WaitForChild("AxeTools"))
+local WeaponUse = require(script.Parent:WaitForChild("WeaponUse"))
 local HookStats = require(ReplicatedStorage.OceanGear.HookStats)
 local AssetFind      = require(ReplicatedStorage:WaitForChild("AssetFind"))
 
@@ -124,6 +126,7 @@ local function breakTool(tool)
 	tool:Destroy()
 	playBreakSound(material, pos)
 end
+WeaponUse.configure(ToolDurability, breakTool)
 
 local function spend(tool)
 	local cur = tool:GetAttribute(ToolDurability.ATTR_CUR)
@@ -157,7 +160,7 @@ local function initTool(tool)
 		tool:SetAttribute(ToolDurability.ATTR_CUR, tool:GetAttribute(ToolDurability.ATTR_MAX))
 	end
 
-	if HookStats[tool.Name] or hooked[tool] then return end
+	if tool.Name == "Harpoon" or AxeTools.isAxe(tool) or HookStats[tool.Name] or hooked[tool] then return end
 	hooked[tool] = true
 	tool.Activated:Connect(function() spend(tool) end)
 end

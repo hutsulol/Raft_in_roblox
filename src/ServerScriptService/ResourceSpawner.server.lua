@@ -267,6 +267,11 @@ local function collect(player, m, owner, net)
 		d.claiming = nil
 	end
 	if total > 0 then
+		-- Один объект на крюке, даже если бочку разбирают за несколько раз.
+		if owner and not d.questCaught and _G.OnQuestEvent then
+			d.questCaught = true
+			pcall(_G.OnQuestEvent, player, "hook:landed", 1)
+		end
 		gearRemote:FireClient(player, "Pickup", kind, pos, total, d.slot ~= nil, d.contents and given)
 		if remaining == 0 and _G.AddStrengthXP then _G.AddStrengthXP(player, 1) end
 		if _G.OnQuestResource then

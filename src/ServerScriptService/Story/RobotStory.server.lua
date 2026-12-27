@@ -18,16 +18,10 @@ storyEvent.OnServerEvent:Connect(function(player, action)
 	-- Distance check: player must be near the Robot
 	local raft = workspace:FindFirstChild("Raft")
 	local robot = raft and raft:FindFirstChild("Robot")
-	if robot then
-		local char = player.Character
-		if not char or not char:FindFirstChild("HumanoidRootPart") then return end
-		local robotPart = robot:IsA("Model")
-			and (robot.PrimaryPart or robot:FindFirstChildWhichIsA("BasePart", true))
-			or robot
-		if robotPart and (char.HumanoidRootPart.Position - robotPart.Position).Magnitude > 20 then
-			return
-		end
-	end
+	if not robot then return end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local robotPart = robot:IsA("Model") and (robot.PrimaryPart or robot:FindFirstChildWhichIsA("BasePart", true)) or robot
+	if not root or not robotPart:IsA("BasePart") or not ((root.Position - robotPart.Position).Magnitude <= 20) then return end
 
 	-- Mark quest done (attribute replicates to client automatically)
 	player:SetAttribute("RobotQuest1Done", true)

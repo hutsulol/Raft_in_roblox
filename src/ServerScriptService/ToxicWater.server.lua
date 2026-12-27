@@ -2,6 +2,7 @@ local Players = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 
 local Config = require(rs:WaitForChild("WeaponUpgradeConfig"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 local DAMAGE_PERCENT = 0.10  -- 10% of max health per second
 local CHECK_INTERVAL = 1
@@ -257,14 +258,15 @@ local function damageHumanoid(humanoid, rootPart, player)
 		end
 		if tick() - waterTimes[humanoid] >= WATER_GRACE then
 			local damage = humanoid.MaxHealth * DAMAGE_PERCENT
-			humanoid:TakeDamage(damage)
-
 			if player then
+				damageWithSource(humanoid, damage, "ядовитая вода")
 				waterHitCounts[player] = (waterHitCounts[player] or 0) + 1
 				if waterHitCounts[player] >= RADIATION_HIT_THRESHOLD then
 					waterHitCounts[player] = 0
 					applyRadiation(player)
 				end
+			else
+				humanoid:TakeDamage(damage)
 			end
 		end
 	else

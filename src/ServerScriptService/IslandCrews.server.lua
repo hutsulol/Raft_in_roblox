@@ -35,6 +35,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace         = game:GetService("Workspace")
 
+local Garrison = require(script.Parent:WaitForChild("IslandGarrison"))
 local Defs = require(ReplicatedStorage:WaitForChild("PirateIslandDefs"))
 
 local LOG = "[Острова]"
@@ -351,6 +352,7 @@ local function enlist(enemies, post, cfg, tpl, marker)
 	else
 		placeAt(npc, marker)
 	end
+	Garrison.arm(npc)
 	npc.Parent = enemies
 	return npc
 end
@@ -460,31 +462,6 @@ local function spawnPrisoners(island, spec)
 	return placed
 end
 
--- ⚠️ КЛЕТКУ ОТКРЫВАЕТ ВЫБИТЫЙ ГАРНИЗОН, КЛЮЧА НЕТ.
--- Условие то же, что у зачистки (пустая папка Enemies), чтобы два правила не
--- разъехались. Само открытие, лица и выход наружу делает штатный
--- _G.FreePrisoners из PirateIsland — второй такой же код здесь не нужен.
-local function watchGarrison(island)
-	task.spawn(function()
-		while island.Parent do
-			task.wait(1)
-			if island:GetAttribute("PrisonersFreed") then return end
-			local enemies = island:FindFirstChild(Defs.ENEMIES_FOLDER)
-			if enemies then
-				local alive = 0
-				for _, npc in ipairs(enemies:GetChildren()) do
-					local hum = npc:IsA("Model") and npc:FindFirstChildWhichIsA("Humanoid", true)
-					if hum and hum.Health > 0 then alive += 1 end
-				end
-				if alive == 0 and typeof(_G.FreePrisoners) == "function" then
-					pcall(_G.FreePrisoners, island)
-					return
-				end
-			end
-		end
-	end)
-end
-
 -- ═══════════ заселение ═══════════
 
 local done = setmetatable({}, { __mode = "k" })
@@ -492,6 +469,9 @@ local done = setmetatable({}, { __mode = "k" })
 local function setupIsland(island)
 	local spec = ISLANDS[island.Name]
 	if not spec or done[island] then return end
+	if spec.prisoners and (island:GetAttribute("PrisonersFreed") or island:GetAttribute("Cleared")) then
+		Garrison.open(island)
+	end
 	if island:GetAttribute("Cleared") then return end   -- из сейва, уже зачищен: гарнизона нет
 	done[island] = true
 
@@ -506,8 +486,8 @@ local function setupIsland(island)
 	end
 
 	local placed, routes = spawnGarrison(island, spec)
-	local caged = spawnPrisoners(island, spec)
-	if caged > 0 then watchGarrison(island) end
+	local caged = not island:GetAttribute("PrisonersFreed") and spawnPrisoners(island, spec) or 0
+	Garrison.watch(island, Defs.ENEMIES_FOLDER, spec.prisoners ~= nil)
 
 	if spec.glassToPlastic then
 		local n = 0

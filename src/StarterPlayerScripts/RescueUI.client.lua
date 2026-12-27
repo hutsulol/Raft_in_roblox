@@ -5,6 +5,7 @@ local RS = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local Hud = require(RS:WaitForChild("HudScale"))
+local Pad = require(RS:WaitForChild("GamepadInput"))
 local remote = RS:WaitForChild("RescueAction")
 local me = Players.LocalPlayer
 local FONT = Font.new(Font.fromEnum(Enum.Font.Nunito).Family, Enum.FontWeight.Heavy)
@@ -40,12 +41,29 @@ make("UIScale", { Scale = Hud.isPhone() and 0.75 or 1 }, panel)
 local title = label(panel, 0, 36, 30)
 local count = label(panel, 36, 62, 58)
 local note = label(panel, 98, 52, 19)
-local act = button(panel, 156, 200, Color3.fromHex("3B3F4D"))
-local mode
+local act = button(panel, 156, 246, Color3.fromHex("3B3F4D"))
+local mode, holding
 act.Activated:Connect(function() remote:FireServer(mode) end)
 UIS.InputBegan:Connect(function(input, busy)
-	if not busy and mode == "drop" and input.KeyCode == Enum.KeyCode.X then remote:FireServer("drop") end
+	if busy then return end
+	local padB = input.KeyCode == Enum.KeyCode.ButtonB
+	if mode == "drop" and (input.KeyCode == Enum.KeyCode.X or padB) then
+		remote:FireServer("drop")
+	elseif mode == "giveup" and padB then
+		local press = {}
+		holding = press
+		local char = me.Character
+		task.delay(1, function()
+			if holding == press and mode == "giveup" and me.Character == char then
+				holding = nil
+				remote:FireServer("giveup")
+			end
+		end)
+	end
 end)
+UIS.InputEnded:Connect(function(input) if input.KeyCode == Enum.KeyCode.ButtonB then holding = nil end end)
+UIS.WindowFocusReleased:Connect(function() holding = nil end)
+UIS.GamepadDisconnected:Connect(function() holding = nil end)
 
 -- Dead запрещает владелец персонажа, то есть этот клиент
 local function bind(char)
@@ -88,7 +106,10 @@ end
 
 local function hasBed()
 	local raft = workspace:FindFirstChild("Raft")
-	return raft ~= nil and raft:FindFirstChild("Bed") ~= nil
+	for _, bed in raft and raft:GetChildren() or {} do
+		if bed.Name == "Bed" and not bed:GetAttribute("Broken") then return true end
+	end
+	return false
 end
 
 local since = 0
@@ -112,11 +133,11 @@ Run.Heartbeat:Connect(function(dt)
 		if prompt then prompt.Enabled = false end
 		shade.Visible, act.Visible = true, state ~= "bed"
 		mode = state ~= "bed" and "giveup" or nil
-		act.Text = "Сдаться"
+		act.Text = Pad.active() and "Сдаться (держи B 1 с)" or "Сдаться"
 		local left = char:GetAttribute("RescueLeft") or 0
 		if state == "carried" or state == "bed" then
 			title.Text, count.TextColor3 = "Кровь остановлена", GREEN
-			count.Text = state == "bed" and "Спасён" or left .. " с"
+			count.Text = state == "bed" and "Лечение" or left .. " с"
 			note.Text = state == "bed" and "Приходишь в себя" or "Друг зажал рану и несёт тебя к кровати. Время стоит"
 		else
 			title.Text = state == "water" and "Ты без сознания в воде" or "Кровотечение"
@@ -128,6 +149,7 @@ Run.Heartbeat:Connect(function(dt)
 		title.Text, count.Text = "Ты несёшь: " .. friend, ""
 		note.Text = hasBed() and "Донеси до кровати на плоту. Пока несёшь, кровь не идёт"
 			or "На плоту нет кровати! Нужна кровать, чтобы спасти друга"
-		act.Text = UIS.KeyboardEnabled and "Положить (X)" or "Положить"
+		act.Text = Pad.active() and "Положить (B)" or UIS.KeyboardEnabled and "Положить (X)" or "Положить"
 	end
+	if mode ~= "giveup" then holding = nil end
 end)

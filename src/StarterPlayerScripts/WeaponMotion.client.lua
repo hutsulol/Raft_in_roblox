@@ -157,7 +157,7 @@ local function update(player, dt)
 		s.aiming = aiming
 		if aiming then play(player, "SpearDraw") elseif s.clip == "SpearDraw" then s.clip, s.from, s.fade = nil, s.pose, 0 end
 	end
-	local out = tool:GetAttribute("Out") == true
+	local out = kind == "spear" and char:GetAttribute("HarpoonOut") == true
 	if out and not s.clip then play(player, "SpearHaul")
 	elseif not out and s.clip == "SpearHaul" then play(player, "SpearCatch") end
 

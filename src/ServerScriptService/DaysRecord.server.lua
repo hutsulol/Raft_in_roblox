@@ -154,6 +154,14 @@ _G.GetRunDays = function(player)
 	return survivedBy(player, currentDay())
 end
 
+-- Skipped гасит рекорд только до перезахода. Сдвигаем и точку отсчёта,
+-- чтобы в daysSurvived при сохранении не попали тестовые сутки.
+_G.ExcludeSkippedDays = function(count)
+	for player, day in pairs(joinDay) do
+		joinDay[player] = day + count
+	end
+end
+
 --[[ ⚠️ СЧЁТЧИК ДНЕЙ БЕРЁМ ЧУЖОЙ, СВОЙ НЕ ЗАВОДИМ.
      ReplicatedStorage.DayCount ведёт DayNightCircle.server.lua — он один
      знает, когда день сменился. Второй счётчик неизбежно разъехался бы с

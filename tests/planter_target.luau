@@ -86,6 +86,9 @@ function world:Raycast(origin, _, params)
 	return {Instance = wall}
 end
 local objects = {}
+local aim = luau.load(fs.readFile("src/ReplicatedStorage/InteractionAim.lua"), {environment = {
+	Enum = Enum, RaycastParams = {new = function() return {} end},
+}})()
 luau.load(fs.readFile("src/StarterPlayerScripts/PlanterInteract.client.lua"), {environment = {
 	game = {GetService = function(_, name) return services[name] end}, workspace = world,
 	Instance = {new = function(kind) objects[kind] = {} return objects[kind] end},
@@ -94,6 +97,7 @@ luau.load(fs.readFile("src/StarterPlayerScripts/PlanterInteract.client.lua"), {e
 	require = function(name)
 		if name == "GamepadInput" then return {active = function() return last == Enum.UserInputType.Gamepad1 end} end
 		if name == "PlanterTarget" then return Target end
+		if name == "InteractionAim" then return aim end
 		if name == "HudDock" then return {keepAbove = function() end} end
 	end,
 }})()

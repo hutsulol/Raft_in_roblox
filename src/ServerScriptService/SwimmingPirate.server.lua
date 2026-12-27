@@ -1,11 +1,5 @@
 -- SwimmingPirate.server.lua
--- Boarding swimmers: ReplicatedStorage.Swimming_Hero NPCs surface from UNDER the water
--- around the raft, swim after it, leap aboard, and attack the nearest player.
---   • Spawn submerged → rise smoothly so they're seen emerging from the sea (not popping in).
---   • Each picks a RANDOM one of the model's swim animations.
---   • They chase the moving raft, board with a jump, then hunt the player on deck.
--- Movement is kinematic (we drive the anchored HumanoidRootPart) so it's smooth on the
--- force-driven raft; the rig stays unanchored so the swim animation poses it.
+-- Пловцы и охранники с катеров. В воде и на дуге ведём корень, на палубе — Humanoid.
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +8,9 @@ local RunService        = game:GetService("RunService")
 local EnemyHealthBar    = require(ReplicatedStorage:WaitForChild("EnemyHealthBar"))
 local WaterSpawn        = require(ReplicatedStorage:WaitForChild("WaterSpawn"))
 local AssetFind         = require(ReplicatedStorage:WaitForChild("AssetFind"))
+local HarpoonFlight     = require(ReplicatedStorage:WaitForChild("HarpoonFlight"))
+
+local Brain = require(script.Parent:WaitForChild("BoarderBrain"))
 
 local TEMPLATE          = "Swimming_Hero"
 local SPAWN_INTERVAL    = 30     -- seconds between spawn attempts
@@ -24,38 +21,107 @@ local SPAWN_MARGIN      = 100    -- how far BEYOND the raft's edge they surface 
 local SUBMERGE_DEPTH    = 7      -- spawn this far UNDER the water, then rise
 local EMERGE_TIME       = 1.3    -- seconds to rise from underwater to the surface
 local SWIM_Y_OFFSET     = 1      -- swim with the head/shoulders above water (so it's visible)
-local SWIM_SPEED        = 10     -- cruise: чуть быстрее плота (~8 ст/с), догоняет даже сзади
-local SPRINT_SPEED      = 15     -- speeds up CLOSE to the raft, to close the last gap and climb aboard
-local SPRINT_NEAR       = 15     -- within this gap to the raft's edge → sprint (so it can board)
-local SPRINT_HYST       = 6      -- hysteresis band so the mode can't flicker at the boundary
-local BOARD_MARGIN      = 1      -- only boards once within 1 stud of the nearest Raft_part
-local BOARD_TIME        = 0.55   -- jump duration
-local BOARD_FORWARD     = 5      -- studs onto the deck the jump carries them (lands near the edge)
-local BOARD_HEIGHT      = 6      -- jump arc height
-local BOARD_REACH       = 4      -- if it hugs within (this + BOARD_MARGIN) of the edge for BOARD_STICK, board anyway
-local BOARD_STICK       = 0.45   -- seconds hugging the edge before it jumps on regardless (so it ALWAYS climbs on)
-local DECK_RISE         = 3      -- deck height above the raft's PrimaryPart
-local WALK_SPEED        = 10     -- chase-the-player speed on deck (было 14 — медленнее игрока, можно кайтить)
-local ATTACK_DIST       = 5      -- melee reach
+local SWIM_SPEED        = Brain.SWIM_SPEED
+local BOARD_TIME        = Brain.BOARD_TIME
+local SPRINT_SPEED      = 15
+local WALK_SPEED        = Brain.WALK_SPEED
 local ATTACK_DAMAGE     = 12
-local ATTACK_INTERVAL   = 1.3    -- seconds between hits
 local OBSTACLE_HP       = 120    -- HP on first hit; at ATTACK_DAMAGE (12) that's ~10 hits to destroy
 local OBSTACLE_REACH    = 3.5    -- a wall/building this close in its path gets smashed instead of blocking it
 local PIRATE_HP         = 100
 local GIB_SPEED         = 32     -- on death the corpse parts fly this fast, away from the attacker
 local GIB_UP            = 16     -- + an upward kick
 local PIRATE_DROP       = 2      -- Pirate coins dropped on death
--- Under-raft safety: a BOARDED pirate (real physics, CanCollide on) that slips UNDER the raft
--- shoves the buoyancy spring and makes the raft bounce unnaturally. If one ends up inside the
--- raft's footprint AND clearly below the water line, kill it — stop its collision, fling it down,
--- remove it. ВАЖНО: проверка работает ТОЛЬКО после посадки на плот (boarded). Плывущего/
--- заходящего пирата (он ещё в воде, у поверхности) она НЕ трогает — иначе он пропадал, не
--- запрыгнув. Порог глубины увеличен, чтобы срабатывало «реально под водой», а не «в воде».
-local UNDER_INSET       = 1.5    -- shrink the raft footprint test inward (studs)
-local UNDER_DEPTH       = 4      -- this far below the water line + inside footprint = «реально под плотом» (было 2)
-local UNDER_CHECK       = 0.15   -- seconds between under-raft checks
-local EJECT_DOWN        = 120    -- studs/s downward fling when ejected
-local EJECT_REMOVE      = 1      -- seconds before the ejected pirate is removed
+-- На рассвете отзываем и пловцов, и бывших охранников. По одному состоянию
+-- на модель, в том числе после повторного захода из воды.
+local active, serial, dawn = {}, 0, 0
+local grace = setmetatable({}, { __mode = "k" })
+local function watchPlayer(player)
+	local function protect(char)
+		grace[char] = os.clock() + Brain.GRACE
+		char:GetAttributeChangedSignal("RescueState"):Connect(function()
+			if not char:GetAttribute("RescueState") then grace[char] = os.clock() + Brain.GRACE end
+		end)
+	end
+	player.CharacterAdded:Connect(protect)
+	if player.Character then protect(player.Character) end
+end
+Players.PlayerAdded:Connect(watchPlayer)
+for _, player in Players:GetPlayers() do watchPlayer(player) end
+
+_G.DismissSwimmingPirates = function()
+	dawn += 1
+	for model in active do model:SetAttribute("Retreat", true) end
+end
+
+local function raftParams(raft)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { raft }
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	return params
+end
+
+-- Луч по настоящему настилу, включая модели клеток. Ящики, мачты и
+-- надстройки не расширяют палубу до габаритной коробки всего плота.
+local function floorAt(raft, params, pos, depth)
+	if not raft then return nil end
+	local hit = workspace:Raycast(pos, -Vector3.yAxis * depth, params)
+	if not hit then return nil end
+	local root = hit.Instance
+	while root.Parent and root.Parent ~= raft do root = root.Parent end
+	local name = root.Name:lower()
+	if name == "raft_part" or name == "net_part" or name == "raft_floor_upper" or root == raft.PrimaryPart then
+		return root, hit.Position
+	end
+	return nil
+end
+
+local function candidates(raft, params, now, swimming)
+	local list = {}
+	local function add(char, sentry)
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = root and char:FindFirstChildOfClass("Humanoid")
+		if not hum or not char:IsDescendantOf(workspace) then return end
+		local tool = char:GetAttribute("HarpoonAim") and char:FindFirstChild("Harpoon")
+		local aiming = tool and tool:IsA("Tool") and not char:GetAttribute("HarpoonOut")
+		if swimming and not aiming then return end
+		table.insert(list, {
+			id = char, hum = hum, pos = root.Position, hp = hum.Health, sentry = sentry,
+			rescue = char:GetAttribute("RescueState"),
+			protected = now < (grace[char] or 0) or char:FindFirstChildOfClass("ForceField") ~= nil,
+			aiming = aiming, look = root.CFrame.LookVector,
+			deck = not swimming and hum:GetState() ~= Enum.HumanoidStateType.Swimming
+				and floorAt(raft, params, root.Position, 7) ~= nil,
+		})
+	end
+	for _, player in Players:GetPlayers() do add(player.Character, false) end
+	if not swimming then
+		local watch = workspace:FindFirstChild("RaftWatch")
+		local sentries = watch and watch:FindFirstChild("Rebels")
+		if sentries then
+			for _, ally in sentries:GetChildren() do add(ally, true) end
+		end
+	end
+	return list
+end
+
+-- Предупреждение видно и у моделей без загруженного клипа удара.
+local function warning(hrp)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Замах"
+	gui.Size = UDim2.fromOffset(40, 44)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	gui.AlwaysOnTop, gui.Enabled = true, false
+	local mark = Instance.new("TextLabel")
+	mark.Size = UDim2.fromScale(1, 1)
+	mark.BackgroundTransparency = 1
+	mark.Text, mark.Font, mark.TextScaled = "!", Enum.Font.GothamBlack, true
+	mark.TextColor3, mark.TextStrokeTransparency = Color3.fromRGB(255, 164, 40), 0
+	mark.Parent, gui.Parent = gui, hrp
+	return gui
+end
 
 local function lerp(a, b, t) return a + (b - a) * t end
 
@@ -85,14 +151,14 @@ local function ensureHumanoid(model)
 		hum = Instance.new("Humanoid")
 		hum.Parent = rig
 	end
-	hum.MaxHealth = PIRATE_HP
 	-- ⚠️ ЗДОРОВЬЕ ВЫСТАВЛЯЕМ ТОЛЬКО ОДИН РАЗ ЗА ЖИЗНЬ.
 	-- Конвейер перезапускается, когда пират сваливается за борт и плывёт назад —
 	-- и на каждом перезапуске он лечился до полного. Из-за этого горящий уходил
 	-- тушиться в море и возвращался как новенький, обнулив весь нанесённый урон.
 	if not model:GetAttribute("HpInit") then
 		model:SetAttribute("HpInit", true)
-		hum.Health = PIRATE_HP
+		hum.MaxHealth = math.min(model:GetAttribute("BoarderHP") or PIRATE_HP, HarpoonFlight.KILL_UNDER)
+		hum.Health = hum.MaxHealth
 	end
 	hum.BreakJointsOnDeath = false
 	local hrp = rig:FindFirstChild("HumanoidRootPart") or hum.RootPart
@@ -188,6 +254,7 @@ local function setupPirate(pirate)
 		end
 	end
 	pcall(function() pirate.PrimaryPart = hrp end)
+	if hrp:CanSetNetworkOwnership() then hrp:SetNetworkOwner(nil) end
 	hum.EvaluateStateMachine = false -- stop the Humanoid's default states fighting our tracks
 	hum.AutoRotate = false
 	-- never flip into water/swim physics — on/near the deck it must walk like on land
@@ -199,6 +266,8 @@ local function setupPirate(pirate)
 	local function gib()
 		if gibbed or hum.Health > 0 then return end
 		gibbed = true
+		active[pirate] = nil
+		if pirate:GetAttribute("Retreat") then pirate:Destroy() return end
 		local pos = hrp.Position
 		local plr = nearestPlayer(pos)
 		-- fling away from the attacker (damage from the front → gibs fly backward)
@@ -211,6 +280,8 @@ local function setupPirate(pirate)
 		away = (away.Magnitude > 0.1) and away.Unit or Vector3.new(0, 0, 1)
 		local bar = pirate:FindFirstChild("PirateHP", true)
 		if bar then bar:Destroy() end
+		local mark = hrp:FindFirstChild("Замах")
+		if mark then mark:Destroy() end
 		-- break the rig into gibs that fly off + spin, then clean up
 		for _, j in ipairs(pirate:GetDescendants()) do
 			if j:IsA("Motor6D") or j:IsA("Weld") or j:IsA("WeldConstraint") then j:Destroy() end
@@ -245,8 +316,9 @@ end
 -- aim the root horizontally along `dir` while keeping height `y`
 local function faceMove(hrp, x, y, z, dir)
 	local p = Vector3.new(x, y, z)
+	dir = Vector3.new(dir.X, 0, dir.Z)
 	if dir.Magnitude > 0.01 then
-		hrp.CFrame = CFrame.lookAt(p, p + Vector3.new(dir.X, 0, dir.Z).Unit)
+		hrp.CFrame = CFrame.lookAt(p, p + dir.Unit)
 	else
 		hrp.CFrame = CFrame.new(p) * (hrp.CFrame - hrp.CFrame.Position)
 	end
@@ -306,75 +378,54 @@ local function runPirate(pirate, waterY, startOnDeck)
 	if not hum or not hrp then pirate:Destroy(); return end
 	local swimY = waterY + SWIM_Y_OFFSET
 
-	-- under-raft watchdog: if the pirate gets stuck under the raft, kill it (see UNDER_* config).
-	-- `boarded` включается только ПОСЛЕ посадки на плот — до этого (пока плывёт/заходит) пирата
-	-- не убиваем, даже если он на миг оказался в воде под кромкой плота.
-	local ejected = false
-	local boarded = false
-	-- ⚠️ ВЫБРОС ИЗ-ПОД ПЛОТА ОТКЛЮЧЁН (UNDER_EJECT_ENABLED = false).
-	-- Это вторая, СОБСТВЕННАЯ копия той же логики, что была в RaftUnderGuard:
-	-- пират, оказавшийся ниже воды в габаритах плота, отправлялся вниз и
-	-- удалялся. После переделки плота зона считается неверно (габаритная коробка
-	-- берётся вместе с мачтами и монолитом, а waterY — от старой геометрии), и
-	-- пираты «тонули» на подходе, не добравшись до борта.
-	-- Отключение RaftUnderGuard эту копию не выключало — она живёт здесь.
-	local UNDER_EJECT_ENABLED = false
-	task.spawn(function()
-		local Debris = game:GetService("Debris")
-		while UNDER_EJECT_ENABLED and pirate.Parent and not ejected do
-			task.wait(UNDER_CHECK)
-			if hum.Health <= 0 then break end
-			local r = workspace:FindFirstChild("Raft")
-			if r and r.PrimaryPart then
-				local cf, size = r:GetBoundingBox()
-				local lp = cf:PointToObjectSpace(hrp.Position)
-				local insideXZ = math.abs(lp.X) <= size.X * 0.5 - UNDER_INSET
-					and math.abs(lp.Z) <= size.Z * 0.5 - UNDER_INSET
-				if boarded and insideXZ and hrp.Position.Y < waterY - UNDER_DEPTH then
-					ejected = true -- makes alive() false → the AI loops below stop driving the rig
-					local bar = pirate:FindFirstChild("PirateHP", true)
-					if bar then bar:Destroy() end
-					-- stop shoving the raft instantly, then send it straight down and clear it
-					for _, d in ipairs(pirate:GetDescendants()) do
-						if d:IsA("BasePart") then
-							d.CanCollide = false
-							d.AssemblyLinearVelocity = Vector3.new(0, -EJECT_DOWN, 0)
-						end
-					end
-					Debris:AddItem(pirate, EJECT_REMOVE)
-				end
-			end
-		end
-	end)
+	local state = active[pirate]
+	if not state then
+		serial += 1
+		state = { id = serial }
+		active[pirate] = state
+		pirate.Destroying:Once(function() active[pirate] = nil end)
+	end
+	state.phase, state.pos, state.near = "swim", hrp.Position, 0
+	state.pending, state.target = nil, nil
 
 	task.spawn(function()
 		local function raft() return workspace:FindFirstChild("Raft") end
 		local function raftPart() local r = raft(); return r and r.PrimaryPart end
 		local function raftCenter() return (_G.GetRaftCenter and _G.GetRaftCenter()) or (raftPart() and raftPart().Position) end
-		-- the closest point on the NEAREST Raft_part to `from`, recomputed every call (no cache,
-		-- no cross-script _G) so it re-fixes on a newly-built piece the instant you place one
-		local function nearestRaftPoint(from)
-			local r = raft()
-			if not r then return nil end
-			local best, bestD
-			for _, p in ipairs(r:GetChildren()) do
-				if p:IsA("BasePart") and p.Name:lower() == "raft_part" then -- case-insensitive
-					local lp = p.CFrame:PointToObjectSpace(from)
-					local h = p.Size * 0.5
-					local wp = p.CFrame:PointToWorldSpace(Vector3.new(
-						math.clamp(lp.X, -h.X, h.X), math.clamp(lp.Y, -h.Y, h.Y), math.clamp(lp.Z, -h.Z, h.Z)))
-					local d = (wp - from).Magnitude
-					if not bestD or d < bestD then best, bestD = wp, d end
-				end
+		local params = raftParams(raft())
+		local function nearestRaftPoint(pos)
+			-- ShipCombat учитывает модели Raft_part и отсекает отломанные детали.
+			if _G.GetRaftNearestPoint then
+				local p = _G.GetRaftNearestPoint(pos)
+				if p then return p end
 			end
-			if best then return best end
-			-- no part matched by name → nearest point on the raft's bounding-box EDGE (still an
-			-- edge, NEVER the centre) so it always heads to a side, not the middle
-			local cf, size = r:GetBoundingBox()
-			local lp = cf:PointToObjectSpace(from)
-			local h = size * 0.5
-			return cf:PointToWorldSpace(Vector3.new(
-				math.clamp(lp.X, -h.X, h.X), math.clamp(lp.Y, -h.Y, h.Y), math.clamp(lp.Z, -h.Z, h.Z)))
+			-- Пока кэш кораблей не готов, не выбираем курс под центр плота.
+			local r = raft()
+			local nearest, distance = nil, math.huge
+			local function consider(tile)
+				local cf, size
+				if tile:IsA("BasePart") then cf, size = tile.CFrame, tile.Size
+				elseif tile:IsA("Model") then cf, size = tile:GetBoundingBox()
+				else return end
+				local q, h = cf:PointToObjectSpace(pos), size * .5
+				local p = cf:PointToWorldSpace(Vector3.new(math.clamp(q.X, -h.X, h.X),
+					math.clamp(q.Y, -h.Y, h.Y), math.clamp(q.Z, -h.Z, h.Z)))
+				local d = (p-pos).Magnitude
+				if d < distance then nearest, distance = p, d end
+			end
+			for _, tile in r:GetChildren() do
+				if tile.Name:lower() == "raft_part" then consider(tile) end
+			end
+			if not nearest then consider(r.PrimaryPart) end
+			return nearest
+		end
+		local function context(rp, now, swimming)
+			state.pos = hrp.Position
+			return {
+				players = candidates(rp.Parent, params, now, swimming),
+				others = active, now = now, frame = rp.CFrame,
+				roll = pirate:GetAttribute("Tutorial") and 1 or math.random(), signRoll = math.random(),
+			}
 		end
 		-- HP bar above a damaged building — only appears once it drops below full (buildings
 		-- don't regen, so it stays until destroyed)
@@ -422,7 +473,7 @@ local function runPirate(pirate, waterY, startOnDeck)
 			end
 			if root.Parent ~= raftModel then return nil end
 			local n = root.Name:lower()
-			if n == "raft_part" then return nil end                       -- the floor
+			if root == raftModel.PrimaryPart or n == "raft_part" or n == "raft_floor_upper" or n == "net_part" then return nil end
 			if n:find("board") or n:find("community") then return nil end -- protect the community board
 			-- ⚠️ НЕПРИКАСАЕМЫЕ: топливный бак и ремонтная станция.
 			-- Их ломать нельзя — без бака встают огнемёт и катера, без станции
@@ -433,18 +484,6 @@ local function runPirate(pirate, waterY, startOnDeck)
 			if root:GetAttribute("Broken") then return nil end -- already smashed + falling
 			return root
 		end
-		-- the breakable on-deck building right in the pirate's path along `dir`, or nil
-		local function obstacleInFront(dir)
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			local excl = { pirate }
-			for _, pl in ipairs(Players:GetPlayers()) do if pl.Character then table.insert(excl, pl.Character) end end
-			params.FilterDescendantsInstances = excl
-			local res = workspace:Raycast(hrp.Position, dir * OBSTACLE_REACH, params)
-			if not res or not res.Instance then return nil end
-			if res.Instance:FindFirstAncestor(TEMPLATE) then return nil end -- another pirate
-			return buildingRootOf(res.Instance)
-		end
 		-- smash a building: gives it HP on the first hit, shows its bar, removes it at 0
 		local function damageObstacle(root, dmg)
 			local hp = (root:GetAttribute("ObstacleHP") or OBSTACLE_HP) - dmg
@@ -454,13 +493,6 @@ local function runPirate(pirate, waterY, startOnDeck)
 				root:SetAttribute("ObstacleHP", hp)
 				showObstacleHP(root, hp, OBSTACLE_HP)
 			end
-		end
-		local alive = function() return pirate.Parent and hum.Health > 0 and not ejected end
-		local function raftRadius() -- approx horizontal half-size, so we stop at the near edge
-			local r = raft()
-			if not r then return 14 end
-			local _, size = r:GetBoundingBox()
-			return math.max(size.X, size.Z) * 0.5
 		end
 		-- swap the active animation between phases (swim → jump → walk → attack)
 		local current
@@ -481,13 +513,13 @@ local function runPirate(pirate, waterY, startOnDeck)
 		local function play(track, looped, clipName)
 			if useClips then
 				local name = clipName or "MeleeIdle"
-				if pirate:GetAttribute("Clip") ~= name then
+				if looped == false or pirate:GetAttribute("Clip") ~= name then
 					pirate:SetAttribute("Clip", name)
 					pirate:SetAttribute("ClipT", workspace:GetServerTimeNow())
 				end
 				return
 			end
-			if not track or current == track then return end
+			if not track or (current == track and looped ~= false) then return end
 			if current then current:Stop(0.15) end
 			current = track
 			track.Looped = looped ~= false
@@ -496,125 +528,146 @@ local function runPirate(pirate, waterY, startOnDeck)
 		end
 		play(tracks.swim or tracks.walk, true, "MeleeRun") -- SWIM the whole approach; only walks once aboard
 
-		-- 1) EMERGE — rise from underwater to the surface, drifting toward the raft
+		local function retreat(jumping)
+			local mark = hrp:FindFirstChild("Замах")
+			if mark then mark.Enabled = false end
+			-- На палубе убегает с обычными столкновениями, в воде отплывает.
+			-- Удаление без смерти и наград, даже если борт закрыт стеной.
+			if jumping then
+				-- Не вести корень сквозь настил вниз при рассвете в середине дуги.
+				for _, part in pirate:GetDescendants() do
+					if part:IsA("BasePart") and part ~= hrp then part.CanCollide = true end
+				end
+				hum.EvaluateStateMachine = true
+			end
+			local started = os.clock()
+			while pirate.Parent and hrp.Parent and hum.Health > 0 do
+				local dt = RunService.Heartbeat:Wait()
+				if not pirate.Parent or not hrp.Parent or hum.Health <= 0 then break end
+				local pos = hrp.Position
+				if hum.EvaluateStateMachine and pos.Y < swimY and not floorAt(raft(), params, pos, 5) then
+					hum.EvaluateStateMachine = false
+					for _, part in pirate:GetDescendants() do
+						if part:IsA("BasePart") then part.CanCollide = false end
+					end
+				end
+				local action, away, p = Brain.withdraw(pos, raftCenter() or pos, swimY,
+					os.clock() - started, dt, hum.EvaluateStateMachine)
+				if action == "remove" then break end
+				if action == "run" then
+					play(tracks.walk, true, "MeleeRun")
+					hum:Move(away)
+				else
+					play(tracks.swim, true, "MeleeRun")
+					faceMove(hrp, p.X, p.Y, p.Z, away)
+				end
+			end
+			if pirate.Parent and hum.Health > 0 then pirate:Destroy() end
+			active[pirate] = nil
+		end
+
+		local function alive()
+			if not pirate.Parent or not hrp.Parent or hum.Health <= 0 then
+				active[pirate] = nil
+				return false
+			end
+			local jumping = state.phase == "jump"
+			if not Brain.retreat(pirate:GetAttribute("Retreat"), state) then return true end
+			retreat(jumping)
+			return false
+		end
+
+		-- Выныриваем постепенно. Если плот успел накрыть пловца, сначала
+		-- выплываем за край, не поднимая корень сквозь настил.
 		local t, startY = 0, hrp.Position.Y
-		while t < EMERGE_TIME and alive() and not startOnDeck do
+		local function escape(pos, dt)
+			local above = workspace:Raycast(pos, Vector3.yAxis * math.max(5, swimY-pos.Y+3), params)
+			if not above then return false end
+			local away = (pos - (raftCenter() or pos)) * Vector3.new(1, 0, 1)
+			away = away.Magnitude > .1 and away.Unit or Vector3.zAxis
+			local p = pos + away * (SPRINT_SPEED * dt)
+			faceMove(hrp, p.X, pos.Y, p.Z, away)
+			return true
+		end
+		while t < EMERGE_TIME and not startOnDeck do
 			local dt = RunService.Heartbeat:Wait()
-			t += dt
-			local rp = raftPart()
+			if not alive() then return end
+			if not raftPart() then pirate:Destroy() return end
 			local pos = hrp.Position
-			local c = raftCenter()
-			local dir = (c and (c - pos)) or hrp.CFrame.LookVector
-			dir = Vector3.new(dir.X, 0, dir.Z)
-			dir = (dir.Magnitude > 0.01) and dir.Unit or Vector3.new(0, 0, 1)
-			local step = dir * (SWIM_SPEED * 0.4 * dt)
+			if escape(pos, dt) then continue end
+			t += dt
+			local delta = ((nearestRaftPoint(pos) or pos) - pos) * Vector3.new(1, 0, 1)
+			local dir = delta.Magnitude > .01 and delta.Unit or Vector3.zAxis
+			local step = dir * math.clamp(delta.Magnitude - 2, 0, SWIM_SPEED * .4 * dt)
 			faceMove(hrp, pos.X + step.X, lerp(startY, swimY, math.min(t / EMERGE_TIME, 1)), pos.Z + step.Z, dir)
 		end
 
-		-- 2) SWIM — head for the raft and stop at its near EDGE (it boards the raft itself,
-		-- it doesn't beeline to the player). It only hunts the player after boarding.
-		local sprinting = false
-		local nearT = 0 -- time spent hugging the edge → board even if it can't nail the last stud
-		while alive() and not startOnDeck do
+		-- Проверяем дугу до прыжка, затем каждый шаг в текущей системе плота.
+		local body = Vector3.new(1.6, 4.6, 1.6)
+		local function blocked(from, to)
+			return (to-from).Magnitude > .001 and workspace:Blockcast(CFrame.new(from), body, to-from, params)
+		end
+		local function landing(rp, pos, edge)
+			local aim = Brain.landing(pos, edge, raftCenter() or rp.Position, edge.Y)
+			local tile, top = floorAt(rp.Parent, params, aim + Vector3.yAxis * 8, 14)
+			if not tile then return nil end
+			local land = top + Vector3.yAxis * 3.5
+			if Brain.occupied(state, land, active, rp.CFrame) then return nil end
+			local prev = pos
+			for i = 1, 8 do
+				local nextPos = Brain.jump(pos, land, BOARD_TIME * i/8)
+				if blocked(prev, nextPos) then return nil end
+				prev = nextPos
+			end
+			return land
+		end
+
+		local ctx
+		while not startOnDeck do
 			local dt = RunService.Heartbeat:Wait()
-			local rp = raftPart()
-			if not rp then break end
-			local pos = hrp.Position
-			-- head to the NEAREST point ON the raft (its whole bounding box — any shape/size,
-			-- tracked as you build) and stop BOARD_MARGIN short of that edge.
-			local near = nearestRaftPoint(pos) or raftCenter() or rp.Position
-			local toNear = Vector3.new(near.X - pos.X, 0, near.Z - pos.Z)
-			local gap = toNear.Magnitude - BOARD_MARGIN
-			if gap <= 0 then break end -- reached the raft's edge → board
-			-- can't always nail the last stud on a moving raft; if it's hugged the edge a moment,
-			-- jump aboard anyway so it ALWAYS climbs on, even right up against the edge
-			if gap < BOARD_REACH then nearT += dt else nearT = 0 end
-			if nearT > BOARD_STICK then break end
-			local dir = (toNear.Magnitude > 0.01) and toNear.Unit or Vector3.new(0, 0, 1)
-			-- обход островов: не плывём сквозь сушу к плоту (пока не у самого борта)
-			if gap > BOARD_REACH then
-				dir = WaterSpawn.steer(pos, dir, 16, { pirate, raftPart() and raftPart().Parent })
-			end
-			-- Chase the raft's REAL current position (no prediction → can't end up under it).
-			-- Speed UP when CLOSE so it can close the final gap on a moving raft and climb on;
-			-- cruise (slower, killable) while still approaching. Hysteresis so it can't flicker.
-			if gap < SPRINT_NEAR then sprinting = true
-			elseif gap > SPRINT_NEAR + SPRINT_HYST then sprinting = false end
-			-- АДАПТИВНЫЙ КРУИЗ: держим постоянную скорость СБЛИЖЕНИЯ, а не свою — игрок
-			-- веслом может развернуть плот в любой момент. Плот идёт НАВСТРЕЧУ пирату →
-			-- тот притормаживает (сближение не взрывное); плот убегает → догоняет быстрее.
-			local speed
-			if sprinting then
-				speed = SPRINT_SPEED
-			else
-				local rv = rp.AssemblyLinearVelocity
-				-- dir·скорость плота: >0 — плот удаляется, <0 — идёт навстречу
-				local raftAway = Vector3.new(rv.X, 0, rv.Z):Dot(dir)
-				speed = math.clamp(SWIM_SPEED + raftAway, 3, 16)
-			end
-			if current then current:AdjustSpeed(speed / SWIM_SPEED) end -- match the walk anim to speed
-			local move = math.min(speed * dt, gap) -- stop at the edge, never swim under
-			faceMove(hrp, pos.X + dir.X * move, swimY, pos.Z + dir.Z * move, dir)
-		end
-
-		-- 3) BOARD — leap from the water onto the deck (arc) with the jump animation
-		-- ⚠️ ГОРЯЩИЙ НА ПАЛУБУ НЕ ЛЕЗЕТ.
-		-- Он и приплыл сюда тушиться: заберётся обратно с огнём — снова побежит
-		-- к воде, и так по кругу. Ждём в воде, пока пламя не собьётся.
-		while alive() and pirate:GetAttribute("OnFire") do
-			play(tracks.swim or tracks.walk, true, "MeleeRun")
-			task.wait(0.2)
-		end
-
-		local rp = raftPart()
-		if rp and alive() and not startOnDeck then
-			play(tracks.jump, false, "Fire_Shake")
-			local startPos = hrp.Position
-			local c = nearestRaftPoint(startPos) or raftCenter() or rp.Position -- board toward the nearest piece, not centre
-			local toC = Vector3.new(c.X - startPos.X, 0, c.Z - startPos.Z)
-			local dir = (toC.Magnitude > 0.01) and toC.Unit or Vector3.new(0, 0, 1)
-			-- land point stored in the raft's frame so the jump tracks the MOVING deck
-			-- (otherwise it lands where the deck used to be → behind/under the raft)
-			local landLocal = rp.CFrame:PointToObjectSpace(startPos + dir * BOARD_FORWARD)
-			local bt = 0
-			while bt < BOARD_TIME and alive() do
-				local dt = RunService.Heartbeat:Wait()
-				bt += dt
-				local a = math.min(bt / BOARD_TIME, 1)
-				local now = raftPart() or rp
-				local land = now.CFrame:PointToWorldSpace(landLocal)
-				local deckY = now.Position.Y + DECK_RISE
-				local y = lerp(startPos.Y, deckY, a) + BOARD_HEIGHT * math.sin(a * math.pi)
-				local faceDir = Vector3.new(land.X - hrp.Position.X, 0, land.Z - hrp.Position.Z)
-				faceMove(hrp, lerp(startPos.X, land.X, a), y, lerp(startPos.Z, land.Z, a),
-					faceDir.Magnitude > 0.01 and faceDir or dir)
-			end
-		end
-
-		-- ⚠️ СТАВИМ ЕГО НА ПАЛУБУ ДО ВКЛЮЧЕНИЯ ФИЗИКИ.
-		-- Прыжок кончается у самой кромки, и стоило включить столкновения, как
-		-- тело задевало борт и сваливалось ПОД плот — оттуда оно потом долго
-		-- выкарабкивалось. Луч вниз находит настил, и мы садим пирата ровно на
-		-- него; не нашёл (перелетел за борт) — оставляем как есть, доплывёт.
-		do
-			local params = RaycastParams.new()
-			params.FilterType = Enum.RaycastFilterType.Exclude
-			params.FilterDescendantsInstances = { pirate }
-			local from = hrp.Position + Vector3.new(0, 14, 0)
-			local hit = workspace:Raycast(from, Vector3.new(0, -40, 0), params)
-			if hit and hit.Instance and hit.Instance:IsDescendantOf(workspace) then
-				local deck = hit.Instance:FindFirstAncestor("Raft") and hit.Position or nil
-				if deck then
-					hrp.CFrame = CFrame.new(deck + Vector3.new(0, 3.5, 0)) * (hrp.CFrame - hrp.CFrame.Position)
+			if not alive() then return end
+			local rp, pos = raftPart(), hrp.Position
+			if not rp then pirate:Destroy() return end
+			if escape(pos, dt) then continue end
+			local near = nearestRaftPoint(pos)
+			local delta = (near - pos) * Vector3.new(1, 0, 1)
+			if not ctx or os.clock() - ctx.now >= .1 then ctx = context(rp, os.clock(), true) end
+			state.pos = pos
+			local step, speed = Brain.approach(state, dt, delta, rp.AssemblyLinearVelocity, function(dir)
+				return WaterSpawn.steer(pos, dir, 16, { pirate, rp.Parent })
+			end, ctx)
+			if not step then
+				local land = not pirate:GetAttribute("OnFire") and landing(rp, pos, near)
+				if land then
+					state.phase = "jump"
+					play(tracks.jump, false, "Fire_Shake")
+					local from, to = rp.CFrame:PointToObjectSpace(pos), rp.CFrame:PointToObjectSpace(land)
+					state.landing = to
+					local elapsed, previous = 0, from
+					while elapsed < BOARD_TIME do
+						local frame = RunService.Heartbeat:Wait()
+						if not alive() then return end
+						if rp ~= raftPart() then break end
+						elapsed += frame
+						local a, b = rp.CFrame:PointToWorldSpace(from), rp.CFrame:PointToWorldSpace(to)
+						local p = Brain.jump(a, b, elapsed)
+						if blocked(rp.CFrame:PointToWorldSpace(previous), p) then break end
+						faceMove(hrp, p.X, p.Y, p.Z, b - a)
+						previous = rp.CFrame:PointToObjectSpace(p)
+					end
+					break -- после прерывания дуги падает физически
 				end
+				-- У стены ищем свободную клетку вдоль борта, следуя за поворотом плота.
+				step = Brain.alongEdge(delta, rp:GetVelocityAtPosition(near), dt)
+				speed = SWIM_SPEED
 			end
-			for _, d in ipairs(pirate:GetDescendants()) do
-				if d:IsA("BasePart") then
-					d.AssemblyLinearVelocity = Vector3.zero
-				end
-			end
+			if current then current:AdjustSpeed(speed / SWIM_SPEED) end
+			faceMove(hrp, pos.X + step.X, swimY, pos.Z + step.Z, step)
 		end
-
+		if not alive() then return end
+		state.phase, state.pos, state.landing = "deck", hrp.Position, nil
+		local deck = raftPart()
+		if deck then hrp.AssemblyLinearVelocity = deck:GetVelocityAtPosition(hrp.Position) end
 		-- once aboard, switch to REAL physics so it walks the deck, collides with walls,
 		-- and rides the moving raft like the player (uncollide/kinematic was for the water only)
 		for _, d in ipairs(pirate:GetDescendants()) do
@@ -626,7 +679,6 @@ local function runPirate(pirate, waterY, startOnDeck)
 		hum.EvaluateStateMachine = true
 		hum.AutoRotate = true
 		hum.WalkSpeed = WALK_SPEED
-		boarded = true -- теперь (и только теперь) сторож под-плотом может его убрать
 
 		-- ⚠️ ПАДАТЬ И ЛЕЖАТЬ ЕМУ НЕЛЬЗЯ.
 		-- После жёсткой посадки Humanoid уходил в FallingDown и не поднимался
@@ -637,29 +689,6 @@ local function runPirate(pirate, waterY, startOnDeck)
 			hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 			hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
 			hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end)
-
-		-- ⚠️ СТОРОЖ «ПОД ПЛОТОМ»: ВЫТАЛКИВАЕМ НАВЕРХ, А НЕ УБИВАЕМ.
-		-- Заплыв под плот, он упирался в него телом, и плот вставал колом (тот же
-		-- эффект, из-за которого когда-то отключили RaftUnderGuard). Проверяем
-		-- габарит и глубину: оказался внутри и ниже палубы — ставим на настил.
-		task.spawn(function()
-			while alive() and pirate.Parent do
-				task.wait(0.3)
-				local r = workspace:FindFirstChild("Raft")
-				local rp3 = r and r.PrimaryPart
-				if rp3 then
-					local cf, size = r:GetBoundingBox()
-					local lp = cf:PointToObjectSpace(hrp.Position)
-					local inside = math.abs(lp.X) <= size.X * 0.5 and math.abs(lp.Z) <= size.Z * 0.5
-					local deckY = rp3.Position.Y + DECK_RISE
-					if inside and hrp.Position.Y < deckY - 3 then
-						hrp.CFrame = CFrame.new(hrp.Position.X, deckY + 3, hrp.Position.Z)
-							* (hrp.CFrame - hrp.CFrame.Position)
-						hrp.AssemblyLinearVelocity = Vector3.zero
-					end
-				end
-			end
 		end)
 
 		-- ⚠️ ЧЕМ ОН БЬЁТ. Клип удара выбираем по тому, что у него в руках: с
@@ -684,107 +713,84 @@ local function runPirate(pirate, waterY, startOnDeck)
 		end
 		local WALK_CLIP = hasGun and "PistolWalk" or "MeleeRun"
 
-		-- 4) ATTACK — walk after the nearest player (Humanoid physics), melee on a cooldown
-		local lastAtk, lockedObst, obstSeen = 0, nil, 0
-		local overboard = false
-		local inWaterFor = 0   -- сколько подряд он в воде за бортом
-		while alive() do
+		local mark = hrp:FindFirstChild("Замах") or warning(hrp)
+		local inWaterFor, elapsed = 0, 0
+		while true do
 			local dt = RunService.Heartbeat:Wait()
-			local rp2 = raftPart()
-			local plr = nearestPlayer(hrp.Position)
-			local char = plr and plr.Character
-			local target = char and char:FindFirstChild("HumanoidRootPart")
-			-- A closer sentry can intercept a boarder on deck.
-			local watch = workspace:FindFirstChild("RaftWatch")
-			local sentries = watch and watch:FindFirstChild("Rebels")
-			if sentries then
-				local best = target and math.min(28, (target.Position-hrp.Position).Magnitude) or 28
-				for _, ally in sentries:GetChildren() do
-					local root = ally:FindFirstChild("HumanoidRootPart")
-					local hp = ally:FindFirstChildOfClass("Humanoid")
-					if root and hp and hp.Health > 0 then
-						local range = (root.Position-hrp.Position).Magnitude
-						if range < best then best, char, target = range, ally, root end
-					end
-				end
+			if not alive() then return end
+			elapsed += dt
+			if elapsed < .08 then continue end
+			local rp, pos = raftPart(), hrp.Position
+			if not rp then pirate:Destroy() return end
+			local floor = floorAt(rp.Parent, params, pos, 5)
+			inWaterFor = not floor and pos.Y <= waterY + 1.5 and inWaterFor + elapsed or 0
+			elapsed = 0
+			if inWaterFor >= .8 then
+				mark.Enabled = false
+				local wy = waterSurfaceAt(pos.X, pos.Z, waterY, { pirate, rp.Parent })
+				runPirate(pirate, wy, false)
+				return
 			end
-
-			-- ⚠️ ГОРИТ — ВЕСЬ ЦИКЛ БОЯ ПРОПУСКАЕМ.
-			-- Раньше проверка стояла только в ветке «в упор», и пока он бежал за
-			-- игроком, его MoveTo спорил с бегом к воде: тушиться он не уходил.
-			-- Теперь пока пламя на нём, им целиком распоряжается огнемёт — тот
-			-- и гонит его в океан, а погаснув, пират возвращается к абордажу.
-			if pirate:GetAttribute("OnFire") then
-				-- ничего не делаем: ни шагу, ни удара
-
-			elseif target and rp2 then
-				local deckY = rp2.Position.Y + DECK_RISE
-				local pos = hrp.Position
-				local flat = Vector3.new(target.Position.X - pos.X, 0, target.Position.Z - pos.Z)
-				local dist = flat.Magnitude
-				local dir = (dist > 0.01) and flat.Unit or hrp.CFrame.LookVector
-				if dist > ATTACK_DIST then
-					local obst = obstacleInFront(dir)
-					if obst and obst.Parent then lockedObst, obstSeen = obst, os.clock() end
-					-- keep smashing the locked obstacle across brief raycast misses (0.3s grace);
-					-- drop it once it's broken/gone or hasn't been seen for a moment
-					local fresh = lockedObst and lockedObst.Parent and not lockedObst:GetAttribute("Broken")
-						and (os.clock() - obstSeen < 0.3)
-					if fresh then -- a wall/building blocks the path → smash through it
-						play(tracks.attack, true, attackClip())
-						hum:MoveTo(hrp.Position)
-						-- one hit per attack SWING (the anim's length) so EVERY swing lands damage
-						local swing = (tracks.attack and tracks.attack.Length > 0.1) and tracks.attack.Length or 0.7
-						if os.clock() - lastAtk > swing then
-							lastAtk = os.clock()
-							damageObstacle(lockedObst, ATTACK_DAMAGE)
+			-- Горящего ведёт огнемёт. Замах сбрасывается также при падении в воду.
+			if pirate:GetAttribute("OnFire") or not floor then
+				state.pending, state.target, mark.Enabled = nil, nil, false
+				if not pirate:GetAttribute("OnFire") then
+					-- Мог встать на ящик. Ближайшая доска прямо под ним, поэтому
+					-- ищем свободный настил сбоку, иначе MoveTo велит стоять на месте.
+					local goal = nearestRaftPoint(pos)
+					if ((goal - pos) * Vector3.new(1, 0, 1)).Magnitude < 1 then
+						goal = raftCenter() or rp.Position
+						for i = 0, 7 do
+							local angle = i * math.pi / 4
+							local p = pos + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 4
+							if floorAt(rp.Parent, params, p, 10) then goal = p break end
 						end
-					else
-						lockedObst = nil
-						play(tracks.walk, true, WALK_CLIP) -- walking toward the player
-						hum:MoveTo(target.Position) -- Humanoid pathing: collides with walls, rides the raft
 					end
-				else
-					play(tracks.attack, true, attackClip()) -- in reach → attack
-					hum:MoveTo(hrp.Position) -- hold position and swing
-					if os.clock() - lastAtk > ATTACK_INTERVAL then
-						lastAtk = os.clock()
-						local phum = char:FindFirstChildOfClass("Humanoid")
-						if phum and phum.Health > 0 then phum:TakeDamage(ATTACK_DAMAGE) end
+					play(tracks.walk, true, WALK_CLIP)
+					hum:MoveTo(goal, rp)
+				end
+				continue
+			end
+
+			local now = os.clock()
+			local world = context(rp, now, false)
+			world.floor, world.deck = floor, true
+			world.safe = function(p)
+				return floorAt(rp.Parent, params, p, 5) ~= nil
+					and floorAt(rp.Parent, params, pos:Lerp(p, .5), 5) ~= nil
+					and not workspace:Raycast(pos, p-pos, params)
+			end
+			local target = Brain.choose(pos, world.players, state, world)
+			state.target = target and target.id
+			local obstacle
+			if target then
+				local delta = target.pos - pos
+				local hit = delta.Magnitude > .01 and workspace:Raycast(pos, delta.Unit * math.min(5, delta.Magnitude), params)
+				if hit then
+					world.blocked = hit.Distance <= OBSTACLE_REACH or delta.Magnitude <= 5
+					if hit.Distance <= OBSTACLE_REACH then obstacle = buildingRootOf(hit.Instance) end
+				end
+			end
+			local swing = tracks.attack and tracks.attack.Length or .7
+			local action, value = Brain.fight(state, now, pos, target, obstacle, swing, world)
+			mark.Enabled = state.pending ~= nil
+			if action == "walk" or action == "dodge" then
+				play(tracks.walk, true, WALK_CLIP)
+				hum:MoveTo(value, rp)
+			else
+				hum:Move(Vector3.zero)
+				if action == "warn" then
+					play(tracks.attack, false, attackClip())
+				elseif action == "hit" then
+					if value == "wall" then
+						damageObstacle(obstacle, ATTACK_DAMAGE)
+					elseif value == "raft" then
+						if _G.DamageRaft then _G.DamageRaft(2) end
+					else
+						target.hum:TakeDamage(ATTACK_DAMAGE)
 					end
 				end
 			end
-
-			-- ⚠️ ОКАЗАЛСЯ В ВОДЕ — ВОЗВРАЩАЕМСЯ К ПЛАВАНИЮ, А НЕ ХОДИМ ПО НЕЙ.
-			-- На палубе он живёт обычной физикой Humanoid, а плавание у него
-			-- отключено (иначе у самой кромки он «плыл» вместо ходьбы). Стоило
-			-- ему сойти за борт — тушиться или просто оступиться, — и он шагал
-			-- по поверхности моря и не мог догнать уплывающий плот. Теперь такой
-			-- случай ловим и запускаем конвейер заново: подплыть → запрыгнуть.
-			-- ⚠️ ПЕРЕЗАПУСК ТОЛЬКО ПОСЛЕ ВЫДЕРЖКИ.
-			-- Мгновенная проверка срабатывала и когда он просто стоял у кромки:
-			-- конвейер перезапускался, пират тут же снова оказывался на палубе —
-			-- и так по кругу. Считаем, сколько он НЕПРЕРЫВНО пробыл в воде за
-			-- пределами плота, и уходим плыть только если это всерьёз.
-			if rp2 and hrp.Position.Y <= waterY + 1.5 then
-				local cf, size = raft():GetBoundingBox()
-				local lp = cf:PointToObjectSpace(hrp.Position)
-				local outside = math.abs(lp.X) > size.X * 0.5 + 1 or math.abs(lp.Z) > size.Z * 0.5 + 1
-				inWaterFor = outside and (inWaterFor + dt) or 0
-			else
-				inWaterFor = 0
-			end
-			if inWaterFor >= 0.8 then
-				overboard = true
-				break
-			end
-		end
-
-		-- сошёл за борт: снова кинематика и весь путь к плоту сначала
-		if overboard and alive() then
-			task.wait(0.2)
-			local wy = waterSurfaceAt(hrp.Position.X, hrp.Position.Z, waterY, { pirate })
-			runPirate(pirate, wy, false)
 		end
 	end)
 end
@@ -815,7 +821,8 @@ local function waveSideDir(dirOverride, spread)
 end
 
 local warned = false
-local function spawnPirate(dirOverride, hpMult)
+local function spawnPirate(dirOverride, hpMult, tutorial)
+	if activeCount() >= Brain.MAX_WAVE then return end
 	local raft = workspace:FindFirstChild("Raft")
 	local rp = raft and raft.PrimaryPart
 	if not rp then return end
@@ -852,6 +859,8 @@ local function spawnPirate(dirOverride, hpMult)
 
 	local pirate = template:Clone()
 	pirate.Name = TEMPLATE
+	pirate:SetAttribute("BoarderHP", PIRATE_HP * (hpMult or 1))
+	pirate:SetAttribute("Tutorial", tutorial)
 	pirate:SetAttribute("WaterImmune", true) -- they live in the sea — ToxicWater must not hurt them
 	if pirate:IsA("Model") and not pirate.PrimaryPart then
 		pirate.WorldPivot = CFrame.new(pirate:GetBoundingBox().Position)
@@ -861,14 +870,6 @@ local function spawnPirate(dirOverride, hpMult)
 	pcall(function() pirate:PivotTo(CFrame.lookAt(startPos, Vector3.new(center.X, startPos.Y, center.Z))) end)
 	pirate.Parent = workspace
 	runPirate(pirate, waterY)
-	-- tougher on later nights: WaveDirector passes an HP multiplier (the HP bar reads MaxHealth live)
-	if hpMult and hpMult ~= 1 then
-		local hum = pirate:FindFirstChildWhichIsA("Humanoid", true)
-		if hum then
-			hum.MaxHealth = PIRATE_HP * hpMult
-			hum.Health = hum.MaxHealth
-		end
-	end
 	return pirate -- WaveDirector tracks wave participants until they're all dead
 end
 
@@ -883,7 +884,7 @@ task.spawn(function()
 end)
 
 -- wave control: WaveDirector spawns a swimmer on demand from a chosen side (continuous loop above stays off)
-_G.SpawnSwimmingPirate = function(dir, hpMult) return spawnPirate(dir, hpMult) end
+_G.SpawnSwimmingPirate = spawnPirate
 
 -- ЧУЖОЙ НПС СТАНОВИТСЯ АБОРДАЖНИКОМ.
 -- Охранник с горящего катера прыгает в море — и дальше ему нужен ровно этот
@@ -895,6 +896,7 @@ _G.SpawnSwimmingPirate = function(dir, hpMult) return spawnPirate(dir, hpMult) e
 _G.SwimBoarderFrom = function(model)
 	if typeof(model) ~= "Instance" or not model:IsA("Model") then return false end
 	if model:GetAttribute("Boarding") then return false end
+	local started = dawn
 	model:SetAttribute("Boarding", true)
 	model:SetAttribute("WaterImmune", true)
 
@@ -928,26 +930,7 @@ _G.SwimBoarderFrom = function(model)
 		-- ПОПАЛ ПРЯМО НА ПЛОТ? Тогда плыть некуда — сразу в бой.
 		-- ⚠️ ПРОВЕРЯЕМ ДО ПОСТАНОВКИ НА ВОДУ, иначе сами же стащим его с палубы.
 		local raft = workspace:FindFirstChild("Raft")
-		local onDeck = false
-		if raft and hrp.Position.Y > waterY + 1 then
-			local cf, size = raft:GetBoundingBox()
-			local lp = cf:PointToObjectSpace(hrp.Position)
-			onDeck = math.abs(lp.X) <= size.X * 0.5 and math.abs(lp.Z) <= size.Z * 0.5
-		end
-
-		-- ⚠️ СТАВИМ ЕГО НА ПОВЕРХНОСТЬ И ГАСИМ СКОРОСТЬ.
-		-- Дальше движение кинематическое — руками двигаем корень каждый кадр, —
-		-- но до этого тело падало физикой и успевало уйти вниз. Без сброса оно
-		-- продолжало тонуть: остаточная скорость спорит с нашей постановкой, и
-		-- со стороны пират просто уходит на дно вместо того, чтобы плыть.
-		if not onDeck then
-			local center = (rp and rp.Position) or hrp.Position
-			local face = Vector3.new(center.X, waterY, center.Z)
-			local from = Vector3.new(hrp.Position.X, waterY - 1, hrp.Position.Z)
-			pcall(function()
-				model:PivotTo(CFrame.lookAt(from, (from - face).Magnitude > 1 and face or from + Vector3.new(0, 0, 1)))
-			end)
-		end
+		local onDeck = raft and floorAt(raft, raftParams(raft), hrp.Position, 5) ~= nil
 		for _, d in ipairs(model:GetDescendants()) do
 			if d:IsA("BasePart") then
 				d.AssemblyLinearVelocity = Vector3.zero
@@ -958,6 +941,7 @@ _G.SwimBoarderFrom = function(model)
 		print(("[Абордаж] охранник %s (y=%.1f, поверхность %.1f)"):format(
 			onDeck and "запрыгнул прямо на плот — сразу в бой" or "в воде — поплыл к плоту",
 			hrp.Position.Y, waterY))
+		if started ~= dawn then model:SetAttribute("Retreat", true) end
 		runPirate(model, waterY, onDeck)
 	end)
 	return true

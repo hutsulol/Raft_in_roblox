@@ -114,7 +114,7 @@ fireRemote.OnServerEvent:Connect(function(player, dir)
 	if reloadingF[tool] then return end
 	if ammo.Value <= 0 then return end
 	if lastShot[tool] and (tick() - lastShot[tool]) < COOLDOWN then return end
-	if typeof(dir) ~= "Vector3" or dir.Magnitude < 0.001 then return end
+	if typeof(dir) ~= "Vector3" or not (dir.Magnitude > 0.001 and dir.Magnitude < 1e6) then return end
 
 	lastShot[tool] = tick()
 	ammo.Value = ammo.Value - 1

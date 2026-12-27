@@ -129,9 +129,12 @@ local function sanitizeLayout(raw)
 	return clean
 end
 
-slotLayoutEvent.OnServerEvent:Connect(function(player, slotLayout)
+slotLayoutEvent.OnServerEvent:Connect(function(player, slotLayout, heldSlot)
 	if typeof(slotLayout) == "table" then
 		cachedSlotLayouts[player] = sanitizeLayout(slotLayout)
+		-- Номер выбранного стака живёт только до следующей раскладки, не в сейве.
+		local selected = type(heldSlot) == "number" and cachedSlotLayouts[player][tostring(heldSlot)]
+		player:SetAttribute("HeldCargoSlot", if selected and selected.type == "resource" then heldSlot else nil)
 		-- Reconcile pending deltas: compare layout totals against the
 		-- server's actual inventory.  If the layout is missing items
 		-- (client couldn't fit them into slotData), keep a delta so
@@ -493,9 +496,28 @@ local function collectWorldData(player)
 	}
 end
 
+-- RaftSaveApplied не ждёт фоновых задач. До их завершения перемотка могла
+-- пропустить ферму или потерять списание голода при позднем восстановлении.
+local restoring = setmetatable({}, { __mode = "k" })
+local function restoreInBackground(player, fn)
+	restoring[player] = (restoring[player] or 0) + 1
+	task.spawn(function()
+		local ok, err = pcall(fn)
+		restoring[player] -= 1
+		if not ok then error(err) end
+	end)
+end
+
+_G.RaftEconomyReady = function()
+	for _, player in Players:GetPlayers() do
+		if not player:GetAttribute("RaftSaveApplied") or (restoring[player] or 0) > 0 then return false end
+	end
+	return true
+end
+
 local function restoreWorldData(player, world)
 	if type(world) ~= "table" then return end
-	task.spawn(function()
+	restoreInBackground(player, function()
 		for _ = 1, 60 do
 			if typeof(_G.SpawnIsland) == "function" then break end
 			task.wait(0.5)
@@ -595,6 +617,7 @@ end
      У владельца — всё; у гостя — только личное (флаги, экипировка, выживание). ]]
 -- TeamLives — жизни команды (DeathPenalty): без сейва перезаход возвращал бы все три
 local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "PoisonCoveScene",
+	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
 	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus" }
 -- сюжетные метки игрока: имена из констант OutpostIsleStory (ATTR_HELP и др.)
 local PLR_FLAGS = { "RobotQuest1Done", "FreshWaterHintGiven", "WeaponPickups",
@@ -646,7 +669,7 @@ local function restoreExtras(player, e, isOwner)
 	if type(e) ~= "table" then return end
 	for k, v in pairs(e.plrFlags or {}) do pcall(function() player:SetAttribute(k, v) end) end
 	-- экипировка и выживание — когда персонаж на месте
-	task.spawn(function()
+	restoreInBackground(player, function()
 		local char = player.Character or player.CharacterAdded:Wait()
 		char:WaitForChild("Humanoid", 10)
 		task.wait(1.5)
@@ -668,12 +691,14 @@ local function restoreExtras(player, e, isOwner)
 		return
 	end
 	for k, v in pairs(e.wsFlags or {}) do pcall(function() workspace:SetAttribute(k, v) end) end
+	if _G.TeamLivesRestored then _G.TeamLivesRestored() end
 	if e.ammoCaseOpened then
 		local case = workspace:FindFirstChild("Ammo_case")
 		if case then case:Destroy(); print("[RaftSave/extra] ящик патронов уже вскрыт — убран") end
 	end
 	if e.oilMl and OilCanisterMod then
-		task.delay(2, function()
+		restoreInBackground(player, function()
+			task.wait(2)
 			local okT, tank = pcall(OilCanisterMod.findTank, workspace)
 			if okT and tank then tank:SetAttribute(OilCanisterMod.TANK_ATTR, e.oilMl) end
 		end)
@@ -890,6 +915,7 @@ end
      сохранением по таймеру и при смене экипировки, а при выходе берётся,
      если живой список оказался короче. ]]
 local lastToolsSnapshot = setmetatable({}, { __mode = "k" })
+local ToolSave = require(script.Parent:WaitForChild("ToolSave"))
 
 local function collectToolData(player)
 	local tools = {}
@@ -898,14 +924,14 @@ local function collectToolData(player)
 
 	if backpack then
 		for _, item in backpack:GetChildren() do
-			if item:IsA("Tool") and not item:GetAttribute("StarterSalvage") then
+			if ToolSave.keep(item) then
 				table.insert(tools, item.Name)
 			end
 		end
 	end
 	if char then
 		for _, item in char:GetChildren() do
-			if item:IsA("Tool") and not item:GetAttribute("StarterSalvage") then
+			if ToolSave.keep(item) then
 				table.insert(tools, item.Name)
 			end
 		end
@@ -931,6 +957,7 @@ end
 local function toolStateOf(tool)
 	local rec = { name = tool.Name, attrs = {}, cfg = {} }
 	for k, v in pairs(tool:GetAttributes()) do
+		if k == "Out" and tool.Name == "Harpoon" then continue end
 		local t = typeof(v)
 		if t == "string" or t == "number" or t == "boolean" then rec.attrs[k] = v end
 	end
@@ -947,9 +974,9 @@ local function collectToolState(player)
 	local list = {}
 	local char = player.Character
 	local bp = player:FindFirstChild("Backpack")
-	if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") and not t:GetAttribute("StarterSalvage") then table.insert(list, toolStateOf(t)) end end end
+	if bp then for _, t in ipairs(bp:GetChildren()) do if ToolSave.keep(t) then table.insert(list, toolStateOf(t)) end end end
 	if char and char.Parent then
-		for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") and not t:GetAttribute("StarterSalvage") then table.insert(list, toolStateOf(t)) end end
+		for _, t in ipairs(char:GetChildren()) do if ToolSave.keep(t) then table.insert(list, toolStateOf(t)) end end
 		lastToolsStateSnapshot[player] = list
 	else
 		local snap = lastToolsStateSnapshot[player]
@@ -983,6 +1010,13 @@ local function applyToolState(player, states)
 	return n
 end
 
+-- При передаче выход возможен раньше task.defer. Обновляем обе части
+-- резервного снимка сразу, пока персонаж ещё доступен.
+_G.RefreshToolSnapshot = function(player)
+	collectToolData(player)
+	collectToolState(player)
+end
+
 -- снимок обновляем и при смене экипировки: взял/убрал/выбросил — список свежий
 local function watchToolsOf(player)
 	local function refresh()
@@ -1002,6 +1036,20 @@ local function watchToolsOf(player)
 		if not container then return end
 		container.ChildAdded:Connect(refresh)
 		container.ChildRemoved:Connect(refresh)
+		if container:IsA("Model") then
+			-- При выходе во время броска в резервном снимке уже должен быть износ.
+			local watched = {}
+			local function watch(t)
+				if t:IsA("Tool") and not watched[t] then
+					watched[t] = t:GetAttributeChangedSignal("Durability"):Connect(refresh)
+				end
+			end
+			for _, t in container:GetChildren() do watch(t) end
+			container.ChildAdded:Connect(watch)
+			container.ChildRemoved:Connect(function(t)
+				if watched[t] then watched[t]:Disconnect() watched[t] = nil end
+			end)
+		end
 	end
 	hook(player:FindFirstChild("Backpack"))
 	player.ChildAdded:Connect(function(c) if c.Name == "Backpack" then hook(c) end end)
@@ -2101,7 +2149,9 @@ end
 
 -- ─── Restore tools ───
 local function restoreTools(player, saveData)
-	if not saveData or not saveData.tools then return end
+	if not saveData then return end
+	ToolSave.migrate(saveData)
+	if not saveData.tools then return end
 
 	local backpack = player:FindFirstChild("Backpack")
 	if not backpack then return end
@@ -2149,8 +2199,6 @@ local function restoreTools(player, saveData)
 	end
 
 	for _, toolName in saveData.tools do
-		-- мачете убрано из игры: кто его сделал, получает вместо него острогу
-		if toolName == "Machete" then toolName = "Harpoon" end
 		if placeableWeaponIcons[toolName] then
 			local tool = makePlaceholderTool(toolName, placeableWeaponIcons[toolName])
 			tool.Parent = backpack
@@ -2159,6 +2207,7 @@ local function restoreTools(player, saveData)
 			local template = AssetFind.find(toolName)
 			if template then
 				local clone = template:Clone()
+				if toolName == "Harpoon" then clone:SetAttribute("Out", nil) end
 				clone.Parent = backpack
 				print("[RaftSave] Restored tool: " .. toolName)
 			else
@@ -2268,6 +2317,8 @@ local function restoreGuest(player, ownerId, slot, sameSession)
 		print(("[RaftSave] Гость %s: вещи восстановлены (плот %d, слот %d)"):format(player.Name, ownerId, slot))
 	end
 	loadingSave[player] = nil
+	-- Передачу вещей открываем после раскладки: она уходит клиенту через полсекунды.
+	task.delay(0.6, function() player:SetAttribute("LoadingGuestItems", nil) end)
 end
 
 Players.PlayerAdded:Connect(function(player)
@@ -2356,6 +2407,7 @@ Players.PlayerAdded:Connect(function(player)
 	     текущую игру). Его вещи лежат в своём ключе по владельцу и слоту —
 	     достаём их и здесь, иначе он входит с пустыми руками. ]]
 	if teleportData and not teleportData.loadSave and playerIsRaftOwner[player] == false and teleportData.raftOwnerId then
+		player:SetAttribute("LoadingGuestItems", true)
 		loadingSave[player] = true
 		restoreGuest(player, teleportData.raftOwnerId, autosaveSlot(player, RaftShared.AUTO_SLOT), true)
 	end
@@ -2535,6 +2587,7 @@ Players.PlayerAdded:Connect(function(player)
 		     друга с пустыми руками на ровном месте. Достаточно знать, чей это
 		     плот. ]]
 		if not isOwner and saveOwnerId then
+			player:SetAttribute("LoadingGuestItems", true)
 			restoreGuest(player, saveOwnerId, saveSlot, false)
 		end
 

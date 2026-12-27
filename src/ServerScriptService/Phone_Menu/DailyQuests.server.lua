@@ -447,7 +447,8 @@ phoneMenuEvent.OnServerEvent:Connect(function(player, action)
 		s.lastSaveAt = tick()
 		task.spawn(writeSave, player.UserId, s.date, s.save)
 
-	elseif action == "resetQuests" then
+	elseif action == "resetQuests" and game:GetService("RunService"):IsStudio() then
+		-- ⚠️ Только Studio: сброс стирает и отметку о полученной награде.
 		-- DEV / testing: reroll quests as if a new day started. Wipes
 		-- current progress and generates a fresh quest list.
 		unloadForPlayer(player)

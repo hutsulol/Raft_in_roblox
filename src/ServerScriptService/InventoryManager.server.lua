@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Transfer = require(ReplicatedStorage:WaitForChild("ItemTransfer"))
 
 -- ─── Constants ───
 local MAX_STACK = 30
@@ -89,6 +90,7 @@ end
 -- ─── Per-player inventory storage ───
 local inventories = setmetatable({}, { __mode = "k" }) -- RaftSaveSystem читает и при выходе
 local loadingInventory = {}
+local leaving = setmetatable({}, { __mode = "k" })
 
 -- ─── Helper: build a fresh empty inventory table ───
 local function createEmptyInventory()
@@ -508,7 +510,7 @@ _G.HasFreeToolSlot = function(player)
 	return (unlocked - tools - stacks) > 0
 end
 
-_G.SendInventory = function(player)
+_G.SendInventory = function(player, handedSlot)
 	-- Mirror only the count of physical cargo. No second inventory or save key.
 	local inv = _G.GetInventory(player)
 	local maxSlots = getMaxResourceSlots(player)
@@ -554,7 +556,7 @@ _G.SendInventory = function(player)
 		player:SetAttribute("Haul"..kind, qty)
 		if qty <= 0 and player:GetAttribute("HeldCargo")==kind then player:SetAttribute("HeldCargo",nil) end
 	end
-	inventoryEvent:FireClient(player, inv)
+	inventoryEvent:FireClient(player, inv, handedSlot)
 end
 
 -- Inventory-add notification. Fires the "InventoryNotify" RemoteEvent
@@ -633,6 +635,55 @@ _G.RemoveResourceFromInventory = function(player, itemName, amount)
 	return toRemove
 end
 
+-- Не запускаем ленивую загрузку из обмена: GetAsync между проверкой и
+-- переносом позволил бы параллельно выбросить предмет или сохранить выход.
+_G.TransferHeldItem = function(giver, receiver, expected, index)
+	local from, to = inventories[giver], inventories[receiver]
+	if not from or not to or leaving[giver] or leaving[receiver] then return end
+	if giver.Parent ~= Players or receiver.Parent ~= Players or not Transfer.near(giver, receiver) then return end
+	for _, p in { giver, receiver } do
+		if not p:GetAttribute("RaftSaveApplied") or p:GetAttribute("LoadingGuestItems") then return end
+	end
+	local bag = receiver:FindFirstChildOfClass("Backpack")
+	if not bag then return end
+	local tool = giver.Character:FindFirstChildOfClass("Tool")
+	local unlocked = getUnlockedSlots(receiver)
+	local layout = getLayout(receiver)
+	if tool then
+		if tool ~= expected or not Transfer.canDrop(tool) then return end
+		if not Transfer.canReceiveTool(receiver, bag, tool) then return nil, nil, "У напарника уже есть такое оружие" end
+		if not _G.HasFreeToolSlot(receiver)
+			or not Transfer.fits(to, layout, unlocked, countToolSlots(receiver), nil, 1, MAX_STACK) then
+			return nil, nil, "У напарника нет места"
+		end
+		-- Один перенос исходного экземпляра вместе с Configs и атрибутами.
+		tool.Parent = bag
+		_G.RefreshToolSnapshot(giver)
+		_G.RefreshToolSnapshot(receiver)
+		return tool.Name, 1
+	end
+
+	local name = giver:GetAttribute("HeldCargo")
+	if not name or expected ~= name or not RESOURCE_SET[name] or index ~= giver:GetAttribute("HeldCargoSlot") then return end
+	local amount = Transfer.stack(getLayout(giver), index, name, from[name], getUnlockedSlots(giver), MAX_STACK)
+	if not amount then return end
+	if _G.GetInventoryCapacity(receiver, name) < amount
+		or not Transfer.fits(to, layout, unlocked, countToolSlots(receiver), name, amount, MAX_STACK) then
+		return nil, nil, "У напарника нет места для всего стака"
+	end
+
+	-- Без ожиданий, частичной выдачи или дропа излишка. Оба счётчика меняем
+	-- до сигналов и синхронизации, дельты живут до следующей раскладки.
+	from[name] -= amount
+	to[name] += amount
+	addPendingDelta(giver, name, -amount)
+	addPendingDelta(receiver, name, amount)
+	giver:SetAttribute("HeldCargo", nil)
+	_G.SendInventory(giver, index)
+	_G.SendInventory(receiver)
+	return name, amount
+end
+
 -- ═══════════════════════════════════════════════════════════════════════
 -- Player lifecycle
 -- ═══════════════════════════════════════════════════════════════════════
@@ -648,6 +699,7 @@ Players.PlayerAdded:Connect(function(player)
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	leaving[player] = true
 	saveInventory(player)
 	pendingDeltas[player] = nil
 end)

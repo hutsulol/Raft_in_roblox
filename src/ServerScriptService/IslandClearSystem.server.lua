@@ -588,8 +588,39 @@ local function sweepLost(island)
 	end
 end
 
+local IslandReward = require(script.Parent:WaitForChild("IslandReward"))
+local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
+
+local function objectivesDone(island)
+	--[[ ⚠️ ПИРАТЫ — НЕ ВСЁ. Остров зачищен, когда перебит гарнизон, ВЗОРВАНЫ все
+	     бочки вируса и ВЫЖЖЕНО всё красное поле — ровно те три ступени, что ведёт
+	     квест острова (IslandQuestSystem). Раньше баннер «Остров зачищен!» падал
+	     после последнего пирата, а поле стояло нетронутым (владелец). Имена и
+	     атрибуты те же, что у TerraceIsland: Virus_drum/Exploded, Virus_crop_sm/Burnt.
+	     Острова без бочек и поля это не задерживает: считать там нечего. ]]
+	local leftDrums, leftCrops = 0, 0
+	for _, d in ipairs(island.model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			if d.Name:sub(1, 10) == "Virus_drum" and not d:GetAttribute("Exploded") then leftDrums += 1
+			elseif (d.Name:sub(1, 13) == "Virus_crop_sm" or d.Name:sub(1, 12) == "GH_BurnCrop_")
+				and not d:GetAttribute("Burnt") then   -- префиксы как в TerraceIsland.CROP_PREFIXES
+				leftCrops += 1
+			end
+		end
+	end
+	if leftDrums > 0 or leftCrops > 0 then
+		if not island.holdLogged then
+			island.holdLogged = true
+			print(("[IslandClear] %s: гарнизон перебит, но осталось бочек %d, поля %d — жду"):format(
+				island.model.Name, leftDrums, leftCrops))
+		end
+		return false
+	end
+	return true
+end
+
 local function checkCleared(island)
-	if island.cleared or not island.armed then return end
+	if island.cleared or not island.armed or type(_G.AddVillagers) ~= "function" then return end
 	sweepLost(island)
 	local live = liveEnemyCount(island.model)
 
@@ -615,51 +646,13 @@ local function checkCleared(island)
 			(#parts > 0 and table.concat(parts, ", ") or "<пусто>")))
 	end
 
-	if live > 0 then
-		island.everHadLive = true -- остров реально был населён живыми врагами
-		return
-	end
-	-- live == 0: зачищаем ТОЛЬКО если до этого видели живых (иначе пустой / ещё не
-	-- населённый остров «зачистился» бы сам сразу при спавне).
-	if not island.everHadLive then return end
-	--[[ ⚠️ ОСТРОВ МОЖЕТ ПОПРОСИТЬ ПРИДЕРЖАТЬ ЗАЧИСТКУ.
-	     На аванпосте мало перебить гарнизон: за частоколом остаётся поле вируса,
-	     и «остров зачищен» до того, как его выжгли, — прямая ложь игроку, да ещё
-	     и с баннером и повстанцами поверх недоигранного сюжета. Сценарий острова
-	     ставит ClearHold, пока держит своё, и снимает его, когда дело сделано.
-	     Возврат БЕЗ island.cleared намеренный: следующий проход проверит снова и
-	     сам всё запустит, как только флаг снимут. ]]
-	if island.model:GetAttribute("ClearHold") == true then return end
-	--[[ ⚠️ ПИРАТЫ — НЕ ВСЁ. Остров зачищен, когда перебит гарнизон, ВЗОРВАНЫ все
-	     бочки вируса и ВЫЖЖЕНО всё красное поле — ровно те три ступени, что ведёт
-	     квест острова (IslandQuestSystem). Раньше баннер «Остров зачищен!» падал
-	     после последнего пирата, а поле стояло нетронутым (владелец). Имена и
-	     атрибуты те же, что у TerraceIsland: Virus_drum/Exploded, Virus_crop_sm/Burnt.
-	     Острова без бочек и поля это не задерживает: считать там нечего. ]]
-	local leftDrums, leftCrops = 0, 0
-	for _, d in ipairs(island.model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			if d.Name:sub(1, 10) == "Virus_drum" and not d:GetAttribute("Exploded") then leftDrums += 1
-			elseif (d.Name:sub(1, 13) == "Virus_crop_sm" or d.Name:sub(1, 12) == "GH_BurnCrop_")
-				and not d:GetAttribute("Burnt") then   -- префиксы как в TerraceIsland.CROP_PREFIXES
-				leftCrops += 1
-			end
-		end
-	end
-	if leftDrums > 0 or leftCrops > 0 then
-		if not island.holdLogged then
-			island.holdLogged = true
-			print(("[IslandClear] %s: гарнизон перебит, но осталось бочек %d, поля %d — жду"):format(
-				island.model.Name, leftDrums, leftCrops))
-		end
-		return
-	end
-	island.cleared = true
+	-- На аванпосте сюжет держит ClearHold, пока не выжжено поле.
+	local hold = island.model:GetAttribute("ClearHold") == true
+	if not IslandReward.tryClear(island, live, hold, objectivesDone) then return end
 	print("[IslandClear] " .. island.model.Name .. " зачищен — запускаю катсцену")
-	-- награда жителями: право на неё заводит СЕРВЕР здесь, клиент её только забирает
-	-- в кадре катсцены (Villagers/Currency, аудит п.3)
-	if typeof(_G.ArmIslandClearReward) == "function" then
-		pcall(_G.ArmIslandClearReward)
+	-- Общая награда всем участникам в момент зачистки, даже если катсцена не запустится.
+	for _, player in ipairs(Players:GetPlayers()) do
+		_G.AddVillagers(player, IslandReward.amount(Config.activeClassLevel(player, "survivor")))
 	end
 	-- на освободившийся остров выходят повстанцы (RebelIsland сам выждет катсцену)
 	if _G.OnIslandCleared then
@@ -695,7 +688,7 @@ local function normalizeOne(model)
 end
 
 local function setupIsland(islandModel)
-	if setupDone[islandModel] then return end
+	if setupDone[islandModel] or islandModel:GetAttribute("Cleared") == true then return end
 	local enemies = islandModel:FindFirstChild(ENEMIES_FOLDER)
 	if not enemies or not enemies:IsA("Folder") then return end
 	setupDone[islandModel] = true

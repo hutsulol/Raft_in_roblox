@@ -232,7 +232,8 @@ local function note(d)
 end
 local function loss(d,quiet)
 	screen("loss",544,366)
-	title("Вы погибли",54,53)
+	title("Вы погибли",54,d.source and 34 or 53)
+	if d.source then text(panel,"Причина гибели — "..d.source,12,99,520,30,20,ice) end
 	local rem=d.livesBefore-1
 	caption(rem==1 and "Последняя жизнь команды" or "Жизни команды",rem==1 and 334 or 208)
 	hearts(panel,d.livesTotal,rem,272,211,false,true)
@@ -255,7 +256,9 @@ local function finish(confirm,first)
 		button("Назад",44,196,200,true,function() finish(false,false) end)
 		button("Всем в лобби",260,196,296,false,leave)
 	else
-		title(offer and "Жизни закончились" or "Забег окончен",offer and 44 or 49,55)
+		local cause=data.who==player.Name and data.source
+		title(offer and "Жизни закончились" or "Забег окончен",offer and 44 or 49,cause and 34 or 55)
+		if cause then text(panel,"Причина гибели — "..cause,12,99,576,30,20,ice) end
 		text(panel,offer and "Ещё одна жизнь для всей команды" or "У команды не осталось жизней",15,128,570,38,24,ice)
 		hearts(panel,data.livesTotal,0,300,207,false,first)
 		if offer then
@@ -320,7 +323,7 @@ remote.OnClientEvent:Connect(function(d)
 		if state=="lobby" or state=="failed" or state=="over" or state=="confirm" then return end
 		if d.who~=player.Name then
 			if state=="loss" then
-				d.previous,d.respawnAt=data.previous,data.respawnAt
+				d.previous,d.respawnAt,d.source=data.previous,data.respawnAt,data.source
 			elseif not state then note(d) return
 			else return end
 		else

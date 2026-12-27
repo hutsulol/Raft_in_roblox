@@ -21,8 +21,17 @@ local WHITE, RED = Color3.new(1, 1, 1), Color3.fromHex("FF4A3D")
 _G.HarpoonAiming, _G.HarpoonPitch = false, 0
 
 -- ── облик в руках ───────────────────────────────────────
+local function show(tool)
+	local handle = tool:FindFirstChild("Handle")
+	local look = handle and handle:FindFirstChild("HarpoonLook")
+	local out = tool.Parent and tool.Parent:GetAttribute("HarpoonOut")
+	for _, p in tool:GetDescendants() do
+		if p:IsA("BasePart") then p.Transparency = (out or (look and p ~= look)) and 1 or 0 end
+	end
+end
 local function dress(tool)
-	if not (tool:IsA("Tool") and tool.Name == Model.NAME) or tool:GetAttribute("Dressed") then return end
+	if not (tool:IsA("Tool") and tool.Name == Model.NAME) then return end
+	if tool:GetAttribute("Dressed") then show(tool) return end
 	local handle = tool:WaitForChild("Handle", 5)
 	if not handle then return end
 	tool:SetAttribute("Dressed", true)
@@ -34,18 +43,15 @@ local function dress(tool)
 		w.Part0, w.Part1, w.C0, w.Parent = handle, look, offset, look
 		look.Parent = handle
 	end
-	local function show()
-		local out = tool:GetAttribute("Out") == true
-		for _, p in tool:GetDescendants() do
-			if p:IsA("BasePart") then p.Transparency = (out or (look and p ~= look)) and 1 or 0 end
-		end
-	end
-	show()
-	tool:GetAttributeChangedSignal("Out"):Connect(show)
+	show(tool)
 end
 local function watchPlayer(p)
 	local function char(c)
 		c.ChildAdded:Connect(dress)
+		c:GetAttributeChangedSignal("HarpoonOut"):Connect(function()
+			local t = c:FindFirstChild(Model.NAME)
+			if t then show(t) end
+		end)
 		for _, t in c:GetChildren() do task.spawn(dress, t) end
 	end
 	p.CharacterAdded:Connect(char)
@@ -106,7 +112,9 @@ local function sound(at, id, pitch, volume)
 end
 local SWISH, THUD = "rbxasset://sounds/swordslash.wav", "rbxasset://sounds/swordlunge.wav"
 fx.OnClientEvent:Connect(function(what, p, ...)
-	if what == "fly" then
+	if not p then return end
+	if what == "clear" then clear(p)
+	elseif what == "fly" then
 		local from, vel, t0 = ...
 		local s = make(p)
 		s.mode, s.from, s.vel, s.t0 = "fly", from, vel, t0
@@ -187,18 +195,19 @@ local mark = Instance.new("Highlight")
 mark.FillTransparency, mark.OutlineColor, mark.FillColor, mark.Enabled, mark.Parent = .75, RED, RED, false, gui
 
 local held, touch, thrownAt, stabAt, sentAt, sentPitch = nil, false, 0, 0, 0, nil
-local goal, victim
+local goal, victim, finger
 local function tool()
 	local c = me.Character
 	local h = c and c:FindFirstChildOfClass("Humanoid")
 	local t = c and c:FindFirstChild(Model.NAME)
-	if t and t:IsA("Tool") and h and h.Health > 0 and not h.Sit then return t, c, h, c:FindFirstChild("HumanoidRootPart") end
+	local root = c and c:FindFirstChild("HumanoidRootPart")
+	if t and t:IsA("Tool") and root and h and h.Health > 0 and not h.Sit then return t, c, h, root end
 	return nil
 end
 local function stopAim()
-	if _G.HarpoonAiming then action:FireServer("aim", false) end
+	if held then action:FireServer("aim", false) end
 	_G.HarpoonAiming = false
-	held = nil
+	held, finger, goal, victim = nil, nil, nil, nil
 	for _, p in pips do p.Transparency = 1 end
 	mark.Enabled = false
 	local h = me.Character and me.Character:FindFirstChildOfClass("Humanoid")
@@ -207,16 +216,16 @@ local function stopAim()
 end
 local function stab()
 	local t = tool()
-	if not t or t:GetAttribute("Out") or os.clock() - stabAt < .62 then return end
+	if not t or t.Parent:GetAttribute("HarpoonOut") or os.clock() - stabAt < .62 then return end
 	stabAt = os.clock()
 	_G.PlayWeaponMotion("SpearStab")
-	t:Activate()
 	action:FireServer("stab")
 end
-local function press(isTouch)
+local function press(touchInput)
 	local t = tool()
-	if not t or t:GetAttribute("Out") or held or os.clock() - thrownAt < .4 then return end
-	held, touch = os.clock(), isTouch
+	if not t or t.Parent:GetAttribute("HarpoonOut") or held or os.clock() - thrownAt < .4 then return end
+	held, touch, finger = os.clock(), touchInput ~= nil, touchInput
+	action:FireServer("draw")
 end
 local function letGo()
 	if not held then return end
@@ -230,21 +239,19 @@ local function letGo()
 	if t and goal then
 		thrownAt = os.clock()
 		_G.PlayWeaponMotion("SpearThrow")
-		t:Activate()
 		action:FireServer("throw", goal, victim)
 	end
 	stopAim()
 end
 UIS.InputBegan:Connect(function(input, busy)
 	if busy or input.UserInputType == Enum.UserInputType.Touch then return end
-	if Pad.isPrimary(input) then press(false) end
+	if Pad.isPrimary(input) then press() end
 end)
 UIS.InputEnded:Connect(function(input)
-	if input.UserInputType ~= Enum.UserInputType.Touch and Pad.isPrimary(input) then letGo() end
+	if input == finger or (not touch and input.UserInputType ~= Enum.UserInputType.Touch and Pad.isPrimary(input)) then letGo() end
 end)
 UIS.TouchTapInWorld:Connect(function(_, busy) if not busy and not held then stab() end end)
-button.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch then press(true) end end)
-button.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch then letGo() end end)
+button.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.Touch then press(i) end end)
 UIS.WindowFocusReleased:Connect(function() if held then stopAim() end end)
 
 local params = RaycastParams.new()

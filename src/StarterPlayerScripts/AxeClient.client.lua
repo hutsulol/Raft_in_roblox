@@ -12,9 +12,11 @@ local swingRemote = ReplicatedStorage:WaitForChild("AxeSwing")
 -- при 0.55 быстрые клики перезапускали анимацию замаха, не дав ей доиграть.
 local COOLDOWN = 0.8
 local COMBO = { "AxeSlash", "AxeBack", "AxeChop" }
+local hooked = setmetatable({}, { __mode = "k" })
 
 local function hookAxe(tool)
-	if not (tool:IsA("Tool") and tool.Name:match("^Axe")) then return end
+	if hooked[tool] or not (tool:IsA("Tool") and tool.Name:match("^Axe")) then return end
+	hooked[tool] = true
 
 	local lastSwing, lastHit, step = 0, 0, 0
 

@@ -1,12 +1,8 @@
 --[[
 	ПИРАТЫ ЛАГЕРЯ: поведение и анимации.
 
-	ДВА РАЗНЫХ БОЯ, а не один на всех — это и была главная претензия к первой версии:
-	  • СТРЕЛОК (револьвер) держит дистанцию: подходит на 60 студов, ближе 28 не
-	    лезет, стреляет с проверкой линии огня. Урон, вспышка и звук — те же, что у
-	    экипажа катеров, чтобы выстрел везде звучал одинаково.
-	  • САБЛЯ идёт вплотную и бьёт с 5 студов. Урон в момент взмаха, а не при
-	    касании: касание на R6 срабатывает как попало.
+	Решения отряда — в PirateIslandBrain. Здесь собираем наблюдения, проверяем
+	проходимость, ведём Humanoid и наносим урон после проверки линии удара.
 
 	АНИМАЦИИ — СВОИ КЛИПЫ, БЕЗ ПУБЛИКАЦИИ. Сервер называет клип, поза считается
 	У КАЖДОГО КЛИЕНТА (PirateIslandAnim.client): Motor6D.Transform с сервера не
@@ -18,13 +14,14 @@
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService        = game:GetService("RunService")
-local ServerStorage     = game:GetService("ServerStorage")
+local PathfindingService = game:GetService("PathfindingService")
 local Workspace         = game:GetService("Workspace")
 
+local Garrison = require(script.Parent:WaitForChild("IslandGarrison"))
 local Defs = require(ReplicatedStorage:WaitForChild("PirateIslandDefs"))
 local CrewClips = require(ReplicatedStorage:WaitForChild("CrewClips"))
 local C = Defs.COMBAT
+local Brain = require(script.Parent:WaitForChild("PirateIslandBrain"))
 -- «Пиратскую базу» ведёт свой отрядный ИИ: роли, связь, укрытия (BastionSquad)
 local BastionCrew = require(script.Parent:WaitForChild("BastionCrew"))
 
@@ -138,21 +135,6 @@ local function playOnce(model, key)
 	setClip(model, (key == "attack") and set and set.attack or key, true)
 end
 
--- ── цели ──
-local function nearestPlayer(pos, maxDist)
-	local best, bestD
-	for _, plr in ipairs(Players:GetPlayers()) do
-		local char = plr.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		local hum = char and char:FindFirstChildWhichIsA("Humanoid")
-		if hrp and hum and hum.Health > 0 then
-			local d = (hrp.Position - pos).Magnitude
-			if d < (bestD or maxDist) then best, bestD = hrp, d end
-		end
-	end
-	return best, bestD
-end
-
 local function lineOfSight(from, to, ignore)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
@@ -254,265 +236,185 @@ local function startSabre(model, hrp, def, now, targetPos)
 	}
 end
 
--- ── обход поста ──
--- Пираты из Defs.POST_WANDER в мирное время прохаживаются вокруг своей точки:
--- случайная цель в радиусе → дошёл → пауза с пост-идлом → следующая. Состояние
--- в слабой таблице: уехавший остров уносит записи сам.
-local wanderSt = setmetatable({}, { __mode = "k" })
+-- ── Снимок острова и исполнение приказов ──
+local states = setmetatable({}, { __mode = "k" })
 
-local function wanderStep(model, hum, hrp, home, radius, now)
-	local ws = wanderSt[model]
-	if not ws then
-		ws = { waitUntil = now + math.random() * 4 }
-		wanderSt[model] = ws
+local function vec(p)
+	return Vector3.new(p.x, p.y, p.z)
+end
+
+local function position(v, id)
+	return { x = v.X, y = v.Y, z = v.Z, id = id }
+end
+
+local function environment(skip)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = skip
+	params.RespectCanCollide = true
+
+	local function los(a, b)
+		local eye = vec(a) + Vector3.new(0, 1.5, 0)
+		return Workspace:Raycast(eye, vec(b) - eye, params) == nil
 	end
 
-	if ws.goal then
-		local flat = Vector3.new(hrp.Position.X - ws.goal.X, 0, hrp.Position.Z - ws.goal.Z)
-		if flat.Magnitude < 3 or now - (ws.startedAt or now) > 20 then
-			-- дошёл (или застрял об декорацию — не тараним) → постоять со своим делом
-			ws.goal = nil
-			ws.waitUntil = now + 6 + math.random() * 9   -- стоит подолгу, гуляет изредка
-		else
-			hum.WalkSpeed = 5   -- прогулочный шаг, а не боевые перебежки
-			hum:MoveTo(ws.goal)
-			loopAnim(model, "walk")
-			return
+	local function safe(a, b)
+		local start = vec(a)
+		local delta = vec(b) - start
+		local count = math.ceil(delta.Magnitude / 1.6)
+		local y = a.y - 3
+		-- Смотрим под ноги на всём отрезке. Луч не должен достать дно
+		-- под водой или принять крышу за пол у подножия стены.
+		for i = 1, count do
+			local p = start + delta * (i / count)
+			local hit = Workspace:Raycast(Vector3.new(p.X, y + 2.4, p.Z), Vector3.new(0, -5.4, 0), params)
+			if not hit or hit.Material == Enum.Material.Water or hit.Normal.Y < .68 then return false end
+			y = hit.Position.Y
+		end
+		b.y = y + 3
+		return not Workspace:Blockcast(CFrame.new(start + Vector3.new(0, .35, 0)),
+			Vector3.new(2.5, 3.4, 2.5), vec(b) - start, params)
+	end
+	return { los = los, safe = safe, random = math.random }
+end
+
+local function routeTo(s, goal)
+	if s.busy then return end
+	s.busy = true
+	local start = vec(s)
+	task.spawn(function()
+		local ok, route = pcall(function()
+			local path = PathfindingService:CreatePath({
+				AgentRadius = 1.6, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 3,
+			})
+			path:ComputeAsync(start, vec(goal))
+			if path.Status ~= Enum.PathStatus.Success then return end
+			local points = { goal = goal, at = 2 }
+			for _, wp in path:GetWaypoints() do table.insert(points, position(wp.Position)) end
+			return points
+		end)
+		s.busy = false
+		if ok and route and (vec(s) - start).Magnitude < 6 then s.route = route end
+	end)
+end
+
+local function sample(model, crew, bodies)
+	if not model:IsA("Model") or model:GetAttribute("Prisoner") then return end
+	local hum = model:FindFirstChildWhichIsA("Humanoid", true)
+	local root = (hum and hum.RootPart) or model:FindFirstChild("HumanoidRootPart", true)
+		or model:FindFirstChild("Torso", true)
+	if not hum or not root then return end
+	if hum.Health <= 0 or hum:GetState() == Enum.HumanoidStateType.Dead then
+		table.insert(bodies, position(root.Position, model))
+		return
+	end
+	local s = states[model]
+	if not s then
+		if model:GetAttribute("WeaponKind") then Garrison.arm(model) end
+		s = { checked = setmetatable({}, { __mode = "k" }), name = model.Name }
+		states[model] = s
+	end
+	local pos = root.Position
+	s.x, s.y, s.z = pos.X, pos.Y, pos.Z
+	s.model, s.root, s.hum = model, root, hum
+	s.home = { x = model:GetAttribute("HomeX") or s.x, y = s.y, z = model:GetAttribute("HomeZ") or s.z }
+	s.radius = Defs.POST_WANDER[model:GetAttribute("IslandPost")]
+	s.react = model:GetAttribute("ReactDelay")
+	s.ranged = model:GetAttribute("WeaponKind") == "ranged"
+	s.disabled = model:GetAttribute("OnFire") == true
+	s.detected = model:GetAttribute("Detected") == true
+	s.track = model:GetAttribute("Track") or 0
+	local function marker(prefix)
+		local x, z = model:GetAttribute(prefix .. "X"), model:GetAttribute(prefix .. "Z")
+		if x and z then return { x = x, y = s.y, z = z, t = model:GetAttribute(prefix .. "T") or os.clock() } end
+	end
+	s.clue, s.noise = marker("Seen"), marker("Heard")
+	table.insert(crew, s)
+end
+
+local function obey(s, now)
+	local model, hum, hrp, o = s.model, s.hum, s.root, s.order
+	if s.disabled then
+		atkSt[model] = nil
+		return
+	end
+	if s.detected ~= (model:GetAttribute("Detected") == true) then
+		model:SetAttribute("Detected", s.detected)
+		model:SetAttribute("AlertedBy", o.caller)
+		if not s.detected then
+			model:SetAttribute("Track", 0)
+			model:SetAttribute("SeenT", nil)
+			model:SetAttribute("SeenX", nil)
+			model:SetAttribute("SeenZ", nil)
 		end
 	end
-
-	if now >= (ws.waitUntil or 0) then
-		local a = math.random() * math.pi * 2
-		local d = (0.35 + 0.65 * math.random()) * radius
-		ws.goal = Vector3.new(home.X + math.cos(a) * d, hrp.Position.Y, home.Z + math.sin(a) * d)
-		ws.startedAt = now
-		hum.WalkSpeed = 5
-		hum:MoveTo(ws.goal)
-		loopAnim(model, "walk")
+	if s.seen and (s.target or o.caller) then
+		model:SetAttribute("SeenX", s.seen.x)
+		model:SetAttribute("SeenZ", s.seen.z)
+		model:SetAttribute("SeenT", s.seen.t)
+	end
+	if o.path then routeTo(s, o.path) end
+	local target = s.target and s.target.root
+	local atk = atkSt[model]
+	if atk and (not target or target ~= atk.target or now >= atk.endAt) then
+		atkSt[model], atk = nil, nil
+	end
+	if o.move then
+		hum.WalkSpeed = atk and (atk.moveSpeed or 12) or o.speed
+		hum:MoveTo(vec(o.move))
+		loopAnim(model, hum.WalkSpeed >= 14 and "run" or "walk")
 	else
 		hum:MoveTo(hrp.Position)
-		loopAnim(model, "idle")   -- на паузе играет идл своего поста
+		loopAnim(model, "idle")
+		if target and not atk then faceTo(model, hrp, target.Position) end
+	end
+	if not target or not target.Parent then return end
+	if s.ranged then
+		if o.fire then shoot(model, hrp, target) end
+		return
+	end
+
+	-- Замах привязан к конкретной жертве. Ещё раз проверяем расстояние
+	-- и стену в момент контакта, в том числе после ухода игрока.
+	local dist = (target.Position - hrp.Position).Magnitude
+	if atk then
+		if not atk.hitDone and now >= atk.hitAt then
+			atk.hitDone = true
+			local victim = target.Parent:FindFirstChildWhichIsA("Humanoid")
+			if victim and victim.Health > 0 and dist <= atk.reach
+				and lineOfSight(hrp.Position, target.Position, { model, target.Parent }) then
+				sfx("sabre", hrp.Position)
+				victim:TakeDamage((model:GetAttribute("MeleeDamage") or 10) * atk.dmgMult)
+			end
+		end
+	elseif o.swing then
+		local def = o.swing == "leap" and SABRE_LEAP or pickSabre()
+		startSabre(model, hrp, def, now, target.Position)
+		atkSt[model].target = target
+		s.swingAt = math.max(s.swingAt, atkSt[model].endAt)
 	end
 end
 
--- ── один шаг NPC ──
-local function step(model, now)
-	-- ⚠️ ГОРЯЩИЙ ОГЛУШЁН И ИИ ЕМУ НЕ ХОЗЯИН.
-	-- Пока на человеке огонь, им целиком распоряжается FlamethrowerSystem: тот
-	-- гоняет его к воде и крутит клипы паники. Без этого выхода пират продолжал
-	-- бы гнаться и бить в упор прямо в пламени, а бег к воде спорил бы с боевым
-	-- MoveTo — оба системы дёргали бы его в разные стороны.
-	if model:GetAttribute("OnFire") then return end
-
-	local hum = model:FindFirstChildWhichIsA("Humanoid", true)
-	-- корень ищем ГЛУБОКО: риг может лежать под-моделью, прямой FindFirstChild его не видит
-	local hrp = (hum and hum.RootPart)
-		or model:FindFirstChild("HumanoidRootPart", true)
-		or model:FindFirstChild("Torso", true)
-	if not hum or not hrp or hum.Health <= 0 then return end
-
-	local home = model:GetAttribute("HomeX") and
-		Vector3.new(model:GetAttribute("HomeX"), hrp.Position.Y, model:GetAttribute("HomeZ"))
-
-	local function pursue(goal, clip)
-		hum:MoveTo(goal)
-		loopAnim(model, clip)
-	end
-
-	-- ⚠️ ПОВОДОК С ГИСТЕРЕЗИСОМ, А НЕ ОДНИМ ПОРОГОМ.
-	-- Раньше проверка была одна: дальше leash — домой, ближе — снова в погоню.
-	-- Ровно на границе пират и дёргался: шаг назад — можно гнаться, шаг вперёд —
-	-- пора домой, и так каждый тик. Со стороны это выглядело как стена перед ним.
-	-- Теперь возврат — это СОСТОЯНИЕ: перешагнул поводок, идёт домой и не
-	-- отвлекается, пока не вернётся заметно внутрь круга.
-	if home then
-		local dist = (hrp.Position - home).Magnitude
-		local returning = model:GetAttribute("Returning") == true
-		if dist > C.leash then
-			returning = true
-			model:SetAttribute("Returning", true)
-		elseif returning and dist <= (C.leashBack or C.leash * 0.55) then
-			returning = false
-			model:SetAttribute("Returning", nil)
-		end
-		if returning then
-			hum.WalkSpeed = 8
-			hum:MoveTo(home)
-			loopAnim(model, "walk")
-			return
+local function step(enemies, now)
+	local crew, bodies, players, skip = {}, {}, {}, { enemies }
+	for _, npc in enemies:GetChildren() do sample(npc, crew, bodies) end
+	if #crew == 0 then return end
+	for _, plr in Players:GetPlayers() do
+		local char = plr.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildWhichIsA("Humanoid")
+		if root and hum and hum.Health > 0 then
+			table.insert(skip, char)
+			local p = position(root.Position, plr.UserId)
+			p.root = root
+			table.insert(players, p)
 		end
 	end
-
-	-- ═══ ДО ОБНАРУЖЕНИЯ ═══
-	-- ⚠️ АГРЕССИИ НЕТ ВООБЩЕ. Раньше пират сам аггрился на любого игрока в 90
-	-- студах — без шкалы, сквозь стены. Шкалу подозрения ведёт IslandClearSystem
-	-- (конус зрения, прямая видимость, день/ночь); здесь только читаем её итоги.
-	if model:GetAttribute("Detected") ~= true then
-		local track = model:GetAttribute("Track") or 0
-		local sx, sz = model:GetAttribute("SeenX"), model:GetAttribute("SeenZ")
-		local heardT = model:GetAttribute("HeardT")
-		if track >= C.investigateAt and sx then
-			-- полшкалы: идёт проверить место, где мелькнул игрок
-			hum.WalkSpeed = 10   -- насторожен, но ещё не в бою
-			pursue(Vector3.new(sx, hrp.Position.Y, sz), "walk")
-		elseif heardT and (now - heardT) <= C.hearCheck then
-			-- СЛЫШАЛ ВЫСТРЕЛ (память пишет _G.PirateIslandShot): идёт к точке
-			-- звука; дошёл — стоит и осматривается, пока память не остынет
-			local spot = Vector3.new(model:GetAttribute("HeardX") or hrp.Position.X,
-				hrp.Position.Y, model:GetAttribute("HeardZ") or hrp.Position.Z)
-			if (hrp.Position - spot).Magnitude <= 5 then
-				hum:MoveTo(hrp.Position)
-				loopAnim(model, "idle")
-			else
-				hum.WalkSpeed = 9
-				pursue(spot, "walk")
-			end
-		else
-			local wr = Defs.POST_WANDER and Defs.POST_WANDER[model:GetAttribute("IslandPost")]
-			if wr and home then
-				-- мирное время: этому посту положен обход, а не столб
-				wanderStep(model, hum, hrp, home, wr, now)
-			else
-				hum.WalkSpeed = 8   -- спокойно вернуться на пост, без спринта
-				hum:MoveTo(home or hrp.Position)
-				loopAnim(model, (home and (hrp.Position - home).Magnitude > 4) and "walk" or "idle")
-			end
-		end
-		return
-	end
-
-	-- ═══ БОЙ ═══
-	-- Обнаружен, но НЕ всевидящий: стены обрывают зрение, память о последней точке
-	-- живёт секунды. Потерял насовсем — остывает и возвращается к своим делам
-	-- (IslandClearSystem увидит сброс Detected и вернёт шкалу слежки).
-	hum.WalkSpeed = 16   -- бой: полная скорость (обход ходит прогулочной, 5)
-	local target, dist = nearestPlayer(hrp.Position, C.aggro * 1.4)
-	local sees = false
-	if target then
-		sees = lineOfSight(hrp.Position + Vector3.new(0, 1.5, 0), target.Position,
-			{ model, target.Parent })
-	end
-	if sees then
-		model:SetAttribute("SeenX", target.Position.X)
-		model:SetAttribute("SeenZ", target.Position.Z)
-		model:SetAttribute("SeenT", now)
-		--[[ ⚠️ КРИК: ВИДИТ ИГРОКА — ЗОВЁТ СОСЕДЕЙ. Раньше сосед в двух шагах стоял
-		     столбом, пока по нему не попадут или пока не заполнится его собственная
-		     шкала (владелец). Теперь обнаруживший раз в shoutEvery секунд поднимает
-		     всех своих в shoutRadius: Detected + точка, где игрок, чтобы бежали
-		     туда, а не тыкались в стену. Пленных и мёртвых не будим. ]]
-		if now - (model:GetAttribute("ShoutT") or 0) >= C.shoutEvery then
-			model:SetAttribute("ShoutT", now)
-			local folder = model.Parent
-			if folder then
-				for _, other in ipairs(folder:GetChildren()) do
-					if other ~= model and other:IsA("Model") and other:GetAttribute("Detected") ~= true
-						and not other:GetAttribute("Prisoner") then
-						local oh = other:FindFirstChildWhichIsA("Humanoid", true)
-						local orp = (oh and oh.RootPart) or other:FindFirstChild("HumanoidRootPart", true)
-						if oh and oh.Health > 0 and orp
-							and (orp.Position - hrp.Position).Magnitude <= C.shoutRadius then
-							other:SetAttribute("SeenX", target.Position.X)
-							other:SetAttribute("SeenZ", target.Position.Z)
-							other:SetAttribute("SeenT", now)
-							other:SetAttribute("AlertedBy", model.Name)
-							other:SetAttribute("Detected", true)
-						end
-					end
-				end
-			end
-		end
-	elseif model:GetAttribute("SeenT") == nil then
-		model:SetAttribute("SeenT", now)   -- обнаружен по ранению: точки ещё нет
-	end
-	local lost = now - (model:GetAttribute("SeenT") or now)
-
-	if not target or lost > C.giveUp then
-		model:SetAttribute("Detected", false)
-		hum:MoveTo(home or hrp.Position)
-		loopAnim(model, "walk")
-		return
-	end
-
-	if not sees then
-		-- цель за стеной: НЕ сквозь стену, а к последней точке, где её видел
-		local sx, sz = model:GetAttribute("SeenX"), model:GetAttribute("SeenZ")
-		if sx and lost <= C.forgetAfter then
-			pursue(Vector3.new(sx, hrp.Position.Y, sz), "walk")
-		else
-			hum:MoveTo(hrp.Position)   -- дошёл и никого: стоит насторожен, ждёт giveUp
-			loopAnim(model, "idle")
-		end
-		return
-	end
-
-	local ranged = model:GetAttribute("WeaponKind") == "ranged"
-	if ranged then
-		-- ДЕРЖИТ ДИСТАНЦИЮ: далеко — подходит, близко — отступает, в вилке — стоит и стреляет
-		if dist > C.rangedFire then
-			pursue(target.Position, "walk")
-		elseif dist < C.rangedKeep then
-			local away = (hrp.Position - target.Position)
-			away = Vector3.new(away.X, 0, away.Z)
-			pursue(hrp.Position + (away.Magnitude > 0.1 and away.Unit or Vector3.new(1, 0, 0)) * 12, "walk")
-		else
-			hum:MoveTo(hrp.Position)
-			loopAnim(model, "idle")
-			faceTo(model, hrp, target.Position)
-			if now - (model:GetAttribute("LastShot") or 0) >= C.shotCd then
-				model:SetAttribute("LastShot", now)
-				shoot(model, hrp, target)
-			end
-		end
-	else
-		-- САБЛЯ: паттерны. Начатый замах доигрывается, урон — в момент удара.
-		local atk = atkSt[model]
-		if atk then
-			-- ⚠️ БЕЗ faceTo во время замаха: доворот сделан один раз на старте,
-			-- дальше движущиеся атаки крутит AutoRotate самого Humanoid, а
-			-- стоячие держат стойку. Ежетиковая запись CFrame дралась с физикой
-			-- и читалась как телепорт.
-			-- ⚠️ И БЕЗ ОСТАНОВКИ: удар наложен только на руку, ноги свободны —
-			-- пират продолжает идти на цель, а не замирает ради взмаха.
-			hum.WalkSpeed = atk.moveSpeed or 12
-			pursue(target.Position, (dist > C.meleeReach) and "run" or "walk")
-			if not atk.hitDone and now >= atk.hitAt then
-				atk.hitDone = true
-				local hum2 = target.Parent and target.Parent:FindFirstChildWhichIsA("Humanoid")
-				-- достал ли клинок — решается ЗДЕСЬ, в момент удара
-				if hum2 and hum2.Health > 0
-					and (target.Position - hrp.Position).Magnitude <= atk.reach then
-					sfx("sabre", hrp.Position)
-					hum2:TakeDamage((model:GetAttribute("MeleeDamage") or 10) * atk.dmgMult)
-				end
-			end
-			if now >= atk.endAt then atkSt[model] = nil end
-			return
-		end
-
-		local sinceSwing = now - (model:GetAttribute("LastSwing") or 0)
-		-- ⚠️ ЗАМАХ НАЧИНАЕТСЯ НА ПОДБЕГЕ. Порог взят чуть шире дистанции удара:
-		-- пока рука идёт в замах, ноги успевают донести пирата — и клинок
-		-- встречает цель в движении, а не после остановки.
-		if dist <= C.meleeReach * 1.6 and sinceSwing >= C.swingCd then
-			-- обычный арсенал — мах, выпад или обратный рез
-			model:SetAttribute("LastSwing", now)
-			startSabre(model, hrp, pickSabre(), now, target.Position)
-		elseif dist <= C.meleeReach * 2.6 and sinceSwing >= C.swingCd
-			and now - (model:GetAttribute("LastLeap") or 0) >= 7 then
-			-- ДОГНАЛ НА ПОДЛЁТЕ: прыжок с саблей вперёд
-			model:SetAttribute("LastSwing", now)
-			model:SetAttribute("LastLeap", now)
-			pursue(target.Position, "run")
-			startSabre(model, hrp, SABRE_LEAP, now, target.Position)
-		elseif dist > C.meleeReach then
-			pursue(target.Position, "run")
-		else
-			-- вплотную, но сабля на перезарядке: держит стойку
-			hum:MoveTo(hrp.Position)
-			loopAnim(model, "idle")
-			faceTo(model, hrp, target.Position)
-		end
+	Brain.step(environment(skip), now, crew, players, bodies, C)
+	for _, s in crew do
+		local ok, err = pcall(obey, s, now)
+		s.model, s.root, s.hum, s.target, s.visible, s.order = nil, nil, nil, nil, nil, nil
+		if not ok then warn("[ПиратОстров] приказ: " .. tostring(err)) end
 	end
 end
 
@@ -522,7 +424,7 @@ end
 -- ── СЛУХ ──
 -- Оружие игрока зовёт сюда с точкой выстрела (см. RevolverServer): пираты в
 -- C.hearRadius, ещё НЕ обнаружившие игрока, запоминают её и идут проверять —
--- ветка «до обнаружения» выше. Радиус нарочно небольшой: один хлопок с краю не
+-- проверка в PirateIslandBrain. Радиус небольшой: один хлопок с краю не
 -- должен поднимать весь остров. Часы те же, что у step (os.clock).
 _G.PirateIslandShot = function(pos)
 	if typeof(pos) ~= "Vector3" then return end
@@ -561,12 +463,8 @@ task.spawn(function()
 			elseif Defs.isCrewIsland(island) then
 				local enemies = island:FindFirstChild(Defs.ENEMIES_FOLDER)
 				if enemies then
-					for _, npc in ipairs(enemies:GetChildren()) do
-						if npc:IsA("Model") then
-							local ok, err = pcall(step, npc, now)
-							if not ok then warn("[ПиратОстров] ИИ: " .. tostring(err)) end
-						end
-					end
+					local ok, err = pcall(step, enemies, now)
+					if not ok then warn("[ПиратОстров] ИИ: " .. tostring(err)) end
 				end
 			end
 		end
