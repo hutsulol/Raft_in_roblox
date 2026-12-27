@@ -159,6 +159,7 @@ local function equip(player, item)
 end
 
 remote.OnServerEvent:Connect(function(player, action, arg)
+	if not player:GetAttribute("RaftSaveApplied") then return end
 	if action == "equip" then
 		if type(arg) ~= "string" then return end
 		equip(player, arg)

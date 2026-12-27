@@ -267,6 +267,7 @@ dnaEvent.OnServerEvent:Connect(function(player, action, mercName, ...)
 	local mercFolder = player:FindFirstChild("Mercenaries")
 	if not mercFolder or not mercFolder:FindFirstChild(mercName) then return end
 
+	if action ~= "getState" and not player:GetAttribute("RaftSaveApplied") then return end
 	if not states[player] or (dnaStore and not writable[states[player]]) then return end
 	local mercState = getOrCreateMercState(player, mercName)
 
@@ -318,9 +319,15 @@ dnaEvent.OnServerEvent:Connect(function(player, action, mercName, ...)
 end)
 
 -- ─── Player lifecycle ─────────────────────────────────────────────────
-Players.PlayerAdded:Connect(function(player)
+local loading = {}
+local function initPlayer(player)
+	if not player.Parent or states[player] or loading[player] then return end
+	loading[player] = true
 	loadState(player)
-end)
+	loading[player] = nil
+end
+Players.PlayerAdded:Connect(initPlayer)
+for _, player in Players:GetPlayers() do task.spawn(initPlayer, player) end
 
 Players.PlayerRemoving:Connect(function(player)
 	saveState(player)

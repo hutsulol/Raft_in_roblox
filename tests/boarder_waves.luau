@@ -5,7 +5,7 @@ local function loadFile(name, env)
 end
 local brain = loadFile("ServerScriptService/BoarderBrain", {Vector3=r.Vector3})
 local flight = loadFile("ReplicatedStorage/HarpoonFlight", {Vector3=r.Vector3})
-local function simulate(night, n, interrupt, secret, raid)
+local function simulate(night, n, interrupt, secret, raid, cleared)
 	local lighting, day, attrs = {ClockTime=10}, {Value=night}, {}
 	local team, swimmers, boats, ships, recalled = {}, {}, 0, 0, 0
 	local function join(health, rescue)
@@ -61,6 +61,7 @@ local function simulate(night, n, interrupt, secret, raid)
 		table.insert(threads,thread)
 		step(thread)
 	end
+	if cleared == "late" then lighting.ClockTime, attrs.WaveClearedNight = 19, night end
 	local rng = {i=0}
 	function rng:NextInteger(lo, hi)
 		if lo == hi or hi == 3 then return lo end
@@ -74,6 +75,7 @@ local function simulate(night, n, interrupt, secret, raid)
 		print=function() end, warn=function(msg) assert(msg:find("mock"),msg) end,
 	})
 	if secret then assert(globals.SetSecretWave("frost")) end
+	if cleared == true then attrs.WaveClearedNight = night end
 	lighting.ClockTime=19
 	step(threads[2])
 	table.clear(team) -- состав после первого спавна на эту волну уже не влияет
@@ -123,6 +125,10 @@ for n=1,4 do
 		end
 	end
 end
+local cleared, raids = simulate(6,2,false,false,nil,true)
+assert(#cleared == 0 and raids == 0, "повтор зачищенной ночи")
+local late, lateBoats = simulate(6,2,false,false,nil,"late")
+assert(#late == 0 and lateBoats == 0)
 assert(#simulate(5,4,true)==1)
 local swimmers,boats,ships = simulate(3,4,false,true)
 assert(#swimmers==0 and boats==0 and ships==1)

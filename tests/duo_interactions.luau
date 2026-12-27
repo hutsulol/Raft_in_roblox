@@ -6,7 +6,7 @@ local function section(name, first, last)
 	return source:sub(start, assert(source:find(last, start, true)) - 1)
 end
 local function player()
-	return { Parent = true, count = 0, Character = {
+	return { Parent = true, count = 0, RaftSaveApplied = true, GetAttribute = function(p, k) return p[k] end, Character = {
 		FindFirstChild = function() return { Position = zero } end,
 	} }
 end
@@ -38,6 +38,10 @@ globals.GetInventoryCapacity = function(p)
 end
 local drop = section("DropItem", "pickupEvent.OnServerEvent:Connect", 'game:GetService("Players").PlayerRemoving')
 luau.load(drop, { environment = env })()
+b.RaftSaveApplied = nil
+callback(b, item)
+assert(b.count == 0 and item.ResourceAmount == 5)
+b.RaftSaveApplied = true
 local thread = coroutine.create(callback)
 assert(coroutine.resume(thread, a, item))
 assert(coroutine.status(thread) == "suspended")

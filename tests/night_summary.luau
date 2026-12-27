@@ -14,8 +14,8 @@ local function object(t)
 	return t
 end
 local players = {PlayerAdded = signal(), PlayerRemoving = signal()}
-local a = object({Parent = players, DaysRecord = 12})
-local b = object({Parent = players, DaysRecord = 1})
+local a = object({Parent = players, RaftSaveApplied = true, DaysRecord = 12})
+local b = object({Parent = players, RaftSaveApplied = true, DaysRecord = 1})
 function players:GetPlayers() return {a, b} end
 local modules = {
 	NightSummary = Summary, OceanClock = clock, SkipDays = require("../src/ServerScriptService/SkipDays"),

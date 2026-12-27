@@ -138,6 +138,7 @@ for _, name in {"Quests/QuestState", "InventoryManager", "Mercenarys/DnaResearch
 	p.Parent = true
 	db.values[personalKey], db.fail[personalKey] = {Log = 25}, true
 	load(p)
+	p.attrs.RaftSaveApplied = true
 	e.markDirty(p)
 	save(p)
 	assert(not db.writes[personalKey] and db.values[personalKey].Log == 25, name)
@@ -145,6 +146,7 @@ for _, name in {"Quests/QuestState", "InventoryManager", "Mercenarys/DnaResearch
 	local q = Mock.player(1, {loadSave = true})
 	q.Parent = true
 	load(q)
+	q.attrs.RaftSaveApplied = true
 	e.markDirty(q)
 	save(q)
 	assert(db.writes[personalKey] == 1, name .. " не записывает после успешного чтения")

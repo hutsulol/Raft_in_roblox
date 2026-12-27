@@ -120,6 +120,7 @@ function Mock.environment(db)
 	local serial = 0
 	local game = {
 		Players = players, DataStoreService = { GetDataStore = function() return db end },
+		RunService = { IsStudio = function() return globals.__studio == true end },
 		ServerScriptService = folder, ReplicatedStorage = table.clone(folder), JobId = "job",
 		HttpService = { GenerateGUID = function() serial += 1 return "session" .. serial end,
 			JSONEncode = function(_, t) return serde.encode("json", t) end },

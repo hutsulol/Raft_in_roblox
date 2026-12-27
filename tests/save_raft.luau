@@ -3,121 +3,9 @@ local Mock = require("./save_mock")
 local R, serde = require("@lune/roblox"), require("@lune/serde")
 local CFrame, Vector3 = R.CFrame, R.Vector3
 local shared = require("../src/ReplicatedStorage/RaftSaveShared")
-local toolSave = require("../src/ServerScriptService/ToolSave")
-local source = Mock.section("RaftSaveSystem")
-
-local function node(kind, name, parent)
-	local n = { ClassName = kind, Name = name, children = {}, attrs = {}, ChildAdded = Mock.signal(),
-		ChildRemoved = Mock.signal(), CFrame = CFrame.identity, Size = Vector3.one }
-	setmetatable(n, {
-		__newindex = function(t, k, v)
-			if k == "Parent" and v then table.insert(v.children, t) end
-			rawset(t, k, v)
-		end,
-		__index = function(t, k)
-			if k == "Position" then return t.CFrame.Position end
-			if k == "AssemblyRootPart" then return t.Parent.PrimaryPart end
-		end,
-	})
-	n.Parent = parent
-	function n:IsA(k) return k == kind or (k == "BasePart" and kind == "Part") end
-	function n:GetChildren() return self.children end
-	function n:GetDescendants()
-		local list = {}
-		for _, c in self.children do
-			table.insert(list, c)
-			for _, d in c:GetDescendants() do table.insert(list, d) end
-		end
-		return list
-	end
-	function n:GetAttribute(k) return self.attrs[k] end
-	function n:GetAttributes() return table.clone(self.attrs) end
-	function n:SetAttribute(k, v) self.attrs[k] = v end
-	function n:HasTag() return false end
-	function n:FindFirstChild(k) for _, c in self.children do if c.Name == k then return c end end end
-	function n:FindFirstChildWhichIsA(k) for _, c in self.children do if c:IsA(k) then return c end end end
-	n.WaitForChild = n.FindFirstChild
-	function n:GetPivot() return self.PrimaryPart and self.PrimaryPart.CFrame or self.CFrame end
-	function n:PivotTo(cf) (self.PrimaryPart or self).CFrame = cf end
-	function n:Clone() return node(kind, self.Name) end
-	return n
-end
-
-local function server(db)
-	local e = Mock.environment(db)
-	local game, g = e.game, e._G
-	local ws = node("Workspace", "World")
-	local raft = node("Model", "Raft", ws)
-	raft.PrimaryPart = node("Part", "Root", raft)
-	raft.PrimaryPart.CFrame = CFrame.new(5, 6, 8) * CFrame.Angles(math.pi/2, 0, 0)
-	e.workspace, e.raft, e.CFrame, e.Vector3 = ws, raft, CFrame, Vector3
-	game.ReplicatedStorage.children = {}
-	e.Instance = { new = function(kind)
-		local n = node(kind, kind)
-		if kind == "RemoteEvent" then
-			n.OnServerEvent = Mock.signal()
-			function n:FireClient(p, ok) p.reply = ok end
-		end
-		return n
-	end }
-	local modules = {
-		HammerTabs = require("../src/ReplicatedStorage/HammerTabs"),
-		OceanBootstrap = {}, RaftSaveShared = shared, ToolSave = toolSave, RaftReinforce = { KIND = "iron" },
-		RaftWallDefs = { EdgeWalls = {}, heightOf = function() return 0 end },
-		RaftNetFit = { TEMPLATE_NAMES = {"Net_Part"}, PLACED_NAME = "Net_Part", rotFix = function() return CFrame.identity end },
-		AssetFind = { find = function(name)
-			if name == "Gone" then return nil end
-			return node(name == "Harpoon" and "Tool" or "Part", name)
-		end },
-	}
-	e.require = function(k)
-		if k == "RaftSaveGuard" then return require("../src/ServerScriptService/RaftSaveGuard") end
-		if k == "OilCanister" then return nil end
-		return assert(modules[k], k)
-	end
-	g.GetInventory = function(p) return p.inv end
-	g.GetRunDays = function(p) return p.days end
-	g.SetRunDaysBase = function(p, days) p.days = days end
-	g.GetStrengthSave = function(p) return p.strength end
-	g.ApplyStrengthSave = function(p, s) p.strength = s end
-	g.GetMonolith = function() return true end
-	g.GetHunger = function(p) return p.hunger end
-	g.SetHunger = function(p, n) p.hunger = n end
-	g.SurvivorCrewExport = function(p) return p.crew end
-	g.SurvivorCrewRestore = function(p, c) p.crew = c end
-	g.ListMapIslands = function() return e.islands or {} end
-	g.SpawnIsland = function(rec)
-		local m = node("Part", rec.name)
-		m.CFrame, m.attrs.Cleared = rec.cframe, rec.cleared
-		e.islands = {m}
-		return true, nil, m
-	end
-	Mock.run(e, source)
-	function e:join(id, slot, load)
-		local p = Mock.player(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
-			saveSlot = slot or 1, loadSave = load ~= false })
-		p.Character, p.bp, p.inv = node("Model", "Character", ws), node("Backpack", "Backpack"), { Log = 0 }
-		function p:FindFirstChild(k) if k == "Backpack" then return self.bp end end
-		game.Players:add(p)
-		return p
-	end
-	function e:manual(p)
-		p.reply = nil
-		self.task.spawn(function() game.ReplicatedStorage.children[2].OnServerEvent:fire(p) end)
-	end
-	function e:close()
-		self.task.spawn(function() game.close() self.closed = true end)
-	end
-	return e
-end
-
-local key, index, guest = "player_1", "raftindex_1", "guest_2_1_1"
-local cf = { CFrame.new(3, 5, -2):GetComponents() }
-local function seeded()
-	local db = Mock.store()
-	db.values[key] = { raft = { placed = { {name = "Garden", cf = cf} } }, inventory = { Log = 37 } }
-	return db, server(db)
-end
+local fixture = require("./raft_mock")
+local server, seeded, node = fixture.server, fixture.seeded, fixture.node
+local key, index, guest, cf = fixture.key, fixture.index, fixture.guest, fixture.cf
 
 do
 	local db, e = seeded()
@@ -157,7 +45,7 @@ do
 	e._G.SpawnIsland = nil
 	local p = e:join(1)
 	e.task.step(5)
-	assert(p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	assert(not p.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
 	e.task.step(30)
 	e:manual(p)
 	e:close()
@@ -263,6 +151,8 @@ end
 do
 	local db, e = seeded()
 	local p = e:join(1, 2) -- при чтении слот был пуст
+	e.task.step(1)
+	assert(p.attrs.RaftSaveApplied)
 	db:SetAsync("player_1_s2", {raft = {}, inventory = {Log = 48}})
 	e:manual(p)
 	assert(p.reply == false and db.values.player_1_s2.inventory.Log == 48 and not db.writes[index])
@@ -344,13 +234,13 @@ do
 	assert(reads == 2 and e.raft:FindFirstChild("Garden") and e.workspace.attrs.HammerBuildingsUnlocked)
 	assert(friend.inv.Log == 17 and friend.attrs.LoadingGuestItems and not friend.attrs.RaftSaveApplied)
 	e.task.step(1)
-	assert(friend.attrs.RaftSaveApplied and not friend.attrs.LoadingGuestItems and friend.crew[1].id == "friend")
+	assert(not friend.attrs.RaftSaveApplied and not friend.attrs.LoadingGuestItems and friend.crew[1].id == "friend")
 	assert(owner.attrs.Villagers == 13 and not friend.attrs.Villagers and not friend.strength)
 	assert(not owner.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
 	e.task.step(2)
-	assert(owner.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
+	assert(friend.attrs.RaftSaveApplied and not owner.attrs.RaftSaveApplied and not e._G.RaftEconomyReady())
 	e.task.step(4)
-	assert(e._G.RaftEconomyReady() and #e.raft.children == 2 and owner.strength.level == 5)
+	assert(owner.attrs.RaftSaveApplied and e._G.RaftEconomyReady() and #e.raft.children == 2 and owner.strength.level == 5)
 	assert(e.workspace.attrs.GuestsCanDemolish == false and owner.crew[1].id == "captain" and friend.hunger == 68)
 	e:close()
 	assert(db.values[guest].extra.crew[1].id == "friend" and db.values[key].raft.hammerTabs.buildings)
@@ -460,6 +350,7 @@ do
 	e.task.step(4)
 	garden.attrs.Contents ..= string.rep("я", 4096)
 	e:manual(p)
+	e.task.step(4) -- повторы записи
 	assert(p.reply == false and db.writes[key] == 1 and db.writes[index] == 1 and #serde.encode("json", db.values[key]) == bytes)
 	print("JSON около лимита, байт", bytes)
 end

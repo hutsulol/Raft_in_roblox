@@ -124,7 +124,9 @@ local waveEnemies  = {}    -- [instance] = true, только враги ТЕК�
 local waveSpawning = false -- волна ещё выходит (враги идут по одному)
 local waveNight    = 0
 
-Workspace:SetAttribute("WaveClearedNight", 0)
+if Workspace:GetAttribute("WaveClearedNight") == nil then
+	Workspace:SetAttribute("WaveClearedNight", 0)
+end
 
 -- Считаем живых ПО ФАКТУ, а не счётчиком: счётчик рассинхронизируется, если враг
 -- исчез без события (выгрузка, уход за границу мира, удаление извне).
@@ -162,6 +164,11 @@ end)
 -- its reward crate (остальные выходят с меткой CrateGiven): нет победы над ним — нет ящика.
 -- Leftover mobs never block the next day's storm or wave.
 local function spawnWave(nightNumber)
+	-- Восстановление часов тоже выглядит как закат.
+	if not secretWave and Workspace:GetAttribute("WaveClearedNight") == nightNumber then
+		waveNight, waveSpawning, waveEnemies = nightNumber, false, {}
+		return
+	end
 	local wave = waveFor(nightNumber)
 	if not wave then
 		-- В эту ночь никто не придёт.

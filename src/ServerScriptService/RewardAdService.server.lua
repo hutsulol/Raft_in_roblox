@@ -116,6 +116,7 @@ end
 
 -- почему сейчас нельзя (nil — можно). forAd — добавляет правила именно для роликов
 local function blockedWhy(player, forAd)
+	if not player:GetAttribute("RaftSaveApplied") then return "loading" end
 	local s = st(player)
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then return "dead" end
@@ -388,6 +389,7 @@ end
 
 local function onReceipt(kind)
 	return function(player, receipt)
+		if not player:GetAttribute("RaftSaveApplied") then return false end
 		local status, pending = claimReceipt(player.UserId, receipt.PurchaseId, kind)
 		if status == "dup" then return true end
 		if status == "fail" then return false end -- Roblox повторит чек позже
@@ -533,6 +535,7 @@ if (Config.DevProductId or 0) > 0 then
 		end
 		_G.RegisterProductHandler(Config.DevProductId, function(player, receipt)
 			if done[receipt.PurchaseId] then return true end
+			if not player:GetAttribute("RaftSaveApplied") then return false end
 			local placement = busy[player] or "boatman"
 			busy[player] = nil
 			done[receipt.PurchaseId] = true

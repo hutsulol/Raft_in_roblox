@@ -23,6 +23,8 @@ end
 
 local function giveStartResources(player)
 	task.wait(3)
+	while player.Parent and not player:GetAttribute("RaftSaveApplied") do task.wait(0.5) end
+	if not player.Parent then return end
 
 	-- silent=true on the initial spawn grants — these aren't "pickup"
 	-- events from the player's perspective and would spawn 4 cards

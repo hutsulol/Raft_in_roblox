@@ -51,6 +51,7 @@ local grid = {
 function Guard.valid(data)
 	if data == nil then return true end
 	if type(data) ~= "table" or not tables(data, {"raft", "inventory", "slotLayout", "world", "extra", "strength"}) then return false end
+	if data.runId ~= nil and type(data.runId) ~= "string" then return false end
 	for _, k in {"hasBackpack", "backpackTaken", "backpackHintHidden", "guestsCanDemolish"} do
 		if data[k] ~= nil and type(data[k]) ~= "boolean" then return false end
 	end
@@ -109,10 +110,23 @@ function Guard.write(store, versions, key, snapshot)
 		return snapshot
 	end)
 	if saved == nil then
+		versions.conflict = true
 		versions[key] = expected -- повтор этой же сессии тоже не должен затереть чужую версию
 		error("слот изменён другой сессией: " .. key)
 	end
 	versions[key] = Guard.version(info)
+end
+
+-- Экспорт команды и части мира возвращает живые таблицы.
+function Guard.copy(value)
+	if type(value) ~= "table" then return value end
+	local result = {}
+	for k, v in value do result[k] = Guard.copy(v) end
+	return result
+end
+
+function Guard.matches(data, runId)
+	return not runId or not data.runId or data.runId == runId
 end
 
 return Guard

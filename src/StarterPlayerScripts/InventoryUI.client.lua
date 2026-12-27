@@ -3566,7 +3566,7 @@ task.spawn(function()
 		slotLayoutEvent = ReplicatedStorage:WaitForChild("SlotLayoutSync", 10)
 	end
 	if slotLayoutEvent then
-		slotLayoutEvent.OnClientEvent:Connect(function(action, savedLayout)
+		slotLayoutEvent.OnClientEvent:Connect(function(action, savedLayout, token)
 			if action == "restore" and typeof(savedLayout) == "table" then
 				-- Apply saved slot positions
 				for i = 1, TOTAL_SLOTS do
@@ -3592,9 +3592,11 @@ task.spawn(function()
 				end
 				rebuildSlotData()
 				renderAllSlots()
+				slotLayoutEvent:FireServer("restored", token)
 				print("[InventoryUI] Restored saved slot layout")
 			end
 		end)
+		slotLayoutEvent:FireServer("ready")
 	end
 end)
 

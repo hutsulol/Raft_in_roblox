@@ -35,6 +35,7 @@ local function finite(n)
 end
 
 _G.AddVillagers = function(player, n)
+	if not player:GetAttribute("RaftSaveApplied") then return player:GetAttribute("Villagers") or 0 end
 	if n ~= nil and not finite(n) then return player:GetAttribute("Villagers") or 0 end
 	local v = (player:GetAttribute("Villagers") or 0) + (n or 0)
 	player:SetAttribute("Villagers", v)
@@ -42,6 +43,7 @@ _G.AddVillagers = function(player, n)
 end
 
 _G.SpendVillagers = function(player, n)
+	if not player:GetAttribute("RaftSaveApplied") then return false end
 	n = n or 0
 	if not finite(n) or n < 0 then return false end
 	local have = player:GetAttribute("Villagers") or 0
