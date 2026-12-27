@@ -536,7 +536,7 @@ end)
 
 -- E-key instant pickup for dropped items
 pickupEvent.OnServerEvent:Connect(function(player, targetPart)
-	if not targetPart or not targetPart.Parent then return end
+	if typeof(targetPart) ~= "Instance" or not targetPart:IsDescendantOf(workspace) then return end
 
 	-- Find the dropped item (could be a part or a model)
 	local droppedItem = nil
@@ -635,6 +635,9 @@ pickupEvent.OnServerEvent:Connect(function(player, targetPart)
 		end
 
 		local cap = _G.GetInventoryCapacity(player, resType) or 0
+		-- Пока грузился инвентарь, сосед мог забрать часть стопки или всю.
+		if not player.Parent or not droppedItem:IsDescendantOf(workspace) then return end
+		resAmount = droppedItem:GetAttribute("ResourceAmount") or 1
 		if cap <= 0 then
 			pickupEvent:FireClient(player, "inventoryFull")
 			return

@@ -395,7 +395,7 @@ end
 
 -- ─── Tree chopping ──────────────────────────────────────────────────
 chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
-	if not treeModel or not treeModel:IsA("Model") then return end
+	if typeof(treeModel) ~= "Instance" or not treeModel:IsA("Model") or not treeModel:IsDescendantOf(workspace) then return end
 	if not treeModel:GetAttribute("Choppable") then return end
 
 	-- Equip check
@@ -415,6 +415,7 @@ chopTreeEvent.OnServerEvent:Connect(function(player, treeModel)
 
 	-- Decrement tree health + ensure the drop pool exists for this tree.
 	local healthBefore = treeModel:GetAttribute("TreeHealth") or CHOP_HITS_REQUIRED
+	if healthBefore <= 0 then return end
 	ensureDropPool(treeModel)
 	local healthAfter = healthBefore - 1
 	treeModel:SetAttribute("TreeHealth", healthAfter)

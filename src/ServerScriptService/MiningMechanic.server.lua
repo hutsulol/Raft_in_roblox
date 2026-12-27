@@ -206,7 +206,7 @@ end
 
 -- Handle Iron_Ore mining via MineOre event
 mineOreEvent.OnServerEvent:Connect(function(player, orePart)
-	if not orePart or not orePart:IsA("BasePart") then return end
+	if typeof(orePart) ~= "Instance" or not orePart:IsA("BasePart") or not orePart:IsDescendantOf(workspace) then return end
 	if not orePart:GetAttribute("MineableOre") then return end
 
 	-- Check player has Pick-Axe equipped
@@ -222,6 +222,7 @@ mineOreEvent.OnServerEvent:Connect(function(player, orePart)
 
 	-- Decrease health
 	local health = orePart:GetAttribute("MineHealth") or IRON_HITS
+	if health <= 0 then return end
 	health = health - 1
 	orePart:SetAttribute("MineHealth", health)
 

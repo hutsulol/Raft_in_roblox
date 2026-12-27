@@ -13,6 +13,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
 local Workspace         = game:GetService("Workspace")
+local Players           = game:GetService("Players")
+local IslandOccupancy   = require(script.Parent.IslandOccupancy)
 
 -- Шаблоны островов ищем ПО ИМЕНИ во всех папках: ReplicatedStorage давно
 -- разложен по папкам, а прямой FindFirstChild на это отвечает молчаливым nil.
@@ -360,7 +362,7 @@ local function spawnIsland(raft, opts)
 	if opts.test then
 		for i = #islands, 1, -1 do
 			local e = islands[i]
-			if e.model:GetAttribute("TestSpawn") then
+			if e.model:GetAttribute("TestSpawn") and not IslandOccupancy.occupied(e.bounds, Players:GetPlayers()) then
 				e.model:Destroy()
 				table.remove(islands, i)
 			end
@@ -460,16 +462,17 @@ local function spawnIsland(raft, opts)
 	-- ResourceSpawner решает, куда не ронять ресурсы, и отсечка считает, уплыл ли
 	-- остров назад. С кривым пивотом импортированной сцены промахивалось первое,
 	-- а с плитой дна 2048×2048 второе запрещало ресурсы на километр вокруг.
+	local cf, size = island:GetBoundingBox()
 	local footCenter, footSize
 	if spec.byBounds then
 		footCenter, footSize = landInfo(island)
 	else
-		local cf, size = island:GetBoundingBox()
 		footCenter, footSize = cf.Position, size
 	end
 	table.insert(islands, {
 		model  = island,
 		center = footCenter,
+		bounds = IslandOccupancy.bounds(cf, size),
 		radius = math.max(footSize.X, footSize.Z) * 0.5,
 	})
 	-- сюжетный поднялся — запоминаем: от этого зависит, можно ли уже давать
@@ -626,6 +629,7 @@ RunService.Heartbeat:Connect(function(dt)
 			if e.model:GetAttribute("KeepAlive") or e.model:GetAttribute("Cleared") then
 				-- ничего не делаем: живёт, пока флаг не снимут
 			elseif (behind and rel.Magnitude > ISLAND_DESPAWN_DIST) or rel.Magnitude > ISLAND_HARD_CULL then
+				if IslandOccupancy.occupied(e.bounds, Players:GetPlayers()) then continue end
 				print(("[Остров] %s снесён: %s, %.0f студов от плота"):format(e.model.Name, behind and "позади" or "слишком далеко", rel.Magnitude))
 				e.model:Destroy()
 				table.remove(islands, i)

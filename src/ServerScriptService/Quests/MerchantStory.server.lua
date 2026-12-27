@@ -172,6 +172,7 @@ _G.MerchantStoryOnBuy = function(player, offer)
 	elseif offer.id == "story_farm" and st.stage == "farm" then
 		st.stage = "tavern"; st.nextDay = day() + 1; save()
 		print(LOG .. " ферму купил " .. player.Name .. ", таверна — на день " .. st.nextDay)
+		quest("story_farm_build", "Своя ферма")
 		task.wait(1)
 		local free = freeTiles()
 		if free < 12 then
@@ -186,7 +187,6 @@ _G.MerchantStoryOnBuy = function(player, offer)
 		else
 			thought("FarmBoughtThought")
 		end
-		quest("story_farm_build", "Своя ферма")
 		task.wait(8)
 		if typeof(_G.MerchantDepart) == "function" then _G.MerchantDepart() end
 	elseif offer.id == "story_tavern" and st.stage == "tavern" then
@@ -253,11 +253,10 @@ local residentClaimed = {}   -- [UserId] = true: забрал жителя-ры�
      никогда; показывали меньше 25 с назад — не повторяем. ]]
 local needsShownAt = {}   -- [UserId] = os.clock() последнего показа
 local function showNeedsResident(p)
-	-- ⚠️ ПО ЭТАПУ СЮЖЕТА, А НЕ ПО ОТКРЫТОЙ «КОМАНДЕ»: у игрока с капитанами
-	-- аккаунта «Команда» открыта сразу, а рыбака от торговца он ещё не получал —
-	-- по старой проверке сцена не показывалась бы, и сюжет вставал
-	local storyGaveResident = ({ fisher = true, farm = true, tavern = true, tavern_build = true, done = true })[st.stage]
-	if residentClaimed[p.UserId] or storyGaveResident then return end
+	-- Этап общий, но жителя получает каждый. Первый забравший может выйти.
+	if st.stage ~= "fisher_wait" and st.stage ~= "fisher" then return end
+	if residentClaimed[p.UserId] then return end
+	if st.stage == "fisher" and _G.SurvivorOwned and _G.SurvivorOwned(p, pickResident()) then return end
 	if needsShownAt[p.UserId] and os.clock() - needsShownAt[p.UserId] < 25 then return end
 	if typeof(_G.StartDialogue) ~= "function" then return end
 	needsShownAt[p.UserId] = os.clock()
@@ -281,34 +280,25 @@ end)
 
 _G.OnDialogueClaim = function(player, key, claim)
 	if key ~= "FishingSpotNeedsResident" or claim ~= "resident" then return false, "не та награда" end
-	-- «fishing» тоже: сцену видели, станция стоит, а этап мог не успеть сдвинуться
-	if st.stage ~= "fishing" and st.stage ~= "fisher_wait" and st.stage ~= "fisher" then
+	if st.stage ~= "fisher_wait" and st.stage ~= "fisher" then
 		return false, "этап сюжета " .. tostring(st.stage)
 	end
+	if residentClaimed[player.UserId] then return true end
 	local def = pickResident()
+	if typeof(_G.GrantSurvivor) ~= "function" then return false, "команда ещё не готова" end
+	local ok, why = _G.GrantSurvivor(player, def)
+	if not ok and not (_G.SurvivorOwned and _G.SurvivorOwned(player, def)) then return false, why end
 	player:SetAttribute("TeamUnlocked", true)
-	if typeof(_G.GrantSurvivor) == "function" then
-		local ok, why = _G.GrantSurvivor(player, def)
-		if not ok then
-			-- уже в команде (старое сохранение): попап «Новый персонаж!» всё равно играем
-			print(LOG, player.Name, "житель уже есть:", why)
-			local ev = ReplicatedStorage:FindFirstChild("SurvivorUnlocked")
-			if ev then ev:FireClient(player, def) end
-		end
-	end
-	if st.stage == "fishing" or st.stage == "fisher_wait" then st.stage = "fisher"; save() end
 	residentClaimed[player.UserId] = true
+	if st.stage == "fisher_wait" then
+		st.stage = "fisher"; save()
+		-- Место одно. Открываем общий шаг до назначения, не ждём конца личных сцен.
+		quest("story_assign_fisher", "Первый житель")
+	end
 	print(LOG .. " " .. player.Name .. " забрал жителя " .. def)
-	task.spawn(function()
-		task.wait(6)   -- попап «Новый персонаж!» доиграл
-		if player.Parent and typeof(_G.StartDialogue) == "function" then _G.StartDialogue(player, "FirstResidentThought") end
-		task.wait(7)
-		if player.Parent then
-			local ok, res = pcall(_G.TrackQuest, player, "story_assign_fisher")
-			if not (ok and res) then warn(LOG .. " квест story_assign_fisher не встал на трекер: " .. tostring(res)) end
-			if typeof(_G.NotifyPlayer) == "function" then
-				_G.NotifyPlayer(player, { type = "info", icon = "📜", title = "Новый квест: Первый житель", body = "Открой «Команду» и назначь жителя рыбаком" })
-			end
+	task.delay(6, function()
+		if player.Parent and st.stage == "fisher" and typeof(_G.StartDialogue) == "function" then
+			_G.StartDialogue(player, "FirstResidentThought")
 		end
 	end)
 	return true   -- DialogueService: выдано, повторно не выдавать
@@ -325,7 +315,7 @@ _G.MerchantStoryEvent = function(name, player)
 		print(LOG .. " рыбацкое место встало пустым — сцена «нужен житель»")
 		task.wait(2.5)
 		everyone(showNeedsResident)
-	elseif name == "assigned:Fisher" and st.stage == "fisher" then
+	elseif name == "assigned:Fisher" and (st.stage == "fisher" or st.stage == "fisher_wait") then
 		st.stage = "farm"; st.nextDay = day() + 1; save()
 		print(LOG .. " рыбак назначен, ферма — на день " .. st.nextDay)
 		thought("FisherWorkingThought")
@@ -383,9 +373,11 @@ end)
 
 -- новичок посреди сюжета: тот же квест на трекере
 Players.PlayerAdded:Connect(function(p)
-	while not loaded do task.wait(0.5) end
+	while not loaded and p.Parent do task.wait(0.5) end
+	if not p.Parent then return end
 	gateTeam(p)
 	task.wait(12)
+	if not p.Parent then return end
 	if st.stage == "fishing" then pcall(_G.TrackQuest, p, "story_fishing_place")
 	elseif st.stage == "fisher_wait" then showNeedsResident(p)
 	elseif st.stage == "fisher" then pcall(_G.TrackQuest, p, "story_assign_fisher") end

@@ -62,25 +62,11 @@ end)
 
 -- Верхний предел ожидания — MAX_WAIT выше: он же предел стоянки плота.
 local HOLD_STEP  = 0.2
--- Над пивотом плота: сам SpawnLocation лежит в палубе, персонажа ставим выше.
-local SPAWN_UP   = 4
--- Разводим соседей по кругу, иначе двое вошедших разом стоят в одной точке и
--- расталкиваются физикой — со стороны это «меня выкинуло с плота».
-local SPREAD     = 2.5
+local SurvivalSpawn = require(script.Parent.SurvivalSpawn)
 
 local function raftPrimary()
 	local raft = workspace:FindFirstChild("Raft")
 	return raft and raft.PrimaryPart
-end
-
---[[ Куда именно ставить этого игрока. Смещение постоянное для конкретного
-     UserId: при повторном спавне человек оказывается на том же месте, а не
-     скачет по палубе. ]]
-local function spotFor(player, pp)
-	local i = player.UserId % 4
-	local angle = i * (math.pi / 2)
-	local off = Vector3.new(math.cos(angle) * SPREAD, SPAWN_UP, math.sin(angle) * SPREAD)
-	return pp.Position + off
 end
 
 --[[ Поставить персонажа на палубу: место, СКОРОСТЬ ПЛОТА и вертикальная поза.
@@ -95,13 +81,14 @@ end
      сохраняем: разворачивать человека лицом в другую сторону без причины
      неприятно. ]]
 local function plant(player, char)
+	if not player.Parent or player.Character ~= char then return false end
 	local pp = raftPrimary()
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not (pp and hrp and hum) then return false end
 	if hum.Health <= 0 then return false end
 
-	local target = spotFor(player, pp)
+	local target = SurvivalSpawn.position(player, pp)
 	local look = hrp.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	if flat.Magnitude < 0.05 then flat = Vector3.new(0, 0, -1) end
@@ -215,6 +202,7 @@ task.spawn(function()
 end)
 
 Players.PlayerRemoving:Connect(function(player)
+	SurvivalSpawn.release(player)
 	ready[player]    = nil
 	deadline[player] = nil
 end)

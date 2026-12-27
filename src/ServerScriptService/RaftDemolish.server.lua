@@ -87,13 +87,7 @@ local function hasStoredItems(node)
 	return false
 end
 
---[[ Настройка капитана «Гости могут разбирать постройки» (RaftCrew, атрибут
-     Workspace.GuestsCanDemolish; nil = можно). Капитан и админ плейса разбирают всегда. ]]
-local function guestMayDemolish(player)
-	if workspace:GetAttribute("GuestsCanDemolish") ~= false then return true end
-	if typeof(_G.IsRaftOwner) == "function" and _G.IsRaftOwner(player) then return true end
-	return player:GetAttribute("DevLogs") == true
-end
+local guestMayDemolish = require(script.Parent.RaftPermission).mayDemolish
 
 local function demolishTargetOf(part)
 	local r = raft()

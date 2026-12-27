@@ -38,31 +38,20 @@ local thirstEvent = getOrCreate("ThirstUpdate")
 local cupActionEvent = getOrCreate("CupAction")  -- client → server
 
 -- ─── Player Thirst Data ───
-local thirstData = {}
+local thirstData = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва
 
+local SurvivalSpawn = require(script.Parent.SurvivalSpawn)
 local function initPlayer(player)
-	thirstData[player] = MAX_THIRST
-	thirstEvent:FireClient(player, thirstData[player], MAX_THIRST)
+	SurvivalSpawn.bind(player, MAX_THIRST, function(value)
+		thirstData[player] = value
+		thirstEvent:FireClient(player, value, MAX_THIRST)
+	end)
 end
 
-Players.PlayerAdded:Connect(function(player)
-	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		thirstData[player] = MAX_THIRST
-		thirstEvent:FireClient(player, MAX_THIRST, MAX_THIRST)
-	end)
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	thirstData[player] = nil
-end)
+Players.PlayerAdded:Connect(initPlayer)
 
 for _, player in Players:GetPlayers() do
 	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		thirstData[player] = MAX_THIRST
-		thirstEvent:FireClient(player, MAX_THIRST, MAX_THIRST)
-	end)
 end
 
 -- ─── Thirst Drain Loop ───

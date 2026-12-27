@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 
+local mayDemolish = require(script.Parent.RaftPermission).mayDemolish
 local TAG = "Destructible"
 local DEFAULT_PART_HEALTH = 30
 local DEFAULT_DAMAGE_PER_HIT = 10
@@ -177,6 +178,8 @@ hitEvent.OnServerEvent:Connect(function(player, model, part)
 	if typeof(part) ~= "Instance" or not part:IsA("BasePart") then return end
 	if not CollectionService:HasTag(model, TAG) then return end
 	if not part:IsDescendantOf(model) then return end
+	local raft = workspace:FindFirstChild("Raft")
+	if raft and part:IsDescendantOf(raft) and not mayDemolish(player) then return end
 	if part:GetAttribute("PartBroken") then return end
 
 	local char = player.Character

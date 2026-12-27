@@ -86,12 +86,14 @@ local fireSnapshot
 -- single snapshot push. Without this, chopping 10 logs would push
 -- 10 separate state events.
 local snapshotPending = {}
+-- Назначение на единственное место не повторится для догружающегося напарника.
+local pendingFisher = {}
 local function schedulePush(player)
 	if snapshotPending[player] then return end
 	snapshotPending[player] = true
 	task.defer(function()
 		snapshotPending[player] = nil
-		if states[player] and fireSnapshot then
+		if player.Parent and states[player] and fireSnapshot then
 			fireSnapshot(player)
 		end
 	end)
@@ -330,8 +332,10 @@ end
 
 -- Идёт ли прямо сейчас GetAsync по этому игроку.
 local loading = {}
+local leaving = setmetatable({}, { __mode = "k" })
 
 local function loadState(player)
+	if leaving[player] then return nil end
 	if states[player] then return states[player] end
 
 	-- ⚠️ ЗАГРУЗКА ОДНА НА ИГРОКА, И РЕЗУЛЬТАТ ПЕРВОЙ — ГЛАВНЫЙ.
@@ -343,7 +347,8 @@ local function loadState(player)
 	-- старой игры, а «Первая древесина» значилась пройденной, пока её через десять
 	-- секунд не выдавали силой.
 	if loading[player] then
-		while loading[player] and player.Parent do task.wait(0.05) end
+		while loading[player] and not leaving[player] do task.wait(0.05) end
+		if leaving[player] then return nil end
 		if states[player] then return states[player] end
 	end
 	loading[player] = true
@@ -414,6 +419,7 @@ local function loadState(player)
 	end
 
 	loading[player] = nil
+	if leaving[player] then return nil end
 	-- Пока мы ждали DataStore, состояние могли создать другой веткой. Она главнее:
 	-- к ней уже успели применить сброс забега, а у нас на руках нетронутая копия
 	-- прошлой игры. Свою — выбрасываем.
@@ -423,21 +429,28 @@ local function loadState(player)
 	return loaded
 end
 
+local saving = {}
 local function saveState(player)
 	if not store then return end
-	if not dirty[player] then return end
+	-- Напарник может закрыть общий шаг во время записи. На выходе ждём
+	-- старый запрос и сохраняем более свежую версию следом за ним.
+	while saving[player] do task.wait(0.05) end
+	local version = dirty[player]
+	if not version then return end
 	local s = states[player]
 	if not s then return end
 
+	saving[player] = true
 	local ok = pcall(function()
 		store:SetAsync("Player_" .. player.UserId, s)
 	end)
-	if ok then dirty[player] = nil end
+	saving[player] = nil
+	if ok and dirty[player] == version then dirty[player] = nil end
 end
 
 local function markDirty(player)
 	if states[player] then
-		dirty[player] = true
+		dirty[player] = (dirty[player] or 0) + 1
 	end
 end
 
@@ -590,7 +603,7 @@ end
 
 -- Player-init helper that loadState calls into below.
 local function initPlayerQuestState(player)
-	loadState(player)
+	if not loadState(player) then return end
 
 	-- НОВАЯ ИГРА — стираем прогресс забега ДО раскатки дневных и сюжетных:
 	-- ниже они пересоздадутся с нулевым прогрессом, как при первом заходе.
@@ -654,7 +667,9 @@ end
 Players.PlayerAdded:Connect(initPlayerQuestState)
 
 Players.PlayerRemoving:Connect(function(player)
+	leaving[player] = true
 	saveState(player)
+	pendingFisher[player] = nil
 	states[player]  = nil
 	dirty[player]   = nil
 	loading[player] = nil   -- иначе ожидающая ветка зависла бы на вышедшем игроке
@@ -1006,13 +1021,23 @@ end
      сервер поднимается под одну компанию (лобби резервирует его на пати), так
      что все игроки сервера и есть эта компания. ]]
 local function onQuestEvent(player, eventType, count)
-	creditPlayer(player, eventType, count, false)
-
+	local fisherStage = eventType == "assigned:Fisher" and _G.MerchantStoryExport and _G.MerchantStoryExport().stage
+	local function credit(p, onlyShared)
+		if leaving[p] then return end
+		if fisherStage == "fisher" or fisherStage == "fisher_wait" then
+			local s = states[p]
+			if not s or not s.active.story_assign_fisher then
+				if not (s and s.permanentlyCompleted.story_assign_fisher) then pendingFisher[p] = true end
+				return
+			end
+			s.unlocked.story_assign_fisher = true
+		end
+		creditPlayer(p, eventType, count, onlyShared)
+	end
+	credit(player, false)
 	if not isSharedEvent(eventType) then return end
 	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			creditPlayer(other, eventType, count, true)
-		end
+		if other ~= player then credit(other, true) end
 	end
 end
 
@@ -1104,6 +1129,7 @@ end
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
 	local s = states[player] or loadState(player)
+	if not s then return nil end
 	local catalog = _G.QuestCatalog
 	if not catalog then
 		return { quests = {}, pendingRewards = {}, historyLog = {} }
@@ -1504,6 +1530,13 @@ local function grantPendingReward(player, questId)
 end
 
 function fireSnapshot(player)
+	if not player.Parent or leaving[player] then return end
+	local state = states[player]
+	if pendingFisher[player] and state and state.active.story_assign_fisher then
+		pendingFisher[player] = nil
+		state.unlocked.story_assign_fisher = true
+		creditPlayer(player, "assigned:Fisher", 1, true)
+	end
 	local snapshot = buildSnapshot(player)
 	local s = states[player]
 	-- Includes pending rewards from older saves and completion during chain catch-up.
@@ -1516,9 +1549,10 @@ function fireSnapshot(player)
 			if grantPendingReward(player, id) then granted = true end
 		end
 		if not granted then break end
+		if not player.Parent or states[player] ~= s then return end
 		snapshot = buildSnapshot(player)
 	end
-	event:FireClient(player, "state", snapshot)
+	if player.Parent and snapshot then event:FireClient(player, "state", snapshot) end
 end
 
 -- Helper used by track / untrack / startChallenge / claimReward.
@@ -1533,7 +1567,7 @@ end
 -- отслеживать, по определению уже показан игроку.
 _G.TrackQuest = function(player, questId)
 	local s = states[player]
-	if not s or typeof(questId) ~= "string" then return false end
+	if not s or typeof(questId) ~= "string" or s.permanentlyCompleted[questId] then return false end
 	s.unlocked[questId] = true
 	local entry = s.active[questId]
 	if not entry then

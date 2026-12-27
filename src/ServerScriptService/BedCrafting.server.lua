@@ -1,4 +1,5 @@
 -- Handles Bed crafting and placement with sleep behavior
+local Players = game:GetService("Players")
 local rs = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 local PlaceCheck = require(game:GetService("ReplicatedStorage"):WaitForChild("PlaceCheck"))   -- «место занято» — общая проверка
@@ -161,23 +162,24 @@ local function setupBedBehavior(bedPart)
 	local callbackHandler = nil
 
 	local function standUp()
-		if currentPlayer ~= nil and bedPart:FindFirstChild("BedWeld") then
+		if currentPlayer ~= nil then
+			local character = currentPlayer
+			currentPlayer = nil
 			local sc = getSleepingCount()
 			sc.Value = math.max(0, sc.Value - 1)
-
-			local cooldownTag = Instance.new("StringValue", currentPlayer)
-			cooldownTag.Name = "BedCooldown"
-			game.Debris:AddItem(cooldownTag, BED_COOLDOWN)
-
-			bedPart:FindFirstChild("BedWeld"):Destroy()
-
 			if callbackHandler then
 				callbackHandler:Disconnect()
 				callbackHandler = nil
 			end
+			local weld = bedPart:FindFirstChild("BedWeld")
+			if weld then weld:Destroy() end
 
-			local hum = currentPlayer.Humanoid
-			local hrp = currentPlayer.HumanoidRootPart
+			local hum = character:FindFirstChildOfClass("Humanoid")
+			local hrp = character:FindFirstChild("HumanoidRootPart")
+			if not character.Parent or not hum or not hrp or hum.Health <= 0 then return end
+			local cooldownTag = Instance.new("StringValue", character)
+			cooldownTag.Name = "BedCooldown"
+			game.Debris:AddItem(cooldownTag, BED_COOLDOWN)
 
 			-- ⚠️ СНАЧАЛА ОТЦЕПИТЬСЯ, ПОТОМ ДВИГАТЬСЯ. РАЗНЫМИ КАДРАМИ.
 			-- Сварку мы уже сняли строкой выше, но физика узнаёт о распаде сборки
@@ -185,8 +187,10 @@ local function setupBedBehavior(bedPart)
 			-- СТАРОЙ сборке — и тянул за собой весь плот. Ждём кадр.
 			task.wait()
 
+			if not hum.Parent or not hrp.Parent or hum.Health <= 0 then return end
 			hum.PlatformStand = false
-			setIdleAnimations(currentPlayer, true)
+			setIdleAnimations(character, true)
+			if not bedPart.Parent then return end
 
 			local bedModel = bedPart:FindFirstAncestorOfClass("Model")
 			local up = (bedModel and standCFrame(bedModel)) or standCFrame(bedPart)
@@ -217,7 +221,6 @@ local function setupBedBehavior(bedPart)
 			if hum.Health > 0 then
 				hum:ChangeState(Enum.HumanoidStateType.Running)
 			end
-			currentPlayer = nil
 		end
 	end
 
@@ -225,6 +228,10 @@ local function setupBedBehavior(bedPart)
 		if character == nil or bedPart:FindFirstChild("BedWeld") then return end
 		if not isNight() then return end
 
+		local player = Players:GetPlayerFromCharacter(character)
+		local hum = character:FindFirstChildOfClass("Humanoid")
+		if not player or not hum or hum.Health <= 0 or character:GetAttribute("Sleeping")
+			or not character:FindFirstChild("HumanoidRootPart") then return end
 		currentPlayer = character
 		-- Позу берём у ВСЕЙ модели кровати, а не у одной детали: у меша пивот в
 		-- центре габарита, а лечь надо по длинной стороне и на поверхность.
@@ -258,15 +265,16 @@ local function setupBedBehavior(bedPart)
 		sc.Value = sc.Value + 1
 
 		callbackHandler = currentPlayer.Humanoid.Changed:Connect(function(property)
-			if currentPlayer ~= nil and property == "Jump" then
+			if currentPlayer == character and property == "Jump" then
 				standUp()
 			end
 		end)
 
 		-- Auto stand up when night ends
 		task.spawn(function()
-			while currentPlayer ~= nil do
-				if not isNight() then
+			while currentPlayer == character do
+				if not isNight() or not player.Parent or player.Character ~= character or not character.Parent
+					or not hum.Parent or hum.Health <= 0 or not bedPart.Parent or not weld.Parent then
 					standUp()
 					break
 				end

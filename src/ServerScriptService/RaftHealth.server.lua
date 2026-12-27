@@ -99,6 +99,7 @@ raft.ChildRemoved:Connect(function(d) if d.Name == "Raft_part" or d.Name == "Raf
 
 -- ── game over ──
 local gameEnded = false
+local gameOverDeadline = 0
 local gameOverGen = 0 -- поколение game over: возрождение отменяет отложенный телепорт
 
 -- КУДА ВОЗВРАЩАТЬ. LOBBY_PLACE_ID вписывают вручную, но он почти всегда 0 —
@@ -155,6 +156,7 @@ local function gameOver()
 	gameEnded = true
 	gameOverGen += 1
 	local gen = gameOverGen
+	gameOverDeadline = os.clock() + GAMEOVER_TIMEOUT
 	gameOverEvent:FireAllClients(GAMEOVER_TIMEOUT, REVIVE_PRODUCT_ID)
 	-- Никто не выбрал возрождение за отведённое время — всех в лобби.
 	task.delay(GAMEOVER_TIMEOUT, function()
@@ -236,7 +238,10 @@ end)
 -- ── выбор на экране «плот разрушен» ──
 actionEvent.OnServerEvent:Connect(function(player, action)
 	if not gameEnded then return end
-	if action == "lobby" then
+	if action == "ready" then
+		-- Клиент мог подключить обработчик уже после гибели плота.
+		gameOverEvent:FireClient(player, math.max(0, gameOverDeadline - os.clock()), REVIVE_PRODUCT_ID)
+	elseif action == "lobby" then
 		-- уезжает только нажавший: остальные ещё могут купить возрождение
 		if not teleportToLobby({ player }) then
 			-- ОБЯЗАТЕЛЬНО СООБЩИТЬ КЛИЕНТУ. Экран уже уехал вверх в анимации

@@ -414,7 +414,10 @@ local function meetPlayer(player, island)
 		-- шлёт мысль и карточку одним пакетом. Ждать конца диалога нечем — сигнала
 		-- «дочитал» у DialogueService нет вовсе.
 		task.wait(1.5)
-		openQuest(player, LAST_QUEST)
+		-- Встреча одна на сервер. Уход собеседника не должен запереть остальных.
+		for _, plr in ipairs(Players:GetPlayers()) do
+			task.spawn(openQuest, plr, LAST_QUEST)
+		end
 
 		-- дальше он просто стоит рядом: разговор окончен, но человек не исчезает
 		task.wait(14)
@@ -703,7 +706,11 @@ Players.PlayerAdded:Connect(function(player)
 		-- ⚠️ ТОЛЬКО ЕСЛИ КАТСЦЕНА УЖЕ СЫГРАЛА. Пока остров — точка на горизонте,
 		-- задание «перебей гарнизон» вошедшему читается как издевательство.
 		if cutscenePlayed and islandModel and islandModel.Parent and player.Parent then
-			openQuest(player, FIRST_QUEST)
+			if metPlayer then
+				openQuest(player, LAST_QUEST)
+			elseif not islandModel:GetAttribute("Cleared") then
+				openQuest(player, FIRST_QUEST)
+			end
 		end
 	end)
 end)
@@ -736,13 +743,13 @@ _G.OnIslandCleared = function(island)
 	end
 
 	-- ЧУЖОЙ остров — это уже задание повстанца «освободить архипелаг».
-	-- Засчитываем всем, кто был рядом: остров берут вместе, и зачёт одному
-	-- означал бы, что напарник до конца квеста не дойдёт никогда.
+	-- Одно событие на остров: QuestState сам раздаёт shared всей компании.
 	local center = island:GetPivot().Position
 	for _, plr in ipairs(Players:GetPlayers()) do
 		local hrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
 		if hrp and (hrp.Position - center).Magnitude <= 600 then
 			credit(plr, "cleared:Island", 1)
+			break
 		end
 	end
 end

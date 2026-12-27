@@ -177,7 +177,9 @@ local function homeToPlayer(crate, sparkle, night)
 		spin += dt * SPIN_SPEED
 
 		-- re-acquire if the target left / died mid-flight
-		local hrp = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+		local char = target and target.Parent and target.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = hum and hum.Health > 0 and char:FindFirstChild("HumanoidRootPart")
 		if not hrp then
 			target = nearestPlayer(crate.Position)
 			hrp = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")

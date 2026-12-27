@@ -60,7 +60,7 @@ end
      пустоту в тот же ключ поверх целых вещей. Один неудачный запрос стирал бы
      весь инвентарь друга навсегда. Пока чтение не подтвердилось, гостю запись
      запрещена: лучше не сохранить эту сессию, чем потерять предыдущие. ]]
-local guestLoadFailed = {} -- [player] = true, если GetAsync гостя упал
+local loadingSave = {} -- до применения снимка, при ошибке чтения — до выхода
 
 local raftStore = nil
 local storeOk, storeErr = pcall(function()
@@ -618,6 +618,8 @@ local function collectExtras(player, guest)
 		health = hum and hum.Health > 0 and hum.Health or nil,
 		radiation = typeof(_G.GetRadiationLeft) == "function" and _G.GetRadiationLeft(player) or nil,
 	}
+	-- SurvivorKey на общем доме содержит личный uid работника, в том числе гостя.
+	e.crew = typeof(_G.SurvivorCrewExport) == "function" and _G.SurvivorCrewExport(player) or nil
 	if guest then return e end
 	e.wsFlags = {}
 	for _, k in ipairs(WS_FLAGS) do
@@ -635,8 +637,6 @@ local function collectExtras(player, guest)
 	e.dayCount = typeof(_G.GetDayCount) == "function" and _G.GetDayCount() or nil
 	-- сюжет торговца (MerchantStory): этап живёт вместе с забегом, как номер дня
 	e.merchantStory = typeof(_G.MerchantStoryExport) == "function" and _G.MerchantStoryExport() or nil
-	-- команда жителей (SurvivorService) — тоже часть забега: новая игра = пустая команда
-	e.crew = typeof(_G.SurvivorCrewExport) == "function" and _G.SurvivorCrewExport(player) or nil
 	e.crates = typeof(_G.DiverExportCrates) == "function" and _G.DiverExportCrates() or nil
 	e.grills = typeof(_G.GrillExport) == "function" and _G.GrillExport() or nil
 	return e
@@ -652,6 +652,8 @@ local function restoreExtras(player, e, isOwner)
 		task.wait(1.5)
 		if not player.Parent then return end
 		if e.equipment and typeof(_G.EquipmentRestore) == "function" then pcall(_G.EquipmentRestore, player, e.equipment) end
+		-- Сейв относится только к первому персонажу, не к возрождению.
+		if player.Character ~= char or char:GetAttribute("Respawned") then return end
 		local s = e.survival or {}
 		if s.thirst and typeof(_G.SetThirst) == "function" then pcall(_G.SetThirst, player, s.thirst) end
 		if s.hunger and typeof(_G.SetHunger) == "function" then pcall(_G.SetHunger, player, s.hunger) end
@@ -659,7 +661,12 @@ local function restoreExtras(player, e, isOwner)
 		if hum and s.health and s.health > 0 then hum.Health = math.min(hum.MaxHealth, s.health) end
 		if s.radiation and s.radiation > 0 and typeof(_G.SetRadiationLeft) == "function" then pcall(_G.SetRadiationLeft, player, s.radiation) end
 	end)
-	if not isOwner then return end
+	if not isOwner then
+		if type(e.crew) == "table" and typeof(_G.SurvivorCrewRestore) == "function" then
+			pcall(_G.SurvivorCrewRestore, player, e.crew)
+		end
+		return
+	end
 	for k, v in pairs(e.wsFlags or {}) do pcall(function() workspace:SetAttribute(k, v) end) end
 	if e.ammoCaseOpened then
 		local case = workspace:FindFirstChild("Ammo_case")
@@ -675,7 +682,11 @@ local function restoreExtras(player, e, isOwner)
 	if e.dayCount and typeof(_G.SetDayCount) == "function" then
 		-- сначала точка отсчёта рекорда, потом сам счётчик: его Changed сразу
 		-- пересчитывает рекорд
-		if typeof(_G.SetRunDaysJoin) == "function" then pcall(_G.SetRunDaysJoin, player, e.dayCount) end
+		if typeof(_G.SetRunDaysJoin) == "function" then
+			for _, p in ipairs(Players:GetPlayers()) do
+				pcall(_G.SetRunDaysJoin, p, e.dayCount)
+			end
+		end
 		pcall(_G.SetDayCount, e.dayCount)
 		print("[RaftSave/extra] день из сейва: " .. tostring(e.dayCount))
 	end
@@ -979,12 +990,12 @@ local function watchToolsOf(player)
 			if not player.Parent then return end
 			local char = player.Character
 			if not (char and char.Parent) then return end
+			-- Список и состояние должны одинаково исключать стартовые инструменты.
 			local list = {}
-			local bp = player:FindFirstChild("Backpack")
-			if bp then for _, t in ipairs(bp:GetChildren()) do if t:IsA("Tool") then table.insert(list, t.Name) end end end
-			for _, t in ipairs(char:GetChildren()) do if t:IsA("Tool") then table.insert(list, t.Name) end end
+			local states = collectToolState(player)
+			for _, rec in ipairs(states) do table.insert(list, rec.name) end
 			lastToolsSnapshot[player] = list
-			lastToolsStateSnapshot[player] = collectToolState(player)
+			lastToolsStateSnapshot[player] = states
 		end)
 	end
 	local function hook(container)
@@ -1045,7 +1056,10 @@ local function savePlayerData(player, forcedSlot)
 
 	-- Only the raft owner gets raft data saved (prevents duplication exploit)
 	local isOwner = playerIsRaftOwner[player]
-	if isOwner == nil then isOwner = true end -- fallback for direct joins
+	if isOwner == nil or loadingSave[player] then
+		warn("[RaftSave] " .. player.Name .. ": загрузка не завершена, сохранённое не перезаписываю")
+		return false
+	end
 
 	--[[ Гость в чужом плоту НЕ пишет в свой ключ: раньше не-владелец
 	     перезаписывал свой слот-1 пустым плотом (raft=nil) и терял СВОЙ
@@ -1073,13 +1087,6 @@ local function savePlayerData(player, forcedSlot)
 			exitReport(player, "гость: владелец сейва неизвестен — вещи НЕ сохранены")
 			return true
 		end
-		-- см. guestLoadFailed: пустой инвентарь после неудачного чтения не должен
-		-- затереть целые вещи
-		if guestLoadFailed[player] then
-			print("[RaftSave] Гость " .. player.Name .. ": прошлое чтение вещей не удалось — НЕ перезаписываю сохранённое")
-			return true
-		end
-
 		local guestData = {
 			inventory = collectInventoryData(player),
 			tools = collectToolData(player),
@@ -1103,7 +1110,7 @@ local function savePlayerData(player, forcedSlot)
 			warn(("[RaftSave] Гость %s: вещи не сохранились — %s"):format(player.Name, tostring(err)))
 			exitReport(player, "гость: SetAsync не удался: " .. tostring(err))
 		end
-		return true
+		return ok
 	end
 
 	workspace:SetAttribute("LastAutosaveAt", os.clock())   -- для зонда рывков (RaftMotionProbe)
@@ -1222,6 +1229,7 @@ local function loadPlayerData(player)
 	elseif not success then
 		warn("[RaftSave] DataStore read failed for " .. player.Name .. " key=" .. key .. ": " .. tostring(data))
 	else
+		loadingSave[player] = nil -- успешное чтение пустого слота
 		print("[RaftSave] No save data at key=" .. key .. " for " .. player.Name)
 	end
 	return nil
@@ -2231,6 +2239,37 @@ local function restoreBackpack(player, data)
 end
 
 -- ─── On player join: check teleport data for load flag ───
+-- Оба пути входа гостя читают его личный ключ. До конца чтения даже
+-- PlayerRemoving не вправе сохранить поверх него стартовый инвентарь.
+local function restoreGuest(player, ownerId, slot, sameSession)
+	task.wait(1)
+	if not player.Parent then return end
+	local key = guestKey(player.UserId, ownerId, slot)
+	local ok, data = pcall(function() return raftStore:GetAsync(key) end)
+	if not ok then
+		warn(("[RaftSave] Гость %s: чтение вещей не удалось, запись отключена — %s"):format(player.Name, tostring(data)))
+		return
+	end
+	if not player.Parent then return end
+	if type(data) == "table" and (not sameSession or data.session == SESSION_ID) then
+		if data.tools and not player:FindFirstChild("Backpack") then
+			if not player:WaitForChild("Backpack", 10) or not player.Parent then return end
+		end
+		restoreInventory(player, data)
+		restoreTools(player, data)
+		restoreExtras(player, data.extra, false)
+		if data.hasBackpack then restoreBackpack(player, data) end
+		if data.slotLayout and next(data.slotLayout) then
+			cachedSlotLayouts[player] = sanitizeLayout(data.slotLayout)
+			task.delay(0.5, function()
+				if player.Parent then slotLayoutEvent:FireClient(player, "restore", data.slotLayout) end
+			end)
+		end
+		print(("[RaftSave] Гость %s: вещи восстановлены (плот %d, слот %d)"):format(player.Name, ownerId, slot))
+	end
+	loadingSave[player] = nil
+end
+
 Players.PlayerAdded:Connect(function(player)
 	local joinData = player:GetJoinData()
 	local teleportData = joinData and joinData.TeleportData
@@ -2317,41 +2356,14 @@ Players.PlayerAdded:Connect(function(player)
 	     текущую игру). Его вещи лежат в своём ключе по владельцу и слоту —
 	     достаём их и здесь, иначе он входит с пустыми руками. ]]
 	if teleportData and not teleportData.loadSave and playerIsRaftOwner[player] == false and teleportData.raftOwnerId then
-		local ownerId = teleportData.raftOwnerId
-		task.spawn(function()
-			task.wait(1)
-			local key = guestKey(player.UserId, ownerId, saveSlot)
-			local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
-			if not ok then
-				guestLoadFailed[player] = true
-				warn(("[RaftSave] Гость %s: вещи не загрузились (без сейва) — %s"):format(player.Name, tostring(guestData)))
-				return
-			end
-			if type(guestData) ~= "table" or not player.Parent then
-				print(("[RaftSave] Гость %s: вещей по ключу %s нет — начинает с пустыми"):format(player.Name, key))
-				return
-			end
-			-- новая игра хозяина (сейв не грузили): вещи из ПРОШЛОЙ игры не отдаём
-			if guestData.session ~= SESSION_ID then
-				print(("[RaftSave] Гость %s: вещи по ключу %s из другой игры — новая игра, начинает с пустыми"):format(player.Name, key))
-				return
-			end
-			restoreInventory(player, guestData)
-			restoreTools(player, guestData)
-			restoreExtras(player, guestData.extra, false)
-			if guestData.hasBackpack then restoreBackpack(player, guestData) end
-			if guestData.slotLayout and next(guestData.slotLayout) then
-				cachedSlotLayouts[player] = sanitizeLayout(guestData.slotLayout)
-				task.wait(0.5)
-				slotLayoutEvent:FireClient(player, "restore", guestData.slotLayout)
-			end
-			print(("[RaftSave] Гость %s: вещи восстановлены без загрузки сейва (плот %d, слот %d)"):format(player.Name, ownerId, saveSlot))
-		end)
+		loadingSave[player] = true
+		restoreGuest(player, teleportData.raftOwnerId, autosaveSlot(player, RaftShared.AUTO_SLOT), true)
 	end
 
 	if teleportData and teleportData.loadSave then
 		-- Determine whose save to load
-		local saveOwnerId = teleportData.saveOwnerId
+		loadingSave[player] = true
+		local saveOwnerId = teleportData.saveOwnerId or teleportData.raftOwnerId
 		local isOwner = (not saveOwnerId) or (saveOwnerId == player.UserId)
 		-- уточняем: грузим сейв конкретного игрока, вещи гостя привяжем к нему
 		playerSaveOwner[player] = saveOwnerId or teleportData.raftOwnerId or player.UserId
@@ -2361,6 +2373,7 @@ Players.PlayerAdded:Connect(function(player)
 
 		-- Load save data (owner's save for group, or own save for solo)
 		local saveData
+		local worldOwner = player
 		if saveOwnerId and saveOwnerId ~= player.UserId then
 			--[[ ⚠️ ЧУЖОЙ СЕЙВ ГОСТЬ ПОДНИМАЕТ ТОЛЬКО ПРИ ХОЗЯИНЕ (аудит, п.4).
 			     Иначе подделанным телепортом можно было в одиночку открыть плот
@@ -2374,8 +2387,10 @@ Players.PlayerAdded:Connect(function(player)
 				task.wait(0.5)
 				owner = Players:GetPlayerByUserId(saveOwnerId)
 			end
-			if owner then
+			if owner and player.Parent then
+				worldOwner = owner
 				saveData = loadPlayerDataByUserId(saveOwnerId, saveSlot)
+				if not owner.Parent then saveData = nil end
 			else
 				warn(("[RaftSave] %s: хозяина сейва %s нет на сервере — чужой плот не поднимаю")
 					:format(player.Name, tostring(saveOwnerId)))
@@ -2383,6 +2398,7 @@ Players.PlayerAdded:Connect(function(player)
 		else
 			saveData = loadPlayerData(player)
 		end
+		if not player.Parent then return end
 
 		--[[ Сейв просили, но его нет — ставим плот на стартовую точку карты, а не
 		     оставляем как есть.
@@ -2445,16 +2461,17 @@ Players.PlayerAdded:Connect(function(player)
 		-- Rebuild raft only once (the first player to join triggers it)
 		if saveData and not raftRebuiltFromSave then
 			raftRebuiltFromSave = true
-			rebuildRaft(player, saveData)
+			if type(saveData.guestsCanDemolish) == "boolean" then
+				workspace:SetAttribute("GuestsCanDemolish", saveData.guestsCanDemolish)
+			end
+			rebuildRaft(worldOwner, saveData)
+			-- Гость может первым получить ответ. Мир всё равно принадлежит капитану.
+			if saveData.world then restoreWorldData(worldOwner, saveData.world) end
 
 			-- Восстановление статуса монолита — серверно-общее, ОДИН раз на
 			-- сервер. Монолит и DiverShop поднимаются асинхронно, поэтому
 			-- ждём готовности глобалов, потом применяем: сначала «починен»
 			-- (чтобы разбудить дайвера), затем уровни улучшений.
-			if type(saveData.guestsCanDemolish) == "boolean" then
-				workspace:SetAttribute("GuestsCanDemolish", saveData.guestsCanDemolish)
-			end
-			if saveData.world and isOwner then restoreWorldData(player, saveData.world) end
 			local mono = saveData.monolith
 			if type(mono) == "table" then
 				task.spawn(function()
@@ -2477,11 +2494,14 @@ Players.PlayerAdded:Connect(function(player)
 		markRaftReady("плот уже собран")
 
 		-- Wait for character to spawn, then move to raft
-		local char = player.Character or player.CharacterAdded:Wait()
+		while player.Parent and not player.Character do task.wait(0.1) end
+		if not player.Parent then return end
+		local char = player.Character
 		local hrp = char:WaitForChild("HumanoidRootPart", 10)
+		if not player.Parent then return end
 
 		local raft = workspace:FindFirstChild("Raft")
-		if hrp and raft and raft.PrimaryPart then
+		if hrp and char == player.Character and not char:GetAttribute("Respawned") and raft and raft.PrimaryPart then
 			--[[ ⚠️ БЕРЁМ ТОЧКУ, А НЕ ЦЕЛЫЙ CFrame ПЛОТА — ИНАЧЕ ИГРОК ЛОЖИТСЯ.
 			     Здесь стояло `raft.PrimaryPart.CFrame + Vector3.new(0, 5, 0)`.
 			     Сложение с вектором сдвигает точку, но СОХРАНЯЕТ ПОВОРОТ, а
@@ -2493,7 +2513,7 @@ Players.PlayerAdded:Connect(function(player)
 			     Ставим вертикально и с ходом плота: без скорости палуба уедет
 			     из-под ног следующим же кадром (см. SpawnOnRaft). ]]
 			local pp = raft.PrimaryPart
-			local target = pp.Position + Vector3.new(0, 5, 0)
+			local target = require(script.Parent.SurvivalSpawn).position(player, pp)
 			local look = hrp.CFrame.LookVector
 			local flat = Vector3.new(look.X, 0, look.Z)
 			if flat.Magnitude < 0.05 then flat = Vector3.new(0, 0, -1) end
@@ -2515,47 +2535,19 @@ Players.PlayerAdded:Connect(function(player)
 		     друга с пустыми руками на ровном месте. Достаточно знать, чей это
 		     плот. ]]
 		if not isOwner and saveOwnerId then
-			task.spawn(function()
-				task.wait(1)
-				local key = guestKey(player.UserId, saveOwnerId, saveSlot)
-				local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
-				if not ok then
-					-- запрещаем запись до конца сессии: см. guestLoadFailed
-					guestLoadFailed[player] = true
-					warn(("[RaftSave] Гость %s: вещи не загрузились — %s (сохранение вещей отключено, чтобы не затереть их пустотой)")
-						:format(player.Name, tostring(guestData)))
-					return
-				end
-				if type(guestData) ~= "table" or not player.Parent then
-					print(("[RaftSave] Гость %s: вещей по ключу %s нет"):format(player.Name, key))
-					return
-				end
-
-				restoreInventory(player, guestData)
-				restoreTools(player, guestData)
-				restoreExtras(player, guestData.extra, false)
-				if guestData.hasBackpack then restoreBackpack(player, guestData) end
-				--[[ ⚠️ ПЕРВЫМ АРГУМЕНТОМ ИДЁТ ДЕЙСТВИЕ, А НЕ САМА РАСКЛАДКА.
-				     Клиент читает (action, layout) и ждёт action == "restore"
-				     (InventoryUI). Раскладка, отправленная первым аргументом,
-				     молча пропадала: у владельца строкой ниже всё правильно, у
-				     гостя предметы каждый раз раскладывались заново. ]]
-				if guestData.slotLayout and next(guestData.slotLayout) then
-					cachedSlotLayouts[player] = sanitizeLayout(guestData.slotLayout)
-					task.wait(0.5)
-					slotLayoutEvent:FireClient(player, "restore", guestData.slotLayout)
-				end
-				print(("[RaftSave] Гость %s: вещи восстановлены (плот %d, слот %d)")
-					:format(player.Name, saveOwnerId, saveSlot))
-			end)
+			restoreGuest(player, saveOwnerId, saveSlot, false)
 		end
 
-		-- Restore inventory and tools only for the save owner (or solo player)
 		if saveData and isOwner then
 			task.wait(1)
+			if not player.Parent then return end
+			if saveData.tools and not player:FindFirstChild("Backpack") then
+				if not player:WaitForChild("Backpack", 10) or not player.Parent then return end
+			end
 			restoreInventory(player, saveData)
 			restoreTools(player, saveData)
 			restoreExtras(player, saveData.extra, true)
+			loadingSave[player] = nil
 
 			-- Send saved slot layout to client AND pre-populate the
 			-- server cache so capacity checks work immediately (before
@@ -2572,7 +2564,7 @@ Players.PlayerAdded:Connect(function(player)
 	     новая игра, гость). Её ждёт выдача наград ежедневки (PirateProgression):
 	     команда жителей приезжает из сейва и ЗАМЕНЯЕТ текущую — Роза, выданная
 	     раньше, пропала бы. ]]
-	player:SetAttribute("RaftSaveApplied", true)
+	if player.Parent then player:SetAttribute("RaftSaveApplied", true) end
 end)
 
 -- ─── Ручное сохранение (кнопка в игре) ───
@@ -2627,7 +2619,7 @@ Players.PlayerRemoving:Connect(function(player)
 	playerIsRaftOwner[player] = nil
 	playerSaveOwner[player] = nil
 	playerActiveSlot[player] = nil
-	guestLoadFailed[player] = nil
+	loadingSave[player] = nil
 	lastManualSave[player] = nil
 end)
 

@@ -47,8 +47,8 @@ end
        рекорд = текущий день - день входа + 1.
      На свежем сервере день входа равен единице, и формула даёт ровно номер
      дня — то есть для честного захода ничего не изменилось. ]]
-local joinDay = {}   -- [player] = DayCount в момент входа
-local runBase = {}   -- [player] = дни ЭТОГО ЖЕ забега, принесённые из своего сейва
+local joinDay = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва   -- [player] = DayCount в момент входа
+local runBase = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва   -- [player] = дни ЭТОГО ЖЕ забега, принесённые из своего сейва
 
 local function currentDay()
 	local dc = ReplicatedStorage:FindFirstChild("DayCount")
@@ -129,8 +129,6 @@ end
 
 Players.PlayerRemoving:Connect(function(player)
 	writing[player] = nil
-	joinDay[player] = nil
-	runBase[player] = nil
 end)
 
 --[[ ⚠️ ЗАБЕГ ЖИВЁТ В СЕЙВЕ ПЛОТА, А НЕ В СЕССИИ СЕРВЕРА.

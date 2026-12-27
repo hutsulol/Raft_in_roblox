@@ -42,7 +42,7 @@ local hungerEvent = getOrCreate("HungerUpdate")
 local bushActionEvent = getOrCreate("BushAction")
 
 -- ─── Player Hunger Data ───
-local hungerData = {}
+local hungerData = setmetatable({}, { __mode = "k" }) -- доступно до конца автосейва
 
 -- Expose drain function for other systems (e.g. radiation)
 _G.DrainHunger = function(player, amount)
@@ -71,29 +71,18 @@ _G.RestoreHunger = function(player, hungerAmount, hpAmount)
 	end
 end
 
+local SurvivalSpawn = require(script.Parent.SurvivalSpawn)
 local function initPlayer(player)
-	hungerData[player] = MAX_HUNGER
-	hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
+	SurvivalSpawn.bind(player, MAX_HUNGER, function(value)
+		hungerData[player] = value
+		hungerEvent:FireClient(player, value, MAX_HUNGER)
+	end, true)
 end
 
-Players.PlayerAdded:Connect(function(player)
-	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		hungerData[player] = MAX_HUNGER
-		hungerEvent:FireClient(player, MAX_HUNGER, MAX_HUNGER)
-	end)
-end)
-
-Players.PlayerRemoving:Connect(function(player)
-	hungerData[player] = nil
-end)
+Players.PlayerAdded:Connect(initPlayer)
 
 for _, player in Players:GetPlayers() do
 	initPlayer(player)
-	player.CharacterAdded:Connect(function()
-		hungerData[player] = MAX_HUNGER
-		hungerEvent:FireClient(player, MAX_HUNGER, MAX_HUNGER)
-	end)
 end
 
 -- ─── Hunger Drain Loop ───

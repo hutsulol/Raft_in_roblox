@@ -70,7 +70,7 @@ remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionInde
 		local line = dialogue and dialogue.lines[tonumber(lineIndex) or 0]
 		local opt = line and line.options and line.options[tonumber(optionIndex) or 0]
 		if not (opt and opt.claim) then return end
-		local tag = "claim:" .. key .. ":" .. tostring(lineIndex)
+		local tag = "claim:" .. key .. ":" .. tostring(tonumber(lineIndex))
 		claimed[player] = claimed[player] or {}
 		if claimed[player][tag] then return end
 		claimed[player][tag] = true
@@ -80,7 +80,7 @@ remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionInde
 		local ok, res = false, nil
 		if typeof(_G.OnDialogueClaim) == "function" then ok, res = pcall(_G.OnDialogueClaim, player, key, opt.claim) end
 		if not (ok and res == true) then
-			claimed[player][tag] = nil
+			if claimed[player] then claimed[player][tag] = nil end
 			warn(("[Dialogue] награда «%s» для %s не выдана: %s"):format(tostring(opt.claim), player.Name, tostring(res)))
 		end
 		return
@@ -91,7 +91,7 @@ remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionInde
 	local line = dialogue.lines[tonumber(lineIndex) or 0]
 	if not line or not line.rewards then return end   -- у этой реплики наград нет
 
-	local tag = key .. ":" .. tostring(lineIndex)
+	local tag = key .. ":" .. tostring(tonumber(lineIndex))
 	claimed[player] = claimed[player] or {}
 	if claimed[player][tag] then return end           -- уже получал
 	claimed[player][tag] = true
