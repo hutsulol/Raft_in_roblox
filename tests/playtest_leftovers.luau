@@ -69,6 +69,7 @@ local signal = { Connect = function() end }
 local remote = { OnServerEvent = signal }
 load("ServerScriptService/StoneAxe.server", {
 	game = { GetService = function() return { WaitForChild = function() return remote end } end },
+	script = { Parent = { WaitForChild = function() return remote end } },
 	require = function() return {} end,
 	Instance = { new = function(class) return if class == "RemoteEvent" then remote else rb.Instance.new(class) end },
 	workspace = { ChildAdded = signal, GetChildren = function() return { island } end },

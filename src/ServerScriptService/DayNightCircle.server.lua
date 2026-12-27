@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local HttpService = game:GetService("HttpService")
 if require(ReplicatedStorage:WaitForChild("BuildInfo")).isLobby() then return end
 local clock = require(ReplicatedStorage:WaitForChild("OceanClock"))
+local SkipDays = require(script.Parent:WaitForChild("SkipDays"))
 local palette = require(ReplicatedStorage:WaitForChild("OceanSkyPalette"))
 
 local DISABLE_NIGHT = false
@@ -113,6 +114,36 @@ _G.StartNightNow = function()
 end
 
 _G.GetDayClock = function() return cycleTime end
+
+-- Вызывает только SettingsMenuActions после проверки прав. Без ожиданий:
+-- сохранение видит либо прежнее состояние, либо итог всех суток.
+local nextSkip = 0
+_G.SkipDays = function(count)
+    local target, why = SkipDays.target(dayCount.Value, count)
+    if not target then return false, why end
+    if holder then return false, "Сначала отпустите ползунок времени" end
+    if os.clock() < nextSkip then return false, "Подождите пару секунд" end
+    if not (_G.RaftEconomyReady and _G.RaftEconomyReady() and _G.ExcludeSkippedDays
+        and _G.SkipHungerTime and _G.PrepareRaftFarmSkip and _G.SkipIslandFarmHour
+        and _G.SkipIncomeHour and _G.PassiveIncomeAdd and _G.AddPirate and _G.SpendPirate
+        and _G.HouseFarmers) then
+        return false, "Дождитесь загрузки плота и экономики"
+    end
+    nextSkip = os.clock() + 2
+    local raftHour = _G.PrepareRaftFarmSkip()
+    -- На рассвете Lighting может отставать от счётчика на SUN_STEP.
+    SkipDays.hours(dayCount.Value, clock.hourAt(cycleTime), count, function(day, hour)
+        _G.SkipIslandFarmHour(day, hour)
+        _G.SkipIncomeHour()
+        raftHour()
+    end)
+    _G.SkipHungerTime(clock.duration * count)
+    dayCount:SetAttribute("Skipped", true)
+    _G.ExcludeSkippedDays(count)
+    dayCount.Value = target
+    return true, ("Пропущено суток: %d. Сейчас день %d"):format(count, target)
+end
+
 _G.GetDayCount = function() return dayCount.Value end
 _G.SetDayCount = function(n)
     n = math.floor(tonumber(n) or 0)

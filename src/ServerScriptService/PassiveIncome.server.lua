@@ -66,7 +66,7 @@ end
 -- ⚠️ ВЫДАЁМ ЦЕЛЫЕ, ХВОСТ ОСТАВЛЯЕМ. Дробная часть остаётся в пуле до следующего
 -- часа — так за сутки набегает ровно столько, сколько накопилось, без потерь на
 -- округлении.
-local function flush(player)
+local function flush(player, quiet)
 	local p = pending[player]
 	if not p or not player.Parent then return end
 	local money = math.floor(p.money)
@@ -76,11 +76,24 @@ local function flush(player)
 	p.oil -= oil
 	if money > 0 and typeof(_G.AddPirate) == "function" then pcall(_G.AddPirate, player, money) end
 	if oil > 0 then addOil(oil) end
+	if quiet then return end
 	remote:FireClient(player, money, oil)
 	print(("%s %s: +%d пиратов, +%d мл нефти (час %d)"):format(LOG, player.Name, money, oil, math.floor(Lighting.ClockTime)))
 end
 
 Players.PlayerRemoving:Connect(function(player) pending[player] = nil end)
+
+local function payHour(quiet)
+	-- A shared lighthouse pays once on the same clock boundary as the farm and rig.
+	local cape = Workspace:FindFirstChild("LightkeepIsle_SCENE")
+	local rate = cape and cape:GetAttribute("BeaconIncome")
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if rate and rate > 0 then _G.PassiveIncomeAdd(plr, rate, 0) end
+		flush(plr, quiet)
+	end
+end
+
+_G.SkipIncomeHour = function() payHour(true) end
 
 -- граница часа по общим часам
 local lastHour = math.floor(Lighting.ClockTime)
@@ -88,13 +101,7 @@ RunService.Heartbeat:Connect(function()
 	local hour = math.floor(Lighting.ClockTime)
 	if hour == lastHour then return end
 	lastHour = hour
-	-- A shared lighthouse pays once on the same clock boundary as the farm and rig.
-	local cape = Workspace:FindFirstChild("LightkeepIsle_SCENE")
-	local rate = cape and cape:GetAttribute("BeaconIncome")
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if rate and rate > 0 then _G.PassiveIncomeAdd(plr, rate, 0) end
-		flush(plr)
-	end
+	payHour(false)
 end)
 
 print(LOG .. " готов: монеты и нефть от построек выдаются раз в игровой час (_G.PassiveIncomeAdd)")

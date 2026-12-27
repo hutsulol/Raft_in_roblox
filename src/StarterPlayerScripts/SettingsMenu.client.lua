@@ -284,7 +284,7 @@ local function card(y, h)
 		Position = UDim2.fromOffset(18, y - BODY_TOP), Size = UDim2.new(1, -36, 0, h),
 		BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 3,
 	}, host)
-	stroke(c, BLACK, 3)
+	stroke(c, BLACK, 3).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 
 	-- канвас тянется только под то, что действительно видно
 	if host then
@@ -1424,6 +1424,39 @@ do
 	testIsland(3530, "⚓", "Бухта контрабандистов (тест)", "2 пирата · отбей грузовой причал", "spawnSmuggler")
 end
 
+if isAdmin then
+	local skip = card(3618, 72)
+	iconWell(skip, "»", GOLD)
+	local heading = cardTitle(skip, "Пропустить дни (тест)")
+	heading.Size = UDim2.fromOffset(280, 24)
+	new("TextLabel", {
+		Position = UDim2.fromOffset(68, 40), Size = UDim2.fromOffset(290, 18),
+		BackgroundTransparency = 1, Font = FONT_B, TextSize = 12, TextColor3 = SUBT,
+		Text = "Для всех · доход и голод · без ночных атак",
+		TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 4,
+	}, skip)
+	local days = new("TextBox", {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -146, 0, 14),
+		Size = UDim2.fromOffset(64, 44), BackgroundColor3 = WELL, BorderSizePixel = 0,
+		Font = FONT, Text = "", PlaceholderText = "1–50", TextSize = 16, TextColor3 = GOLD,
+		ClearTextOnFocus = false, ZIndex = 4,
+	}, skip)
+	stroke(days, BLACK, 3).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	local button = new("TextButton", {
+		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 14),
+		Size = UDim2.fromOffset(122, 44), BackgroundColor3 = BLUE, BorderSizePixel = 0,
+		Font = FONT, Text = "Пропустить", TextSize = 16, TextColor3 = WHITE,
+		TextStrokeColor3 = BLACK, TextStrokeTransparency = 0.5, ZIndex = 4,
+	}, skip)
+	stroke(button, BLACK, 3).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	button.Activated:Connect(function()
+		-- Не превращаем минус и дробь в другое, допустимое число.
+		local count = days.Text:match("^%s*(%d+)%s*$")
+		remote:FireServer("skipDays", tonumber(count))
+		screen.Enabled = false
+	end)
+end
+
 -- ══════════ карточка 17: удар магмы (тест эффектов) ══════════
 -- Этим бьёт огненный корабль. Ждать его волну ради того, чтобы посмотреть на
 -- осколки и огонь, бессмысленно — кнопка роняет такой же снаряд на игрока.
@@ -1461,7 +1494,7 @@ end)
 do
 	local crewRemote = ReplicatedStorage:WaitForChild("RaftCrewAction", 15)
 	local BASE_H = PANEL_H
-	local crewY = isAdmin and (3530 + 72 + 16) or 224   -- ниже последней админской карточки
+	local crewY = isAdmin and (3618 + 72 + 16) or 224   -- ниже последней админской карточки
 	local crew = new("Frame", {
 		Position = UDim2.fromOffset(18, crewY - BODY_TOP), Size = UDim2.new(1, -36, 0, 72),
 		BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 3, Visible = false,

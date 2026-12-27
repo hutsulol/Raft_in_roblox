@@ -98,16 +98,31 @@ for _, player in Players:GetPlayers() do
 end
 
 -- ─── Hunger Drain Loop ───
+local function drainTicks(player, ticks)
+	-- ВЫЖИВШИЙ (1 ур.): голод расходуется в 2 раза медленнее
+	local drain = HUNGER_DRAIN_AMOUNT
+	if Config.activeClassLevel(player, "survivor") >= 1 then drain = drain * 0.5 end
+	_G.DrainHunger(player, drain * ticks)
+end
+
+-- При перемотке списываем сытость за полные сутки одним обновлением.
+-- Урон от голодания остаётся только в живом цикле.
+local skippedSeconds = 0
+_G.SkipHungerTime = function(seconds)
+	skippedSeconds += seconds
+	local ticks = math.floor(skippedSeconds / HUNGER_DRAIN_INTERVAL)
+	skippedSeconds -= ticks * HUNGER_DRAIN_INTERVAL
+	for _, player in Players:GetPlayers() do
+		drainTicks(player, ticks)
+	end
+end
+
 task.spawn(function()
 	while true do
 		task.wait(HUNGER_DRAIN_INTERVAL)
 		for _, player in Players:GetPlayers() do
 			if hungerData[player] then
-				-- ВЫЖИВШИЙ (1 ур.): голод расходуется в 2 раза медленнее
-				local drain = HUNGER_DRAIN_AMOUNT
-				if Config.activeClassLevel(player, "survivor") >= 1 then drain = drain * 0.5 end
-				hungerData[player] = math.max(0, hungerData[player] - drain)
-				hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
+				drainTicks(player, 1)
 
 				if hungerData[player] <= 0 then
 					local char = player.Character
