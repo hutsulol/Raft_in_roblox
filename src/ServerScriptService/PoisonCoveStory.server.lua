@@ -13,6 +13,9 @@ local Lighting          = game:GetService("Lighting")
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local OceanClock        = require(ReplicatedStorage:WaitForChild("OceanClock"))
+local AxeTools          = require(ReplicatedStorage:WaitForChild("AxeTools"))
+local ToolDurability    = require(ReplicatedStorage:WaitForChild("ToolDurability"))
+local hasIslandWeapon   = require(script.Parent:WaitForChild("IslandWeapon"))
 local RunService        = game:GetService("RunService")
 local Workspace         = game:GetService("Workspace")
 
@@ -161,6 +164,14 @@ missionStart.OnServerEvent:Connect(function(player)
 	missionGiven[player] = true
 	player:SetAttribute("PoisonCoveMissionActive", true)
 	if typeof(_G.TrackQuest) == "function" then pcall(_G.TrackQuest, player, "poisoncove_pirate") end
+	-- После рации HUD уже открыт. Повторный запуск отсекает missionGiven.
+	if _G.NotifyPlayer and not hasIslandWeapon(player, AxeTools, ToolDurability.FIREARM_PREFIXES) then
+		_G.NotifyPlayer(player, {
+			type = "warn", title = "На острове пират!",
+			body = "Сделай острогу до высадки — 4 бревна, 2 пластика и 1 верёвка.",
+			duration = 8,
+		})
+	end
 end)
 Players.PlayerRemoving:Connect(function(player) missionGiven[player] = nil end)
 
