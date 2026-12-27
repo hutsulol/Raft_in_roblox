@@ -34,7 +34,6 @@ local ATTACK_COOLDOWN, ATTACK_DAMAGE = 1.15, 12
 local HIT_DELAY = 0.3          -- удар доходит до цели на этой доле замаха (как у клиента)
 local ATTACK_KINDS = 3         -- рубящий сверху, горизонтальный, колющий
 local LOSE_TARGET = 95         -- дальше — пират перестаёт преследовать
-local CALM_DOWN = 25           -- столько секунд без целей — возвращается к пленному
 local RETURN_TIMEOUT = 20      -- не дошёл до сцены — ставим на место
 local FREE_TIME = 5.2          -- длина освобождения пленного
 -- Здоровье пирата считает этот скрипт: Humanoid держим с огромным запасом, чтобы
@@ -64,6 +63,7 @@ local function credit(eventType)
 end
 
 local function aliveRoot(plr)
+	if not plr or plr.Parent ~= Players then return nil end
 	local char = plr.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
@@ -311,6 +311,7 @@ local function bind(island)
 	local function die()
 		if state == "Dead" then return end
 		local silent = state == "Scene"
+		pm:SetAttribute("HP", 0)
 		setState("Dead")
 		island:SetAttribute("PirateKilledSilently", silent)
 		credit("kill:CovePirate")
@@ -351,10 +352,7 @@ local function bind(island)
 		print(("[Ядовитый остров] пират убит %s"):format(silent and "тихо" or "в бою"))
 	end
 
-	-- ПОПАДАНИЯ. Пуля (Bullet_Cannon с NoExplode, револьвер) в голову убивает сразу,
-	-- в тело — BODY_SHOT. Пуля в тело ничего не ждавшего пирата поднимает тревогу.
-	-- Удар топором вплотную по ничего не ждавшему — тихое убийство.
-	--
+	-- В бою пуля в голову убивает сразу, в тело наносит BODY_SHOT.
 	-- Касание пули о пирата ловить нельзя: ShipCombat уничтожает пулю в её собственном
 	-- Touched, и сигнал от детали пирата часто не приходит. Поэтому сервер сам следит
 	-- за летящими пулями и помнит, где каждая была в последнем кадре.
@@ -401,38 +399,21 @@ local function bind(island)
 		end
 		return best
 	end
-	-- Удар топором: AxeCombat ставит LastHitBy прямо перед уроном.
-	local meleeAt = 0
-	pm:GetAttributeChangedSignal("LastHitBy"):Connect(function() meleeAt = os.clock() end)
-
 	local adjusting = false
-	local alarmBy
 	local function resolveHit(dmg)
 		if state == "Dead" then return end
 		local bullet = bulletThatHit()
-		local melee = os.clock() - meleeAt < 0.5
-		local unaware = state == "Scene"
 		if bullet then
 			if bullet.head then
 				hp = 0
 			else
 				hp -= BODY_SHOT * math.max(1, bullet.mult / REVOLVER_MULT)
-				if unaware and typeof(bullet.shooter) == "Instance" and bullet.shooter:IsA("Player") then
-					alarmBy(bullet.shooter)
-				end
 			end
-		elseif unaware and melee then
-			hp = 0
 		else
-			-- Прочий урон (огнемёт, ядро, удар в бою) — как есть; неожиданный — ещё и тревога.
 			hp -= dmg
-			if unaware then
-				local hitter = Players:GetPlayerByUserId(pm:GetAttribute("LastHitBy") or 0) or nearestPlayer(60)
-				if hitter then alarmBy(hitter) end
-			end
 		end
 		pm:SetAttribute("HP", math.max(0, hp))
-		if hp > 0 and not unaware then
+		if hp > 0 then
 			pm:SetAttribute("HurtAt", Workspace:GetServerTimeNow())
 			-- Ранили, пока он искал игрока или шёл назад: снова в бой.
 			if state == "Search" or state == "Return" then
@@ -450,8 +431,11 @@ local function bind(island)
 	end
 	hum.HealthChanged:Connect(function(health)
 		if adjusting or state == "Dead" then return end
-		if health <= 0 then
+		-- В сцене любое попадание смертельно. До следующего кадра не ждём:
+		-- за это время может прийти сигнал тревоги.
+		if health <= 0 or (health < HUM_RESERVE and state == "Scene") then
 			die()
+			if health > 0 then hum.Health = 0 end
 			return
 		end
 		local dmg = HUM_RESERVE - health
@@ -469,7 +453,7 @@ local function bind(island)
 	hum.Died:Connect(die)
 
 	local radioFrom
-	function alarmBy(plr)
+	local function alarmBy(plr)
 		if state ~= "Scene" then return end
 		target = plr
 		-- Второй раз по рации не звонит: тревога уже поднята, сразу в бой.
@@ -516,7 +500,7 @@ local function bind(island)
 		local victim = target
 		task.delay(HIT_DELAY, function()
 			local h, vh = aliveRoot(victim)
-			if state == "Combat" and h and (h.Position - root.Position).Magnitude <= HIT_RANGE then
+			if state == "Combat" and h and (h.Position - root.Position).Magnitude <= HIT_RANGE and canSee(h) then
 				vh:TakeDamage(ATTACK_DAMAGE)
 			end
 		end)
@@ -625,7 +609,7 @@ local function bind(island)
 			local near = nearestPlayer(60) or target
 			local hrp = near and aliveRoot(near)
 			setFacing(nil)
-			if steer and hrp then hum:MoveTo(fleePoint(hrp.Position)) end
+			if steer and hrp then navTo(fleePoint(hrp.Position)) end
 			if since >= FLEE_TIME then setState("Combat") end
 		elseif state == "Combat" then
 			-- Только что вступил в бой: считаем, что игрока видит.
@@ -640,7 +624,12 @@ local function bind(island)
 			if not hrp then
 				setFacing(nil)
 				stop()
-				if now - brain.seenAt > CALM_DOWN then setState("Return") end
+				if brain.seenPos then
+					brain.lookAround = nil
+					setState("Search")
+				else
+					setState("Return")
+				end
 				return
 			end
 			sightAccum += dt
@@ -671,7 +660,7 @@ local function bind(island)
 			if now < brain.backUntil and now - lastAttack > HIT_DELAY then
 				local back = -flat(offset)
 				if back.Magnitude > 0.05 and safeStep(back, 2.5) then
-					hum:MoveTo(root.Position + back.Unit * 4)
+					navTo(root.Position + back.Unit * 4)
 				else
 					stop()
 				end

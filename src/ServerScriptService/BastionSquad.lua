@@ -859,7 +859,9 @@ function Squad:combat(s, threat)
 
 	-- игрок влез вплотную: сперва огонь, потом тактика
 	local close = s.sees and dist2(s.x, s.z, s.sees.x, s.sees.z) < 15
-	if close and self:mayFire(s, s.sees) then
+	-- Одиночку некому прикрывать во время смены позиции.
+	local alone = #self.soldiers == 1 and s.sees
+	if (close or alone) and self:mayFire(s, s.sees) then
 		self:fire(s, s.sees)
 		order.pose = "Move"
 		return
@@ -898,6 +900,7 @@ function Squad:combat(s, threat)
 		local run = s.role == "hunter" and 14.5 or 15.5
 		local arrived = self:follow(s, s.stance == "peek" and 9 or run)
 		if not arrived then
+			s.exposedAt = nil
 			local exposed = s.sees and gap < 30
 			order.pose = "Move"
 			if not exposed then order.fx, order.fz = nil, nil end
@@ -906,6 +909,19 @@ function Squad:combat(s, threat)
 			return
 		end
 		s.stanceT = now
+	end
+	-- В открытом поле даже при стрельбе не ждём бесконечно следующего выбора
+	-- той же клетки (например, игрок дальше дальности револьвера).
+	if #self.soldiers == 1 and (s.sees or not (slot and slot.covered)) then
+		s.exposedAt = s.exposedAt or now
+		if now - s.exposedAt > 3.5 then
+			if slot then self.bad[slot.hide] = now + 8 end
+			s.slot, s.nextSlot, s.exposedAt = nil, now + 1.5, nil
+			self:alone(s, threat)
+			return
+		end
+	else
+		s.exposedAt = nil
 	end
 	if not slot then order.pose = "Low" return end
 
@@ -937,6 +953,35 @@ function Squad:combat(s, threat)
 end
 
 -- ════════ ПОИСК ════════
+-- Прикрывать уже некого. Сначала проверяет последнюю точку, затем обходит её.
+-- Если тревога пришла вовсе без координат, идёт к дому за подмогой.
+function Squad:alone(s, c)
+	local now = self.now
+	local x, z = c and c.x or 0, c and c.z or 9
+	if not s.path and now >= (s.scanAt or 0) then
+		local k = s.round or 0
+		local best, cost
+		local r = k == 0 and 0 or 12 + k % 3 * 4
+		local tx, tz = x + math.cos(k * 2.4) * r, z + math.sin(k * 2.4) * r
+		for _, i in self.cells do
+			local px, pz = pos(i)
+			local d = dist2(px, pz, tx, tz)
+			if (not cost or d < cost) and dist2(px, pz, s.x, s.z) > 6
+				and (self.bad[i] or 0) <= now then
+				best, cost = i, d
+			end
+		end
+		s.round, s.scanAt = k + 1, nil
+		self:go(s, best)
+	end
+	if s.path and not self:follow(s, 11) then
+		s.order.pose = "Move"
+	else
+		s.scanAt = s.scanAt or now + 1.2
+		s.order.pose, s.order.fx, s.order.fz = "Look", x, z
+	end
+end
+
 function Squad:searchSpot(s, c)
 	local age = self.now - c.t
 	local grow = min(9 + age * 2.2, 46)
@@ -965,6 +1010,10 @@ end
 
 function Squad:search(s, c)
 	local now, order = self.now, s.order
+	if #self.soldiers == 1 then
+		self:alone(s, c)
+		return
+	end
 	-- осмотренное помечаем: второй туда не пойдёт
 	if now >= (s.nextMark or 0) then
 		s.nextMark = now + .8
@@ -1144,11 +1193,26 @@ function Squad:step(now, soldiers, players)
 		end
 		self.phase = phase
 	end
-	if threat and anyone and now >= self.nextAssign then self:assign() end
+	if threat and anyone and (now >= self.nextAssign or (#soldiers == 1 and not soldiers[1].role)) then self:assign() end
 
 	for _, s in soldiers do
+		if threat or not s.aware then s.noContact = nil end
+		if phase ~= "search" and threat then s.round, s.scanAt = nil, nil end
 		if s.disabled then
 			self:halt(s)
+		elseif s.aware and not threat then
+			-- Даже из calm возможна тревога без доклада: перехода обратно
+			-- в calm тогда не будет, снять тревогу надо явно.
+			s.noContact = s.noContact or now
+			if now - s.noContact > 12 then
+				s.aware, s.role, s.target, s.mode, s.check = false, nil, nil, nil, nil
+				s.order.standDown = true
+				self:halt(s)
+			elseif #soldiers == 1 then
+				self:alone(s)
+			else
+				s.order.pose = "Look"
+			end
 		elseif s.aware and s.role and threat then
 			-- своя цель важнее общей: товарищи ещё дерутся, а этот уже ищет сбежавшего
 			local t = s.target
