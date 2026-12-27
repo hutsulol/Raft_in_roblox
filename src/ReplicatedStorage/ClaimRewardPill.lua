@@ -3,8 +3,8 @@
 	(design_handoff_claim_reward).
 
 	local pill = Pill.new(plate, scaleFn)   -- plate = Frame окна реплики
-	pill:Show(function() ... end)           -- колбэк по нажатию (до анимации ухода)
-	pill:Hide()                             -- спрятать без нажатия
+	pill:Show(function() ... end)           -- одно нажатие до ответа сервера
+	pill:Hide()                             -- спрятать после подтверждения
 	pill:IsShown()
 
 	⚠️ Плашка живёт НЕ внутри plate, а отдельным хостом в той же ScreenGui и
@@ -94,7 +94,6 @@ function Pill.new(dialogFrame, scaleFn)
 		local cb = self.cb
 		self.cb = nil
 		cb()
-		self:Hide()
 	end)
 
 	-- картинки прогреваем заранее: иначе в первый показ круг пустой секунду
@@ -137,7 +136,7 @@ function Pill:_loop()
 end
 
 function Pill:IsShown()
-	return self.cb ~= nil
+	return self.host.Visible
 end
 
 function Pill:Show(onClaim)

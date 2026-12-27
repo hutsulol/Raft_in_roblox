@@ -32,6 +32,7 @@ local Lighting = game:GetService("Lighting")
 
 local D = require(ReplicatedStorage:WaitForChild("SurvivorDefs"))
 local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
+local Plan = require(script.Parent:WaitForChild("QuestPlan"))
 local LOG = "[Сюжет торговца]"
 
 local FIRST_DAY = 3          -- первый визит
@@ -43,7 +44,7 @@ _G.MerchantStoryActive = true
 
 
 -- этапы: intro → fishing → fisher → farm → tavern → done (+ флаги построек)
-local st = { stage = "intro", nextDay = FIRST_DAY, farmBuilt = false, tavernBuilt = false }
+local st = { stage = "intro", nextDay = FIRST_DAY, blocksBuilt = 0, farmBuilt = false, tavernBuilt = false }
 local loaded = false
 
 -- сохраняет сейв плота (RaftSaveSystem берёт _G.MerchantStoryExport при автосейве)
@@ -72,11 +73,24 @@ local function quest(id, title)
 	end)
 end
 
+local function beginAssignment()
+	if st.stage ~= "fisher_wait" then return end
+	st.stage = "fisher"; save()
+	quest("story_assign_fisher", "Первый житель")
+end
+
+local function received(player, def)
+	-- daily сохраняется в личной команде даже после увольнения.
+	local crew = _G.SurvivorCrewExport and _G.SurvivorCrewExport(player)
+	return (crew and crew.daily and crew.daily[def]) or (_G.SurvivorOwned and _G.SurvivorOwned(player, def))
+end
+
 -- пустой тул «поставь на плот» (как выдача из настроек)
 local function giveTool(player, name)
 	local tool = Instance.new("Tool")
 	tool.Name = name
 	tool.CanBeDropped = false
+	tool:SetAttribute("MerchantPurchase", true)
 	tool:SetAttribute("PreviewModel", name)
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"; handle.Size = Vector3.one; handle.Transparency = 1
@@ -105,8 +119,7 @@ local OFFERS = {
 			slots = 3,   -- два участка и домик
 			costs = { { "Compost", 24 }, { "Log", 48 }, { "Leaves", 12 } },
 			give = function(p)
-				if typeof(_G.GiveFarmBlock) ~= "function" or typeof(_G.GiveFarmerHut) ~= "function" then return false end
-				return _G.GiveFarmBlock(p) and _G.GiveFarmBlock(p) and _G.GiveFarmerHut(p)
+				return giveTool(p, "Raft_farm_block") and giveTool(p, "Raft_farm_block") and giveTool(p, "Raft_farmer_hut")
 			end,
 			canBuy = function() return st.stage == "farm", "Ферму уже купили" end },
 	},
@@ -115,7 +128,7 @@ local OFFERS = {
 		offer = { id = "story_tavern", name = "Таверна", desc = "Мастера у алтаря собирают новых жителей",
 			rarity = "legendary", category = "rare", price = 0, stock = 1, model = "IslandHall", showcase = true,
 			slots = 1,
-			give = function(p) return typeof(_G.GiveIslandHall) == "function" and _G.GiveIslandHall(p) end,
+			give = function(p) return giveTool(p, "IslandHall") end,
 			canBuy = function() return st.stage == "tavern", "Таверну уже купили" end },
 	},
 }
@@ -200,40 +213,57 @@ _G.MerchantStoryOnBuy = function(player, offer)
 	end
 end
 
---[[ ПОТЕРЯННЫЙ ПОДАРОК ВОЗВРАЩАЕМ. Подарок один на забег: выбросили в воду, или
-     забравший вышел из игры — и квест «поставь рыбацкое место» не выполнить никому.
-     Нет его ни у игроков, ни в мире минуту подряд — выдаём новый тому, у кого есть
-     слот. Старые забеги с пропавшим подарком чинятся этим же. ]]
+-- У гостя в старом сейве может остаться экземпляр уже возвращённой покупки.
 local GIFT_TOOL = "Raft_fishing_spot"
 local GIFT_LOST_AFTER = 60
-local function giftExists()
-	for _, p in ipairs(Players:GetPlayers()) do
-		local bp = p:FindFirstChildOfClass("Backpack")
-		if bp and bp:FindFirstChild(GIFT_TOOL) then return true end
+_G.MerchantCanPlace = function(player, tool, raft)
+	-- У старых покупок метки нет. Обычная выдача явно ставит false.
+	if tool:GetAttribute("MerchantPurchase") == false then return true end
+	if not player:GetAttribute("RaftSaveApplied") or tool.Parent ~= player.Character then return false end
+	local left = Plan.remaining(st, Plan.buildings(raft))
+	if (left[tool.Name] or 0) > 0 then return true end
+	if left[tool.Name] == 0 or (tool.Name == GIFT_TOOL and st.stage ~= "intro") then
+		tool:Destroy()
+		if _G.SendInventory then _G.SendInventory(player) end
 	end
-	return workspace:FindFirstChild(GIFT_TOOL, true) ~= nil   -- в руках, в дропе или уже стоит
+	return false
+end
+
+local function missingTools(raft)
+	local left = Plan.remaining(st, Plan.buildings(raft))
+	for _, p in ipairs(Players:GetPlayers()) do
+		for _, where in pairs({ p.Character, p:FindFirstChildOfClass("Backpack") }) do
+			for _, tool in ipairs(where:GetChildren()) do
+				if left[tool.Name] and tool:IsA("Tool") and tool:GetAttribute("MerchantPurchase") ~= false then
+					left[tool.Name] -= 1
+				end
+			end
+		end
+	end
+	return left
 end
 task.spawn(function()
-	local missingSince
+	local missingSince = {}
 	while true do
 		task.wait(10)
-		if not loaded or st.stage ~= "fishing" or giftExists() then
-			missingSince = nil
-		else
-			missingSince = missingSince or os.clock()
-			if os.clock() - missingSince >= GIFT_LOST_AFTER then
-				for _, p in ipairs(Players:GetPlayers()) do
-					local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-					if hum and hum.Health > 0 and typeof(_G.HasFreeToolSlot) == "function" and _G.HasFreeToolSlot(p) then
-						giveTool(p, GIFT_TOOL)
-						if typeof(_G.SendInventory) == "function" then pcall(_G.SendInventory, p) end
-						if typeof(_G.NotifyPlayer) == "function" then
-							_G.NotifyPlayer(p, { type = "info", title = "Подарок вернулся", body = "Рыбацкое место снова у тебя" })
-						end
-						print(LOG .. " подарок пропал — выдан заново игроку " .. p.Name)
-						missingSince = nil
-						break
+		if st.stage == "done" and st.farmBuilt and st.blocksBuilt >= 2 then continue end
+		local raft = workspace:FindFirstChild("Raft")
+		if not loaded or not raft or not next(Plan.purchases(st.stage)) then continue end
+		local missing = missingTools(raft)
+		for _, item in ipairs(HammerTabs.buildings) do
+			local name = item.id
+			if (missing[name] or 0) <= 0 then missingSince[name] = nil; continue end
+			missingSince[name] = missingSince[name] or os.clock()
+			if os.clock() - missingSince[name] < GIFT_LOST_AFTER then continue end
+			for _, p in ipairs(Players:GetPlayers()) do
+				local hum = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+				if hum and hum.Health > 0 and p:GetAttribute("RaftSaveApplied") and _G.HasFreeToolSlot and _G.HasFreeToolSlot(p) then
+					giveTool(p, name)
+					if _G.SendInventory then pcall(_G.SendInventory, p) end
+					if _G.NotifyPlayer then
+						_G.NotifyPlayer(p, { type = "info", title = "Торговец вернул покупку", body = item.name })
 					end
+					break
 				end
 			end
 		end
@@ -256,9 +286,13 @@ local residentClaimed = {}   -- [UserId] = true: забрал жителя-ры�
 local needsShownAt = {}   -- [UserId] = os.clock() последнего показа
 local function showNeedsResident(p)
 	-- Этап общий, но жителя получает каждый. Первый забравший может выйти.
-	if st.stage ~= "fisher_wait" and st.stage ~= "fisher" then return end
+	if st.stage == "intro" or st.stage == "fishing" or not p:GetAttribute("RaftSaveApplied") then return end
 	if residentClaimed[p.UserId] then return end
-	if st.stage == "fisher" and _G.SurvivorOwned and _G.SurvivorOwned(p, pickResident()) then return end
+	if received(p, pickResident()) then
+		residentClaimed[p.UserId] = true
+		beginAssignment()
+		return
+	end
 	if needsShownAt[p.UserId] and os.clock() - needsShownAt[p.UserId] < 25 then return end
 	if typeof(_G.StartDialogue) ~= "function" then return end
 	needsShownAt[p.UserId] = os.clock()
@@ -272,31 +306,28 @@ end
 task.spawn(function()
 	while true do
 		task.wait(30)
-		if st.stage == "fisher_wait" or st.stage == "fisher" then
-			for _, p in ipairs(Players:GetPlayers()) do
-				showNeedsResident(p)
-			end
-		end
+		everyone(showNeedsResident)
 	end
 end)
 
 _G.OnDialogueClaim = function(player, key, claim)
 	if key ~= "FishingSpotNeedsResident" or claim ~= "resident" then return false, "не та награда" end
-	if st.stage ~= "fisher_wait" and st.stage ~= "fisher" then
+	if st.stage == "intro" or st.stage == "fishing" then
 		return false, "этап сюжета " .. tostring(st.stage)
 	end
 	if residentClaimed[player.UserId] then return true end
 	local def = pickResident()
 	if typeof(_G.GrantSurvivor) ~= "function" then return false, "команда ещё не готова" end
-	local ok, why = _G.GrantSurvivor(player, def)
-	if not ok and not (_G.SurvivorOwned and _G.SurvivorOwned(player, def)) then return false, why end
+	if not received(player, def) then
+		local ok, why = _G.GrantSurvivor(player, def)
+		if not ok then
+			if _G.NotifyPlayer then _G.NotifyPlayer(player, { type = "warn", title = "Не удалось забрать жителя", body = why }) end
+			return false, why
+		end
+	end
 	player:SetAttribute("TeamUnlocked", true)
 	residentClaimed[player.UserId] = true
-	if st.stage == "fisher_wait" then
-		st.stage = "fisher"; save()
-		-- Место одно. Открываем общий шаг до назначения, не ждём конца личных сцен.
-		quest("story_assign_fisher", "Первый житель")
-	end
+	beginAssignment()
 	print(LOG .. " " .. player.Name .. " забрал жителя " .. def)
 	task.delay(6, function()
 		if player.Parent and st.stage == "fisher" and typeof(_G.StartDialogue) == "function" then
@@ -323,7 +354,9 @@ _G.MerchantStoryEvent = function(name, player)
 		thought("FisherWorkingThought")
 		task.wait(4)
 		if typeof(_G.MerchantDepart) == "function" then _G.MerchantDepart() end
-	elseif name == "built:FarmerHut" and not st.farmBuilt and (st.stage == "tavern" or st.stage == "tavern_build") then
+	elseif name == "built:FarmBlock" and Plan.purchases(st.stage).Raft_farm_block then
+		st.blocksBuilt = math.min(2, st.blocksBuilt + 1)
+	elseif name == "built:FarmerHut" and not st.farmBuilt and Plan.purchases(st.stage).Raft_farmer_hut then
 		st.farmBuilt = true; save()
 		task.wait(3)
 		if st.stage == "tavern" then thought("NoWorkerThought") end
@@ -349,20 +382,33 @@ end
 
 -- ═══ этап сюжета: в сейве плота ═══
 -- вернуть квест / сцену того этапа, на котором забег остановился
-local function resumeStage()
-	everyone(gateTeam)
-	if st.stage == "fishing" then quest("story_fishing_place", "Подарок торговца")
-	elseif st.stage == "fisher_wait" then
-		task.delay(15, function() everyone(showNeedsResident) end)
-	elseif st.stage == "fisher" then quest("story_assign_fisher", "Первый житель") end
+local function resumeStage(p)
+	gateTeam(p)
+	local orders = Plan.purchases(st.stage)
+	if orders.Raft_fishing_spot then pcall(_G.TrackQuest, p, "story_fishing_place") end
+	if st.stage == "fisher" then pcall(_G.TrackQuest, p, "story_assign_fisher") end
+	if orders.Raft_farm_block then pcall(_G.TrackQuest, p, "story_farm_build") end
+	if orders.IslandHall then pcall(_G.TrackQuest, p, "story_tavern_build") end
 end
 
 _G.MerchantStoryExport = function() return table.clone(st) end
 _G.MerchantStoryRestore = function(data)
 	if type(data) ~= "table" or type(data.stage) ~= "string" then return end
 	for k, v in pairs(data) do st[k] = v end
+	local raft = workspace:FindFirstChild("Raft")
+	if raft then
+		local built = Plan.buildings(raft)
+		if Plan.purchases(st.stage).Raft_farm_block then
+			st.blocksBuilt = math.min(2, math.max(st.blocksBuilt, built.Raft_farm_block))
+			st.farmBuilt = st.farmBuilt or built.Raft_farmer_hut > 0
+		end
+		if st.stage == "tavern_build" and built.IslandHall > 0 then
+			st.stage, st.tavernBuilt = "done", true
+		end
+	end
 	print(("%s этап из сейва плота: «%s», следующий визит — день %d"):format(LOG, st.stage, st.nextDay))
-	resumeStage()
+	everyone(resumeStage)
+	task.delay(15, function() everyone(showNeedsResident) end)
 end
 
 -- новая игра: сюжет с начала (сейв, если есть, подменит этап при загрузке плота)
@@ -380,9 +426,8 @@ Players.PlayerAdded:Connect(function(p)
 	gateTeam(p)
 	task.wait(12)
 	if not p.Parent then return end
-	if st.stage == "fishing" then pcall(_G.TrackQuest, p, "story_fishing_place")
-	elseif st.stage == "fisher_wait" then showNeedsResident(p)
-	elseif st.stage == "fisher" then pcall(_G.TrackQuest, p, "story_assign_fisher") end
+	resumeStage(p)
+	showNeedsResident(p)
 end)
 
 -- ═══ расписание визитов ═══

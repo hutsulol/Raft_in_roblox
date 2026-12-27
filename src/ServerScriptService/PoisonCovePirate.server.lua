@@ -165,7 +165,9 @@ local function bind(island)
 		pm:SetAttribute("PirateStateAt", stateAt)
 		pm:SetAttribute("PirateCF", root.CFrame)
 	end
-	setState(pm:GetAttribute("PirateState") == "Dead" and "Dead" or "Scene")
+	if Workspace:GetAttribute("CoveCaptiveFreed") then cm:SetAttribute("Freed", true) end
+	local dead = Workspace:GetAttribute("CovePirateDead") or pm:GetAttribute("PirateState") == "Dead" or cm:GetAttribute("Freed")
+	setState(dead and "Dead" or "Scene")
 
 	local function groundAt(pos)
 		local hit = Workspace:Raycast(Vector3.new(pos.X, root.Position.Y + 12, pos.Z), Vector3.new(0, -40, 0), env)
@@ -308,6 +310,25 @@ local function bind(island)
 		return root.Position
 	end
 
+	local function enableFree()
+		if cm:GetAttribute("Freed") or cm:FindFirstChild("FreeCaptivePrompt", true) then return end
+		local att = Instance.new("Attachment")
+		att.Name = "FreeCaptiveAttachment"
+		att.Parent = cm:FindFirstChild("Torso") or cm.PrimaryPart
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "FreeCaptivePrompt"
+		prompt.ActionText, prompt.ObjectText = "Развязать", "Пленный"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.MaxActivationDistance, prompt.HoldDuration = 10, 0
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = att
+	end
+	if dead then
+		pm:SetAttribute("HP", 0)
+		hum.Health = 0
+		enableFree()
+	end
+
 	local function die()
 		if state == "Dead" then return end
 		local silent = state == "Scene"
@@ -315,6 +336,7 @@ local function bind(island)
 		setState("Dead")
 		if _G.NightSummary then _G.NightSummary:kill(pm) end
 		island:SetAttribute("PirateKilledSilently", silent)
+		Workspace:SetAttribute("CovePirateDead", true)
 		credit("kill:CovePirate")
 		-- Сабля выпадает из руки и падает на землю рядом.
 		local grip = pm:FindFirstChild("RightGrip", true)
@@ -339,17 +361,7 @@ local function bind(island)
 				if blade.Parent then blade.Anchored = true end
 			end)
 		end
-		-- Подсказка развязать пленного появляется только теперь.
-		local att = Instance.new("Attachment")
-		att.Name = "FreeCaptiveAttachment"
-		att.Parent = cm:FindFirstChild("Torso") or cm.PrimaryPart
-		local prompt = Instance.new("ProximityPrompt")
-		prompt.Name = "FreeCaptivePrompt"
-		prompt.ActionText, prompt.ObjectText = "Развязать", "Пленный"
-		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.MaxActivationDistance, prompt.HoldDuration = 10, 0
-		prompt.RequiresLineOfSight = false
-		prompt.Parent = att
+		enableFree()
 		print(("[Ядовитый остров] пират убит %s"):format(silent and "тихо" or "в бою"))
 	end
 
@@ -755,6 +767,7 @@ remote.OnServerEvent:Connect(function(player, action)
 		task.delay(FREE_TIME, function()
 			if not cm.Parent then return end
 			cm:SetAttribute("Freed", true)
+			Workspace:SetAttribute("CoveCaptiveFreed", true)
 			credit("freed:CoveCaptive")
 			for _, p in ipairs(missionPlayers()) do p:SetAttribute("PoisonCoveMissionActive", false) end
 			print(("[Ядовитый остров] %s освободил пленного"):format(player.Name))

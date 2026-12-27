@@ -16,7 +16,7 @@ local function obj()
 	function t:IsA(k) return k == "Model" end
 	return t
 end
-local function run(alarm)
+local function run(alarm, saved)
 	local world, island, pirate, prisoner = obj(), obj(), obj(), obj()
 	local players, plr, char = obj(), obj(), obj()
 	local root = { Position = R.Vector3.new(0, 3, 0), CFrame = R.CFrame.new() }
@@ -46,7 +46,17 @@ local function run(alarm)
 		Enum = {HumanoidHealthDisplayType = {}, RaycastFilterType = {}, OrientationAlignmentMode = {}, KeyCode = {}},
 		Vector3 = R.Vector3, RaycastParams = {new = obj}, _G = {},
 	}
+	if saved then
+		world.attrs.CovePirateDead = true
+		world.attrs.CoveCaptiveFreed = saved == "freed"
+	end
 	luau.load(source, {environment = env})()
+	if saved then
+		assert(pirate.attrs.PirateState == "Dead" and hum.Health == 0)
+		assert((prisoner.attrs.Freed == true) == (saved == "freed"))
+		assert(prompts == (saved == "freed" and 0 or 1))
+		return
+	end
 	assert(pirate.attrs.PirateState == "Scene")
 	if alarm then
 		remote.emit(plr, "alarm")
@@ -64,4 +74,6 @@ local function run(alarm)
 end
 run(false)
 run(true)
+run(false, "dead")
+run(false, "freed")
 print("Ядовитый остров: за 1 урон до тревоги 0 HP, после тревоги 99 HP")

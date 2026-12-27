@@ -354,6 +354,10 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, hit, dx, dz, quart
 		PlaceCheck.refuseIfBlocked(model, raft, player)
 		return why("место занято: " .. blocker:GetFullName())
 	end
+	if not _G.MerchantCanPlace or not _G.MerchantCanPlace(player, tool, raft) then
+		model:Destroy()
+		return
+	end
 
 	if isHall then
 		-- таверна: просто встаёт; сцену и создание жителей заводит IslandHallService
@@ -426,6 +430,7 @@ local function giveTool(player, name)
 	local tool = Instance.new("Tool")
 	tool.Name = name
 	tool.CanBeDropped = false
+	tool:SetAttribute("MerchantPurchase", false)
 	tool:SetAttribute("PreviewModel", name)   -- иконка — сама модель (шаблон уже в первом варианте)
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"

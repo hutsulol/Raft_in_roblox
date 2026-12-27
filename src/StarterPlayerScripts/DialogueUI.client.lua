@@ -745,8 +745,8 @@ local advance   -- forward declaration
 --[[ ⚠️ НАГРАДУ НЕЛЬЗЯ ПРОПУСТИТЬ. Пока на реплике висит «Забрать награду», диалог
      не листается, не закрывается и не сменяется другим — что бы ни случилось
      (клик по окну, допечатка, повторный запуск с сервера). Снимает только
-     нажатие на саму плашку. ]]
-local claimPending = false
+     подтверждение выдачи от сервера. ]]
+local claimPending
 local dialogueQueue = {}   -- ключи, которые ждут, пока закроется текущий диалог
 local claimedKeys = {}   -- [ключ] = true: награду из этого диалога уже забрали — повтор не играем
 
@@ -761,22 +761,16 @@ local function clearOptions()
 end
 
 local function showOptions(options)
-	clearOptions()
+	-- При отказе плашка остаётся на месте, только разрешаем повторное нажатие.
+	if not claimPending then clearOptions() end
 	--[[ «ЗАБРАТЬ НАГРАДУ» — стеклянная плашка над окном реплики (ClaimRewardPill,
 	     design_handoff_claim_reward), а не кнопкой в строке вариантов: та была
 	     незаметной и поднимала окно диалога. ]]
 	for _, opt in ipairs(options) do
 		if opt.claim then
-			claimPending = true
+			claimPending = opt
 			claimPill:Show(function()
-				claimPending = false
-				claimedKeys[currentKey] = true   -- эту речь с наградой больше не показываем
-				for i = #dialogueQueue, 1, -1 do
-					if dialogueQueue[i] == currentKey then table.remove(dialogueQueue, i) end
-				end
 				remote:FireServer("claim", currentKey, lineIndex, table.find(options, opt))
-				clearOptions()
-				advance(opt.next)
 			end)
 			return
 		end
@@ -798,8 +792,6 @@ local function showOptions(options)
 		}, btn)
 		new("UIStroke", { Color = BTN_EDGE, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 		btn.Activated:Connect(function()
-			-- «Забрать награду»: выдачу решает сервер (DialogueService → _G.OnDialogueClaim)
-			if opt.claim then remote:FireServer("claim", currentKey, lineIndex, i) end
 			if opt.planReply then ReplicatedStorage.QuestState:FireServer("radioReply", opt.planReply) end
 			clearOptions()
 			advance(opt.next)
@@ -935,7 +927,23 @@ end
 
 -- с сервера (_G.StartDialogue → RemoteEvent)
 local customN = 0
-remote.OnClientEvent:Connect(function(action, key)
+remote.OnClientEvent:Connect(function(action, key, index, success)
+	if action == "claimResult" then
+		if not claimPending or key ~= currentKey or index ~= lineIndex then return end
+		if not success then
+			showOptions(current.lines[index].options)
+			return
+		end
+		local opt = claimPending
+		claimPending = nil
+		claimedKeys[key] = true
+		for i = #dialogueQueue, 1, -1 do
+			if dialogueQueue[i] == key then table.remove(dialogueQueue, i) end
+		end
+		clearOptions()
+		advance(opt.next)
+		return
+	end
 	-- диалог на лету (_G.StartCustomDialogue): регистрируем под своим ключом и
 	-- показываем тем же окном, что и квестовые
 	if action == "custom" and type(key) == "table" and type(key.lines) == "table" then

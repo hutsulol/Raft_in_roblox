@@ -564,17 +564,8 @@ end
      восстановленный: держим зачистку полем, пока оно не выжжено, и разрешаем
      встречу с повстанцем, если остров уже зачищен. Нет острова — поднимаем по
      расписанию, как обычно. ]]
--- сюжет пройден хотя бы у одного игрока (квест outpost_burn закрыт навсегда)
 local function storyDone()
-	if typeof(_G.GetQuestState) ~= "function" then return false end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		local ok, st = pcall(_G.GetQuestState, plr)
-		if ok and type(st) == "table" and st.permanentlyCompleted and st.permanentlyCompleted["outpost_burn"] then
-			Workspace:SetAttribute("PlanOutpostCleared", true)
-			return true
-		end
-	end
-	return false
+	return Workspace:GetAttribute("PlanOutpostCleared") == true
 end
 
 local function adoptSavedIsland()
