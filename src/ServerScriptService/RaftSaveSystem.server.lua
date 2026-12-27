@@ -129,9 +129,12 @@ local function sanitizeLayout(raw)
 	return clean
 end
 
-slotLayoutEvent.OnServerEvent:Connect(function(player, slotLayout)
+slotLayoutEvent.OnServerEvent:Connect(function(player, slotLayout, heldSlot)
 	if typeof(slotLayout) == "table" then
 		cachedSlotLayouts[player] = sanitizeLayout(slotLayout)
+		-- Номер выбранного стака живёт только до следующей раскладки, не в сейве.
+		local selected = type(heldSlot) == "number" and cachedSlotLayouts[player][tostring(heldSlot)]
+		player:SetAttribute("HeldCargoSlot", if selected and selected.type == "resource" then heldSlot else nil)
 		-- Reconcile pending deltas: compare layout totals against the
 		-- server's actual inventory.  If the layout is missing items
 		-- (client couldn't fit them into slotData), keep a delta so
@@ -994,6 +997,13 @@ local function applyToolState(player, states)
 		end
 	end
 	return n
+end
+
+-- При передаче выход возможен раньше task.defer. Обновляем обе части
+-- резервного снимка сразу, пока персонаж ещё доступен.
+_G.RefreshToolSnapshot = function(player)
+	collectToolData(player)
+	collectToolState(player)
 end
 
 -- снимок обновляем и при смене экипировки: взял/убрал/выбросил — список свежий
@@ -2357,6 +2367,7 @@ Players.PlayerAdded:Connect(function(player)
 	     достаём их и здесь, иначе он входит с пустыми руками. ]]
 	if teleportData and not teleportData.loadSave and playerIsRaftOwner[player] == false and teleportData.raftOwnerId then
 		local ownerId = teleportData.raftOwnerId
+		player:SetAttribute("LoadingGuestItems", true)
 		-- RaftSaveApplied должен идти после вещей гостя, иначе восстановление
 		-- инвентаря затрёт только что выданную награду.
 		local function restoreGuest()
@@ -2369,11 +2380,13 @@ Players.PlayerAdded:Connect(function(player)
 				return
 			end
 			if type(guestData) ~= "table" or not player.Parent then
+				player:SetAttribute("LoadingGuestItems", nil)
 				print(("[RaftSave] Гость %s: вещей по ключу %s нет — начинает с пустыми"):format(player.Name, key))
 				return
 			end
 			-- новая игра хозяина (сейв не грузили): вещи из ПРОШЛОЙ игры не отдаём
 			if guestData.session ~= SESSION_ID then
+				player:SetAttribute("LoadingGuestItems", nil)
 				print(("[RaftSave] Гость %s: вещи по ключу %s из другой игры — новая игра, начинает с пустыми"):format(player.Name, key))
 				return
 			end
@@ -2386,6 +2399,7 @@ Players.PlayerAdded:Connect(function(player)
 				task.wait(0.5)
 				slotLayoutEvent:FireClient(player, "restore", guestData.slotLayout)
 			end
+			player:SetAttribute("LoadingGuestItems", nil)
 			print(("[RaftSave] Гость %s: вещи восстановлены без загрузки сейва (плот %d, слот %d)"):format(player.Name, ownerId, saveSlot))
 		end
 		restoreGuest()
@@ -2557,6 +2571,7 @@ Players.PlayerAdded:Connect(function(player)
 		     друга с пустыми руками на ровном месте. Достаточно знать, чей это
 		     плот. ]]
 		if not isOwner and saveOwnerId then
+			player:SetAttribute("LoadingGuestItems", true)
 			local function restoreGuest()
 				task.wait(1)
 				local key = guestKey(player.UserId, saveOwnerId, saveSlot)
@@ -2569,6 +2584,7 @@ Players.PlayerAdded:Connect(function(player)
 					return
 				end
 				if type(guestData) ~= "table" or not player.Parent then
+					player:SetAttribute("LoadingGuestItems", nil)
 					print(("[RaftSave] Гость %s: вещей по ключу %s нет"):format(player.Name, key))
 					return
 				end
@@ -2587,6 +2603,7 @@ Players.PlayerAdded:Connect(function(player)
 					task.wait(0.5)
 					slotLayoutEvent:FireClient(player, "restore", guestData.slotLayout)
 				end
+				player:SetAttribute("LoadingGuestItems", nil)
 				print(("[RaftSave] Гость %s: вещи восстановлены (плот %d, слот %d)")
 					:format(player.Name, saveOwnerId, saveSlot))
 			end

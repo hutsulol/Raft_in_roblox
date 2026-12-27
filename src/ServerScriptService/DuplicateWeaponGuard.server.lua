@@ -27,12 +27,7 @@ local Players = game:GetService("Players")
 
 -- Ключ = имя без счётчика патронов и без подчёркиваний: Revolver (6) → Revolver,
 -- Pirate_Gun и PirateGun → PirateGun (это один и тот же ствол под двумя именами).
-local WATCH = { PirateGun = true, Revolver = true, Torch = true }
-
-local function weaponKey(tool)
-	local n = tool.Name:gsub("%s*%(%d+%)%s*$", ""):gsub("_", "")
-	return WATCH[n] and n or nil
-end
+local weaponKey = require(game:GetService("ReplicatedStorage"):WaitForChild("ItemTransfer")).weaponKey
 
 -- «Полнота» тула: с ручкой и с большим числом потрохов — тот, что реально рабочий.
 -- Пустышка (Tool без Handle и скриптов) проигрывает всегда. Экипированный выигрывает
