@@ -13,12 +13,13 @@
 
 	Имена: Idle, Happy, Focused, Surprised, Sad, Angry, Tired, FallingAsleep,
 	Sleeping, WakingUp.
-	Морпехи (Marine_*): ещё Rage, Hit, Dead. Лицо у них — накладка FacePlate
+	Морпехи (Marine_*): ещё Rage, Hit, Dead. Гражданские с катеров
+	(грузчик, механик): Hit, Dead и Scared. Лицо у них — накладка FacePlate
 	(MeshPart), меняется её TextureID; кадры лежат в той же папке FaceTextures.
 ]]
 
 local Face = {}
-Face.Names = { "Idle", "Happy", "Focused", "Surprised", "Sad", "Angry", "Tired", "FallingAsleep", "Sleeping", "WakingUp", "Rage", "Hit", "Dead" }
+Face.Names = { "Idle", "Happy", "Focused", "Surprised", "Sad", "Angry", "Tired", "FallingAsleep", "Sleeping", "WakingUp", "Rage", "Hit", "Dead", "Scared" }
 local valid = {}
 for _, name in ipairs(Face.Names) do valid[name] = true end
 
@@ -75,6 +76,11 @@ function Face.Evaluate(name, elapsed)
 		local t = elapsed % 1.7
 		if t < 1.1 then return math.floor(t / .09) % 2 == 0 and "Rage" or "RageShake", 0, false end
 		return "RageClench", 0, false
+	end
+	-- испуг: вытаращил глаза, потом стучит зубами
+	if name == "Scared" then
+		if elapsed < .35 then return "Surprised", 0, false end
+		return math.floor(elapsed / .1) % 2 == 0 and "Scared" or "ScaredShake", 0, false
 	end
 	-- попали: гримаса, затем злое лицо
 	if name == "Hit" then

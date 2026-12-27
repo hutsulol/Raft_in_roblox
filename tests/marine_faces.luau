@@ -10,16 +10,20 @@ for _, name in Face.Names do
 	end
 end
 -- общие эмоции, которых у морпехов нет (их им никто не ставит)
-local skip = { Happy = true, Focused = true, Sad = true, Surprised = true }
-local dir = "E:/Roblox-output/PirateMarines_v2_faces/textures/"
-if fs.isDir(dir) then
-	for _, v in { "boarder", "gunner", "bosun" } do
+local marine = { Happy = true, Focused = true, Sad = true, Surprised = true, Scared = true, ScaredShake = true }
+local civil = { Surprised = true, Rage = true, RageShake = true, RageClench = true }
+local function check(dir, skip, list)
+	if not fs.isDir(dir) then return end
+	for _, v in list do
 		for key in need do
 			if not skip[key:match("^(%a+)_")] then assert(fs.isFile(dir .. v .. "/" .. key .. ".png"), v .. " нет кадра " .. key) end
 		end
 		assert(fs.isFile(dir .. v .. "/Surprised_0.png"))
 	end
 end
+check("E:/Roblox-output/PirateMarines_v2_faces/textures/", marine, { "boarder", "gunner", "bosun" })
+check("E:/Roblox-output/PirateCivilians_v1/textures/", civil, { "loader", "mechanic" })
+assert(at("Scared", .1) == "Surprised_0" and at("Scared", 1.05) == "Scared_0" and at("Scared", 1.15) == "ScaredShake_0")
 assert(at("Idle", 1) == "Idle_0" and at("Angry", 5) == "Angry_0" and at("Нет такой", 1) == "Idle_0")
 assert(at("FallingAsleep", .1) == "Tired_0" and at("FallingAsleep", 1) == "Yawning_1" and at("WakingUp", .1) == "Sleeping_3" and at("WakingUp", 5) == "Idle_0")
 assert(at("Rage", 0) == "Rage_0" and at("Rage", .1) == "RageShake_0" and at("Rage", 1.3) == "RageClench_0" and at("Rage", 1.71) == "Rage_0")
