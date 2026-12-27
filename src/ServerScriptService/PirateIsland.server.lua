@@ -22,6 +22,7 @@ local Workspace         = game:GetService("Workspace")
 -- нужен щиту первых секунд: смотрим, есть ли рядом кому убить зверя
 local Players           = game:GetService("Players")
 
+local Garrison = require(script.Parent:WaitForChild("IslandGarrison"))
 local Defs = require(ReplicatedStorage:WaitForChild("PirateIslandDefs"))
 -- сборщики Motor6D-ригов новых животных (модули из пакетов Cow/Chicken)
 local CowRig     = require(ReplicatedStorage:WaitForChild("CowRig"))
@@ -355,6 +356,7 @@ local function spawnGarrison(island, marks)
 				end
 
 				placeAt(npc, marker)
+				Garrison.arm(npc)
 				npc.Parent = enemies      -- HP, смерть и зачистку берёт IslandClearSystem
 				local joints = ensureR6Joints(npc)
 				if joints > 0 then
@@ -719,7 +721,6 @@ end
 -- Цепочка из ТЗ: удивление в момент освобождения → выход из клетки → радость.
 local FREE_SURPRISE = 1.6    -- сколько держится удивление, прежде чем семья пойдёт
 local WALK_OUT      = 18     -- на сколько студов отходят от клетки
-local CAGE_NAMES    = { "Cage_prisoner", "Cage", "Cage_small" }
 
 -- Куда идти из клетки: к воротам, если они есть в модели, иначе просто наружу от
 -- центра острова — лишь бы не остаться стоять в решётке.
@@ -733,25 +734,6 @@ local function exitPoint(island, npc)
 	away = Vector3.new(away.X, 0, away.Z)
 	away = (away.Magnitude > 0.1) and away.Unit or Vector3.new(1, 0, 0)
 	return hrp.Position + away * WALK_OUT
-end
-
--- Дверь клетки. Модели двери у клетки нет, поэтому «открытие» — это снятие
--- коллизии и прозрачность у решётки: семья должна суметь выйти.
-local function openCage(island)
-	local opened = 0
-	for _, d in ipairs(island:GetDescendants()) do
-		if d:IsA("BasePart") then
-			for _, n in ipairs(CAGE_NAMES) do
-				if d.Name:lower():find(n:lower(), 1, true) then
-					d.CanCollide = false
-					d.Transparency = math.max(d.Transparency, 0.55)
-					opened += 1
-					break
-				end
-			end
-		end
-	end
-	return opened
 end
 
 --[[ ⚠️ ОСВОБОЖДЁННЫЙ РАДУЕТСЯ, ВЫХОДИТ И ИСЧЕЗАЕТ.
@@ -789,11 +771,10 @@ _G.EnsureR6Joints = ensureR6Joints
 
 _G.FreePrisoners = function(island)
 	local folder = island and island:FindFirstChild("Prisoners")
-	if not folder then return 0 end
-	if island:GetAttribute("PrisonersFreed") then return 0 end
+	if not island or island:GetAttribute("PrisonersFreed") then return 0 end
+	local bars = Garrison.open(island)
 	island:SetAttribute("PrisonersFreed", true)
-
-	local bars = openCage(island)
+	if not folder then return 0 end
 	local n = 0
 	for _, npc in ipairs(folder:GetChildren()) do
 		if not npc:GetAttribute("Freed") then
@@ -834,33 +815,10 @@ _G.FreePrisoners = function(island)
 	return n
 end
 
--- КЛЕТКА ОТКРЫВАЕТСЯ, КОГДА ГАРНИЗОН МЁРТВ. Отдельного «ключа» не нужно: пираты
--- и есть замок. Проверяем папку Enemies — ту же, по которой считает зачистку
--- IslandClearSystem, чтобы два условия не разъехались.
-local function watchGarrison(island)
-	task.spawn(function()
-		while island.Parent do
-			task.wait(1)
-			if island:GetAttribute("PrisonersFreed") then return end
-			local enemies = island:FindFirstChild(Defs.ENEMIES_FOLDER)
-			if enemies then
-				local alive = 0
-				for _, npc in ipairs(enemies:GetChildren()) do
-					local hum = npc:IsA("Model") and npc:FindFirstChildWhichIsA("Humanoid")
-					if hum and hum.Health > 0 then alive += 1 end
-				end
-				if alive == 0 then
-					_G.FreePrisoners(island)
-					return
-				end
-			end
-		end
-	end)
-end
-
 -- ── сборка ──
 local function setup(island)
 	if island:GetAttribute("PirateIslandReady") then return end
+	if island:GetAttribute("PrisonersFreed") or island:GetAttribute("Cleared") then Garrison.open(island) end
 	if island:GetAttribute("Cleared") then return end   -- из сейва, уже зачищен: гарнизона нет
 	island:SetAttribute("PirateIslandReady", true)
 
@@ -869,9 +827,9 @@ local function setup(island)
 	for _ in pairs(marks) do total += 1 end
 
 	local crew      = spawnGarrison(island, marks)
-	local prisoners = spawnPrisoners(island, marks)
+	local prisoners = not island:GetAttribute("PrisonersFreed") and spawnPrisoners(island, marks) or 0
+	Garrison.watch(island, Defs.ENEMIES_FOLDER, true)
 	local animals   = spawnAnimals(island, marks)
-	watchGarrison(island)   -- перебьют гарнизон → откроется клетка
 
 	-- маркеры прячем ПОСЛЕ расстановки: до неё они нужны видимыми только коду,
 	-- но игрок не должен видеть на траве три десятка кубов
