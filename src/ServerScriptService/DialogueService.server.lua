@@ -75,16 +75,23 @@ remote.OnServerEvent:Connect(function(player, action, key, lineIndex, optionInde
 		if not (opt and opt.claim) then return end
 		local tag = "claim:" .. key .. ":" .. tostring(tonumber(lineIndex))
 		claimed[player] = claimed[player] or {}
-		if claimed[player][tag] then return end
-		claimed[player][tag] = true
+		local claims = claimed[player]
+		if claims[tag] == "pending" then return end
+		if claims[tag] then
+			remote:FireClient(player, "claimResult", key, lineIndex, true)
+			return
+		end
+		claims[tag] = "pending"
 		--[[ ⚠️ «ЗАБРАЛ» ЗАСЧИТЫВАЕМ, ТОЛЬКО ЕСЛИ ВЫДАЧА ПРОШЛА (обработчик вернул true).
 		     Раньше отметка ставилась до выдачи: сюжет отказал (не тот этап) — и
 		     награда за реплику была потеряна до конца сессии, повтор не работал. ]]
-		local ok, res = false, nil
-		if typeof(_G.OnDialogueClaim) == "function" then ok, res = pcall(_G.OnDialogueClaim, player, key, opt.claim) end
-		if not (ok and res == true) then
-			if claimed[player] then claimed[player][tag] = nil end
-			warn(("[Dialogue] награда «%s» для %s не выдана: %s"):format(tostring(opt.claim), player.Name, tostring(res)))
+		local ok, res, why = pcall(_G.OnDialogueClaim, player, key, opt.claim)
+		if claimed[player] ~= claims then return end
+		local success = ok and res == true
+		claims[tag] = success or nil
+		remote:FireClient(player, "claimResult", key, lineIndex, success)
+		if not success then
+			warn(("[Dialogue] награда «%s» для %s не выдана: %s"):format(tostring(opt.claim), player.Name, tostring(why or res)))
 		end
 		return
 	end

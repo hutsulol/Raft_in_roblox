@@ -115,6 +115,7 @@ local function join(id, resume, free, restoring)
 	local p = {
 		UserId = id, Parent = players, Name = "Player" .. id, free = free or 30, items = {},
 		RaftSaveApplied = not restoring, signals = {}, GetAttributeChangedSignal = changed, GetAttribute = child,
+		SetAttribute = function(self, k, v) self[k] = v end,
 		GetJoinData = function() return { TeleportData = { loadSave = resume, raftOwnerId = 1 } } end,
 		FindFirstChild = child, FindFirstChildOfClass = child, Character = { GetChildren = function() return {} end },
 	}
@@ -616,3 +617,85 @@ assert(solo.visible.plan_plantation)
 flag("PlanPlantationMissing", true)
 assert(not solo.visible.plan_plantation and not solo.items.Log)
 print("PASS: 30 дней соло и вдвоём, пропуски, рейс, разные плиты, поле, эфир и обе развязки")
+
+-- Куплены обе постройки, но отслеживание снято и часть событий уже прошла.
+resetWorld()
+world.FindFirstChild = child
+local models = {}
+world.Raft = { GetChildren = function() return models end }
+local function build(name, ghost)
+	table.insert(models, { Name = name, PlacementGhost = ghost, GetAttribute = child,
+		IsA = function(_, class) return class == "Model" end })
+end
+local stage = { stage = "tavern" }
+g.MerchantStoryExport = function() return stage end
+local farm, hall = "story_farm_build", "story_tavern_build"
+local p = join(70)
+act(p, "untrack")
+assert(p.visible[farm] and not p.visible[hall])
+leave(p)
+stage.stage = "tavern_build"
+build("Raft_farm_block")
+build("Raft_farm_block", true)
+build("Raft_farmer_hut")
+p = join(70, true)
+assert(p.visible[farm] and p.visible[hall] and not p.tracked)
+assert(p.visible[farm].objectives[1].progress == 1 and p.visible[farm].objectives[2].progress == 1)
+act(p, "getState")
+assert(not p.items.Compost)
+build("Raft_farm_block")
+credit(p, "built:FarmBlock")
+assert(p.items.Compost == 6 and not p.visible[farm])
+leave(p)
+build("IslandHall")
+stage.stage = "done"
+p = join(70, true, 30, true)
+assert(not next(p.items))
+p.RaftSaveApplied = true
+changed(p, "RaftSaveApplied").fire()
+flush()
+assert(p.items.Log == 8 and not p.items.Compost)
+credit(p, "built:IslandHall")
+assert(not g.TrackQuest(p, hall) and p.items.Log == 8)
+leave(p)
+p = join(70, true)
+assert(not next(p.items) and not p.visible[farm] and not p.visible[hall])
+leave(p)
+g.MerchantStoryExport = nil
+
+-- Рация закончилась после убийства у одного и после освобождения у другого.
+local pirate, captive = { GetAttribute = child }, { GetAttribute = child }
+world.StartIsle_SCENE = { FindFirstChild = child, StartCoveActors = {
+	FindFirstChild = child, Pirate_StationKeeper = pirate, Captive_Prisoner = captive } }
+flag("PoisonCoveScene", true)
+local start = signal()
+source("PoisonCoveStory", "local missionStart =", "if RunService:IsStudio()", "missionStart", {
+	_G = g, Workspace = world, Players = players, SCENE_FLAG = "PoisonCoveScene",
+	Instance = { new = function() return { OnServerEvent = start } end },
+})
+local id = "poisoncove_pirate"
+local early, late = join(71), join(72)
+start.fire(early)
+pirate.PirateState = "Dead"
+credit(early, "kill:CovePirate")
+assert(not late.visible[id])
+start.fire(late)
+assert(late.PoisonCoveMissionActive and late.visible[id].objectives[1].progress == 1)
+leave(late)
+late = join(72, true)
+assert(late.PoisonCoveMissionActive and late.visible[id].objectives[1].progress == 1)
+captive.Freed = true
+credit(early, "freed:CoveCaptive")
+assert(early.items.Log == 4 and late.items.Log == 4)
+local last = join(73)
+last.QuestRewardHalf_poisoncove_pirate = true
+start.fire(last)
+assert(last.items.Log == 2 and last.PoisonCoveMissionActive == false)
+start.fire(last)
+act(last, "getState")
+assert(last.items.Log == 2 and not last.visible[id])
+leave(last)
+last = join(73, true)
+start.fire(last)
+assert(not next(last.items) and last.PoisonCoveMissionActive == false)
+print("PASS: стройка без трекера, опоздание к рации, одинарные награды и перезаход")

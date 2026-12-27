@@ -167,8 +167,17 @@ local missionGiven = {}
 missionStart.OnServerEvent:Connect(function(player)
 	if missionGiven[player] or Workspace:GetAttribute(SCENE_FLAG) ~= true then return end
 	missionGiven[player] = true
-	player:SetAttribute("PoisonCoveMissionActive", true)
-	if typeof(_G.TrackQuest) == "function" then pcall(_G.TrackQuest, player, "poisoncove_pirate") end
+	local state = _G.GetQuestState(player)
+	if not state or not player.Parent then return end
+	if state.permanentlyCompleted.poisoncove_pirate then
+		player:SetAttribute("PoisonCoveMissionActive", false)
+		return
+	end
+	if not _G.TrackQuest(player, "poisoncove_pirate") then
+		missionGiven[player] = nil
+		return
+	end
+	if state.permanentlyCompleted.poisoncove_pirate or state.active.poisoncove_pirate.progress[1] == 1 then return end
 	-- После рации HUD уже открыт. Повторный запуск отсекает missionGiven.
 	if _G.NotifyPlayer and not hasIslandWeapon(player, AxeTools, ToolDurability.FIREARM_PREFIXES) then
 		_G.NotifyPlayer(player, {

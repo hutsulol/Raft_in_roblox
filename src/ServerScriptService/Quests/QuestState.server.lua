@@ -417,6 +417,12 @@ local function loadState(player)
 					end
 				end
 			end
+			local cove = loaded.active.poisoncove_pirate
+			if cove and not loaded.permanentlyCompleted.poisoncove_pirate
+				and ((type(data.unlocked) == "table" and data.unlocked.poisoncove_pirate == true)
+					or (cove.progress[1] or 0) > 0 or (cove.progress[2] or 0) > 0) then
+				loaded.unlocked.poisoncove_pirate = true
+			end
 			loaded.radioDay = tonumber(data.radioDay) or 0
 			if data.radioReply == "yes" or data.radioReply == "no" then loaded.radioReply = data.radioReply end
 			loaded.untrackedByUser = data.untrackedByUser == true
@@ -677,6 +683,12 @@ local function initPlayerQuestState(player)
 		-- Новую игру уже обнулили выше. При продолжении сохраняем число брёвен,
 		-- закрытые задания и ручной выбор. Сюжеты сцен ждут своего мира.
 		s.unlocked[FIRST_QUEST_ID] = true
+		-- Этап мог загрузиться раньше личных квестов. Обратный порядок покрывает resumeStage.
+		if _G.MerchantStoryExport then
+			local orders = Plan.purchases(_G.MerchantStoryExport().stage)
+			if orders.Raft_farm_block then s.unlocked.story_farm_build = true end
+			if orders.IslandHall then s.unlocked.story_tavern_build = true end
+		end
 		for id, entry in pairs(s.active) do
 			local q = catalog.get(id)
 			if id == s.chosenQuest and q and not q.planDay and not SCENE_QUESTS[id] then
@@ -1226,6 +1238,45 @@ local function syncPlan(player, s, catalog)
 	end
 end
 
+-- Событие могло пройти до выдачи или пока загружался личный прогресс.
+local function syncStory(player, s, catalog)
+	local function restore(id, totals)
+		local entry = s.active[id]
+		if not entry or s.permanentlyCompleted[id] then return end
+		local done, changed = Plan.restoreShared(catalog.get(id), entry.progress, totals)
+		if done then
+			s.pendingRewards[id], s.permanentlyCompleted[id] = true, true
+			entry.tracked = false
+			if s.chosenQuest == id then s.chosenQuest = nil end
+		end
+		if done or changed then markDirty(player) end
+	end
+
+	local farm = s.unlocked.story_farm_build and not s.permanentlyCompleted.story_farm_build
+	local hall = s.unlocked.story_tavern_build and not s.permanentlyCompleted.story_tavern_build
+	local raft = (farm or hall) and workspace:FindFirstChild("Raft")
+	if raft then
+		local built = Plan.buildings(raft)
+		if farm then
+			restore("story_farm_build", {
+				["built:FarmBlock"] = built.Raft_farm_block, ["built:FarmerHut"] = built.Raft_farmer_hut,
+			})
+		end
+		if hall then restore("story_tavern_build", { ["built:IslandHall"] = built.IslandHall }) end
+	end
+
+	local id = "poisoncove_pirate"
+	if not s.unlocked[id] or s.permanentlyCompleted[id] or not sceneRunning(id) then return end
+	local island = workspace:FindFirstChild("StartIsle_SCENE")
+	local actors = island and island:FindFirstChild("StartCoveActors")
+	local pirate = actors and actors:FindFirstChild("Pirate_StationKeeper")
+	local captive = actors and actors:FindFirstChild("Captive_Prisoner")
+	local freed = captive and captive:GetAttribute("Freed") or workspace:GetAttribute("CoveCaptiveFreed")
+	local dead = freed or workspace:GetAttribute("CovePirateDead") or (pirate and pirate:GetAttribute("PirateState") == "Dead")
+	restore(id, { ["kill:CovePirate"] = dead and 1 or 0, ["freed:CoveCaptive"] = freed and 1 or 0 })
+	player:SetAttribute("PoisonCoveMissionActive", not s.permanentlyCompleted[id])
+end
+
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
 	local s = states[player] or loadState(player)
@@ -1291,6 +1342,7 @@ local function buildSnapshot(player)
 		end
 	end
 
+	syncStory(player, s, catalog)
 	syncPlan(player, s, catalog)
 	local quests = {}
 
@@ -1532,6 +1584,8 @@ local function grantPendingReward(player, questId)
 	if not s or not s.pendingRewards[questId] then return end
 	local def = archivedQuests[questId] or (_G.QuestCatalog and _G.QuestCatalog.get(questId))
 	if not def then return end
+	if (questId == "story_farm_build" or questId == "story_tavern_build" or questId == "poisoncove_pirate")
+		and not player:GetAttribute("RaftSaveApplied") then return false end
 
 	-- Grant the reward via the existing inventory pipeline.
 	-- Resource rewards route through _G.AddResourceToInventory
@@ -1876,6 +1930,7 @@ end
 for _, attr in ipairs({
 	"PlanStationReady", "PlanStationDone", "PlanOutpostReady", "PlanOutpostCleared", "PlanOutpostMissing",
 	"PlanConvoyDone", "PlanConvoyMissing", "PlanIronTiles", "PlanPlantationDone", "PlanPlantationMissing",
+	"PoisonCoveScene", "CovePirateDead", "CoveCaptiveFreed",
 }) do
 	workspace:GetAttributeChangedSignal(attr):Connect(refreshPlan)
 end

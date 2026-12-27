@@ -381,6 +381,7 @@ remote.OnServerEvent:Connect(function(player, action, a, b)
 		-- ТЕСТ: рыбацкое место — тул-заготовка, ставится как декор (DecorPlace)
 		local tool = Instance.new("Tool")
 		tool.Name = "Raft_fishing_spot"
+		tool:SetAttribute("MerchantPurchase", false)
 		tool.CanBeDropped = false
 		tool:SetAttribute("PreviewModel", "Raft_fishing_spot")   -- иконка — сама модель
 		local handle = Instance.new("Part")

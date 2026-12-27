@@ -745,7 +745,7 @@ local advance   -- forward declaration
 --[[ ⚠️ НАГРАДУ НЕЛЬЗЯ ПРОПУСТИТЬ. Пока на реплике висит «Забрать награду», диалог
      не листается, не закрывается и не сменяется другим — что бы ни случилось
      (клик по окну, допечатка, повторный запуск с сервера). Снимает только
-     нажатие на саму плашку. ]]
+     подтверждение выдачи от сервера. ]]
 local claimPending
 local choices, choice = {}, 1
 local dialogueQueue = {}   -- ключи, которые ждут, пока закроется текущий диалог
@@ -764,23 +764,17 @@ local function clearOptions()
 end
 
 local function showOptions(options)
-	clearOptions()
+	-- При отказе плашка остаётся на месте, только разрешаем повторное нажатие.
+	if not claimPending then clearOptions() end
 	--[[ «ЗАБРАТЬ НАГРАДУ» — стеклянная плашка над окном реплики (ClaimRewardPill,
 	     design_handoff_claim_reward), а не кнопкой в строке вариантов: та была
 	     незаметной и поднимала окно диалога. ]]
 	for _, opt in ipairs(options) do
 		if opt.claim then
-			claimPending = function()
-				claimPending = nil
-				claimedKeys[currentKey] = true   -- эту речь с наградой больше не показываем
-				for i = #dialogueQueue, 1, -1 do
-					if dialogueQueue[i] == currentKey then table.remove(dialogueQueue, i) end
-				end
+			claimPending = opt
+			claimPill:Show(function()
 				remote:FireServer("claim", currentKey, lineIndex, table.find(options, opt))
-				clearOptions()
-				advance(opt.next)
-			end
-			claimPill:Show(claimPending)
+			end)
 			return
 		end
 	end
@@ -940,7 +934,7 @@ do
 			end
 		elseif state == Enum.UserInputState.Begin then
 			if code == Enum.KeyCode.ButtonA then
-				if claimPending then claimPending()
+				if claimPending then claimPill:Claim()
 				elseif choices[choice] then choices[choice].choose()
 				else readLine() end
 			else
@@ -984,7 +978,23 @@ end
 
 -- с сервера (_G.StartDialogue → RemoteEvent)
 local customN = 0
-remote.OnClientEvent:Connect(function(action, key)
+remote.OnClientEvent:Connect(function(action, key, index, success)
+	if action == "claimResult" then
+		if not claimPending or key ~= currentKey or index ~= lineIndex then return end
+		if not success then
+			showOptions(current.lines[index].options)
+			return
+		end
+		local opt = claimPending
+		claimPending = nil
+		claimedKeys[key] = true
+		for i = #dialogueQueue, 1, -1 do
+			if dialogueQueue[i] == key then table.remove(dialogueQueue, i) end
+		end
+		clearOptions()
+		advance(opt.next)
+		return
+	end
 	-- диалог на лету (_G.StartCustomDialogue): регистрируем под своим ключом и
 	-- показываем тем же окном, что и квестовые
 	if action == "custom" and type(key) == "table" and type(key.lines) == "table" then

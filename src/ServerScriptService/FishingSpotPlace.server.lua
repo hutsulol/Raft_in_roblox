@@ -82,6 +82,10 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, hit, quarter)
 		return
 	end
 	if PlaceCheck.refuseIfBlocked(model, raft, player) then return end
+	if not _G.MerchantCanPlace or not _G.MerchantCanPlace(player, tool, raft) then
+		model:Destroy()
+		return
+	end
 
 	model.Parent = raft
 	weldToRaft(model, raft)   -- рыбака заведёт RaftFishing

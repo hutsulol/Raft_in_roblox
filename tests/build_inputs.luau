@@ -45,10 +45,10 @@ env.game = { GetService = function() return { BindActionAtPriority = function(_,
 	input = fn
 end } end }
 env.gui, env.column, env.plate = { Enabled = true }, { Visible = true }, {}
-env.claimPill, env.choices, env.choice = { btn = {} }, {}, 1
+env.claimPill, env.choices, env.choice = { btn = {}, Claim = function() result = "claim" end }, {}, 1
 env.readLine = function() reads += 1 end
 local setClaim = run(section("DialogueUI", "_G.DialoguePadFocus = function()", "-- ── запуск")
-	.. "return function(fn) claimPending = fn end")
+	.. "return function(opt) claimPending = opt end")
 local function press(code, p)
 	local state = p and Enum.UserInputState.Change or Enum.UserInputState.Begin
 	return input(nil, state, { KeyCode = Enum.KeyCode[code], Position = p })
@@ -68,7 +68,7 @@ press("Thumbstick1", V.zero)
 press("Thumbstick1", V.yAxis)
 assert(press("ButtonA") == sink and result == 1)
 table.clear(env.choices)
-setClaim(function() result = "claim" end)
+setClaim({ claim = "resident" })
 assert(globals.DialoguePadFocus() == env.claimPill.btn and press("ButtonA") == sink and result == "claim")
 env.column.Visible = false
 assert(not globals.DialoguePadFocus() and press("ButtonA") == Enum.ContextActionResult.Pass)

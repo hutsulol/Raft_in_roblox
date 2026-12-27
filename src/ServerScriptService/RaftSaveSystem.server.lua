@@ -618,11 +618,13 @@ end
      У владельца — всё; у гостя — только личное (флаги, экипировка, выживание). ]]
 -- TeamLives — жизни команды (DeathPenalty): без сейва перезаход возвращал бы все три
 local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "PoisonCoveScene",
+	"CovePirateDead", "CoveCaptiveFreed",
 	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
 	"PlanConvoyDone", "PlanPlantationDone",
 	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus" }
 -- сюжетные метки игрока: имена из констант OutpostIsleStory (ATTR_HELP и др.)
 local PLR_FLAGS = { "RobotQuest1Done", "FreshWaterHintGiven", "WeaponPickups",
+	"PoisonCoveMissionFailed", "QuestRewardHalf_poisoncove_pirate",
 	"OutpostFlamerHelped", "OutpostFuelGiven" }
 local OilCanisterMod = nil
 pcall(function() OilCanisterMod = require(ReplicatedStorage:WaitForChild("OilCanister", 5)) end)
@@ -646,7 +648,7 @@ local function collectExtras(player, guest)
 	-- SurvivorKey на общем доме содержит личный uid работника, в том числе гостя.
 	e.crew = typeof(_G.SurvivorCrewExport) == "function" and _G.SurvivorCrewExport(player) or nil
 	if guest then return e end
-	e.wsFlags = {}
+	e.wsFlags = { PlanOutpostCleared = false }
 	for _, k in ipairs(WS_FLAGS) do
 		local v = workspace:GetAttribute(k)
 		local t = typeof(v)
@@ -2361,6 +2363,12 @@ local function restoreItems(player, session, data, isOwner)
 	if not restoreInventory(player, data) then session.failed = true end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not restoreTools(player, data) then session.failed = true end
+	-- Только для старого слота без флага берём квест хозяина плота.
+	local flags = type(data.extra) == "table" and data.extra.wsFlags
+	if isOwner and (type(flags) ~= "table" or flags.PlanOutpostCleared == nil) and _G.GetQuestState then
+		local ok, s = pcall(_G.GetQuestState, player)
+		if ok and s and s.permanentlyCompleted.outpost_burn then workspace:SetAttribute("PlanOutpostCleared", true) end
+	end
 	restoreExtras(player, data.extra, isOwner)
 	if not isOwner and data.hasBackpack then restoreBackpack(player, data) end
 	if data.slotLayout and next(data.slotLayout) then
