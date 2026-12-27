@@ -1,0 +1,27 @@
+-- Лица морпехов: каждый кадр, который просит CharacterFace, нарисован; старые эмоции не изменились.
+local fs = require("@lune/fs")
+local Face = require("../src/ReplicatedStorage/CharacterFace")
+local function at(n, t) local s, l = Face.Evaluate(n, t); return s .. "_" .. l end
+local need = {}
+for _, name in Face.Names do
+	for i = 0, 1000 do
+		local s, l, blink = Face.Evaluate(name, i / 100)
+		for k = l, if blink then 3 else l do need[s .. "_" .. k] = true end
+	end
+end
+-- общие эмоции, которых у морпехов нет (их им никто не ставит)
+local skip = { Happy = true, Focused = true, Sad = true, Surprised = true }
+local dir = "E:/Roblox-output/PirateMarines_v2_faces/textures/"
+if fs.isDir(dir) then
+	for _, v in { "boarder", "gunner", "bosun" } do
+		for key in need do
+			if not skip[key:match("^(%a+)_")] then assert(fs.isFile(dir .. v .. "/" .. key .. ".png"), v .. " нет кадра " .. key) end
+		end
+		assert(fs.isFile(dir .. v .. "/Surprised_0.png"))
+	end
+end
+assert(at("Idle", 1) == "Idle_0" and at("Angry", 5) == "Angry_0" and at("Нет такой", 1) == "Idle_0")
+assert(at("FallingAsleep", .1) == "Tired_0" and at("FallingAsleep", 1) == "Yawning_1" and at("WakingUp", .1) == "Sleeping_3" and at("WakingUp", 5) == "Idle_0")
+assert(at("Rage", 0) == "Rage_0" and at("Rage", .1) == "RageShake_0" and at("Rage", 1.3) == "RageClench_0" and at("Rage", 1.71) == "Rage_0")
+assert(at("Hit", .1) == "Hit_0" and at("Hit", 1) == "Angry_0" and at("Dead", 9) == "SleepingBreath_3")
+print("marine_faces: OK")

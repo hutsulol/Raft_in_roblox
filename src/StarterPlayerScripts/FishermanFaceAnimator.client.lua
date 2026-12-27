@@ -68,6 +68,14 @@ local function track(folder)
 	     и оставался с одним лицом, сон не закрывал глаза. ]]
 	rigs[rig] = false   -- «ждём», чтобы не запускать второй раз
 	task.spawn(function()
+		-- морпехи: лицо — отдельная накладка FacePlate, меняем её TextureID
+		if folder:GetAttribute("FacePlate") then
+			local plate = rig:WaitForChild("FacePlate", 30)
+			if not (plate and plate:IsA("MeshPart") and rig.Parent) then rigs[rig] = nil return end
+			preload(folder)
+			rigs[rig] = { face = plate, prop = "TextureID", textures = folder, nextBlink = workspace:GetServerTimeNow() + rng:NextNumber(2.8, 5) }
+			return
+		end
 		local head = rig:WaitForChild("Head", 30)
 		local face = head and head:WaitForChild("face", 30)
 		if not (face and face:IsA("Decal") and rig.Parent) then rigs[rig] = nil return end
@@ -161,7 +169,8 @@ RunService.Heartbeat:Connect(function(dt)
 				if not s.noTrail then stepTrail(rig, s, dt) end
 			else
 				local value = s.textures:FindFirstChild(sprite .. "_" .. lid)
-				if value and s.face.Texture ~= value.Value then s.face.Texture = value.Value end
+				local prop = s.prop or "Texture"
+				if value and s.face[prop] ~= value.Value then s.face[prop] = value.Value end
 			end
 		end
 	end
