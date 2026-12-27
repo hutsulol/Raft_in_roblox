@@ -109,7 +109,7 @@ local function gun(env, s, p, crew, now, C)
 			if s.cover then break end
 		end
 	end
-	if s.cover and s.nextShot - now > .45 then return s.cover.hide end
+	if s.cover and (s.nextShot or 0) - now > .45 then return s.cover.hide end
 end
 
 local function duty(env, s, bodies, now, C)
@@ -162,8 +162,8 @@ local function decide(env, s, crew, bodies, now, C)
 		local c = s.cover
 		if lost > C.shotCd + .8 or flat(s.seen, c.enemy) > 6 or flat(s, c.peek) > 9 then
 			s.cover = nil
-		elseif not p or now < s.nextShot then
-			return (s.nextShot - now > .45 and c.hide or c.peek), 14
+		elseif not p or now < (s.nextShot or 0) then
+			return ((s.nextShot or 0) - now > .45 and c.hide or c.peek), 14
 		else
 			s.cover = nil
 			s.coverAt = 0
@@ -219,9 +219,9 @@ local function navigate(env, s, goal, speed, now)
 		s.progress, s.route = nil, nil
 		return
 	end
-	local function try(to)
+	local function try(to, slim)
 		local nextPos = offset(s, to, math.min(flat(s, to), 4.5), 0)
-		if flat(s, nextPos) < .5 or not env.safe(s, nextPos) then return false end
+		if flat(s, nextPos) < .5 or not env.safe(s, nextPos, slim) then return false end
 		o.move, o.speed = nextPos, speed
 		return true
 	end
@@ -235,7 +235,7 @@ local function navigate(env, s, goal, speed, now)
 	if route and flat(route.goal, goal) > 6 then route, s.route = nil, nil end
 	if route then
 		while route[route.at] and flat(s, route[route.at]) < 1.4 do route.at += 1 end
-		if route[route.at] and try(route[route.at]) then return end
+		if route[route.at] and try(route[route.at], true) then return end
 		s.route = nil
 	end
 	if now >= (s.dodge or 0) and try(goal) then return end

@@ -19,6 +19,7 @@ local Tactics = {}
 -- Доля решений, а не урона: числа боя остаются в PirateIslandDefs.COMBAT.
 Tactics.T = {
 	press = 2,          -- сабельников вплотную к одному игроку
+	rush = 4,           -- столько же, когда острога улетела или игрок почти мёртв
 	guns = 2,           -- стрелков, которые бьют одновременно
 	ring = 11,          -- где ждут остальные
 	campAfter = 4.5,    -- игрок стоит в пятачке столько секунд — выкуриваем
@@ -152,7 +153,7 @@ function Tactics.plan(env, now, crew)
 		if open and q.clear and not q.clear.thrown then q.clear = nil end      -- окно важнее бомбы
 		local clear = q.clear and q.clear.id == id
 		for i, s in swords do
-			s.pressing = not clear and (open or i <= T.press)
+			s.pressing = not clear and i <= (open and T.rush or T.press)
 			s.role = s.pressing and "press" or (i == T.press + 1 and not clear and "flank" or "hold")
 			s.slot = clear and i or i - T.press
 		end

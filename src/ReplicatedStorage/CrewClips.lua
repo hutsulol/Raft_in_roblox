@@ -60,27 +60,24 @@ local STD_R6 = {
 local CLIPS: { [string]: any } = {}
 local loaded = false
 
-local function load()
-	if loaded then return end
-	loaded = true
-	local mod = ReplicatedStorage:FindFirstChild("PirateCrewClips")
+local function merge(moduleName: string, deadline: number, optional: boolean)
+	local mod = ReplicatedStorage:FindFirstChild(moduleName)
 	if not mod then
 		-- ограниченное ожидание: Rojo мог ещё не досинхронить, но вешать модуль на
 		-- бесконечный WaitForChild нельзя — он тогда не отдаст управление вообще
-		local t0 = os.clock()
-		while not mod and os.clock() - t0 < 10 do
+		while not mod and os.clock() < deadline do
 			task.wait(0.25)
-			mod = ReplicatedStorage:FindFirstChild("PirateCrewClips")
+			mod = ReplicatedStorage:FindFirstChild(moduleName)
 		end
 	end
 	if not (mod and mod:IsA("ModuleScript")) then
-		warn("[CrewClips] ReplicatedStorage.PirateCrewClips не найден — анимаций не будет")
-		return
+		if not optional then warn("[CrewClips] не найден ReplicatedStorage." .. moduleName) end
+		return 0
 	end
 	local ok, data = pcall(require, mod)
 	if not ok or type(data) ~= "table" or type(data.clips) ~= "table" then
-		warn("[CrewClips] PirateCrewClips не отдал данные")
-		return
+		warn("[CrewClips] " .. moduleName .. " не отдал данные")
+		return 0
 	end
 
 	local n = 0
@@ -98,6 +95,16 @@ local function load()
 		CLIPS[name] = { loop = clip.loop, length = clip.length or 0, keys = keys }
 		n += 1
 	end
+	return n
+end
+
+local function load()
+	if loaded then return end
+	loaded = true
+	-- Общий лимит ожидания Rojo для обоих наборов.
+	local deadline = os.clock() + 10
+	local n = merge("PirateCrewClips", deadline, false)
+	n += merge("PirateCombatClips", deadline, true)
 	print(("[CrewClips] загружено клипов: %d (без публикации, прямо из таблицы)"):format(n))
 end
 

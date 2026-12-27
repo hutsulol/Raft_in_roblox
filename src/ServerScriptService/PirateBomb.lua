@@ -6,7 +6,7 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Bomb = {}
-local RELEASE, FLIGHT = .75, 1.1
+local RELEASE, FLIGHT = .89, 1.1
 
 function Bomb.damage(distance, C)
 	if distance > C.bombRadius then return 0 end

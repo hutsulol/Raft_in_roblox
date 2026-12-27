@@ -109,7 +109,7 @@ local rush = fight(Tactics, crew, p, 15)
 local pressing = 0
 for _, s in crew do if s.role == "press" then pressing += 1 end end
 print(("без остроги наступают %d сабель"):format(pressing))
-assert(pressing == 5 and rush.say.push)
+assert(pressing == Tactics.T.rush and rush.say.push)
 
 -- 4. Прицел: опытный отскакивает после паузы и не чаще кулдауна, рядовой не умеет.
 for _, name in { "Cutthroat", "Deckhand" } do

@@ -360,7 +360,11 @@ local function environment(skip)
 		return Workspace:Raycast(eye, vec(b) - eye, params) == nil
 	end
 
-	local function safe(a, b)
+	-- slim — отрезок готового пути: PathfindingService уже обошёл стены, но ведёт
+	-- впритирку к бочкам и створкам ворот, и проверка габарита там запирала
+	-- пирата навсегда. Сквозь стену он не пройдёт и так — его держит физика.
+	-- Пол (вода, обрыв) проверяем всегда.
+	local function safe(a, b, slim)
 		local start = vec(a)
 		local delta = vec(b) - start
 		local count = math.ceil(delta.Magnitude / 1.6)
@@ -374,6 +378,7 @@ local function environment(skip)
 			y = hit.Position.Y
 		end
 		b.y = y + 3
+		if slim then return true end
 		return not Workspace:Blockcast(CFrame.new(start + Vector3.new(0, .35, 0)),
 			Vector3.new(2.5, 3.4, 2.5), vec(b) - start, params)
 	end
