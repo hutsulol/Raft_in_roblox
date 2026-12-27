@@ -20,6 +20,7 @@ local G          = require(ReplicatedStorage:WaitForChild("FishingSpotGrid"))
 local AssetFind  = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local PlaceCheck = require(ReplicatedStorage:WaitForChild("PlaceCheck"))
 local GamepadInput = require(ReplicatedStorage:WaitForChild("GamepadInput"))
+local TouchPlace = require(ReplicatedStorage:WaitForChild("TouchPlace"))
 local cupActionEvent = ReplicatedStorage:WaitForChild("CupAction")
 
 local OK_COLOR, BAD_COLOR = Color3.fromRGB(80, 255, 80), Color3.fromRGB(255, 80, 80)
@@ -81,8 +82,8 @@ local function update()
 	if not ghost then return end
 	local raft = workspace:FindFirstChild("Raft")
 	if not (raft and raft.PrimaryPart) then setValid(false) return end
-	local cam = workspace.CurrentCamera
-	local ray = cam:ViewportPointToRay(mouse.X, mouse.Y)
+	local ray = TouchPlace.ray(mouse)
+	if not ray then setValid(false) return end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.FilterDescendantsInstances = { ghost, marker, player.Character }
@@ -116,15 +117,34 @@ local function update()
 end
 
 local equipped = false
+local function place()
+	if not (equipped and ghost) then return end
+	if not (lastValid and lastTile) then
+		if lastWhy and typeof(_G.Notify) == "function" then
+			pcall(_G.Notify, { type = "warn", icon = "no", title = "Сюда нельзя", body = lastWhy })
+		end
+		return
+	end
+	cupActionEvent:FireServer("placeFishingSpot", lastTile, quarter)
+end
+
 local function onEquip(tool)
 	if tool.Name ~= G.NAME then return end
 	equipped = true
 	quarter = G.DEFAULT_QUARTER
 	createGhost()
+	if ghost then
+		TouchPlace.begin({
+			confirm = place,
+			rotate = function() quarter = (quarter + 1) % 4 end,
+			ignore = function() return ghost end,
+		})
+	end
 end
 local function onUnequip(tool)
 	if tool.Name ~= G.NAME then return end
 	equipped = false
+	TouchPlace.finish()
 	destroyGhost()
 end
 local function setupCharacter(char)
@@ -147,14 +167,7 @@ UserInputService.InputBegan:Connect(function(input)
 end)
 
 GamepadInput.onPrimary(mouse, function()
-	if not (equipped and ghost) then return end
-	if not (lastValid and lastTile) then
-		if lastWhy and typeof(_G.Notify) == "function" then
-			pcall(_G.Notify, { type = "warn", icon = "no", title = "Сюда нельзя", body = lastWhy })
-		end
-		return
-	end
-	cupActionEvent:FireServer("placeFishingSpot", lastTile, quarter)
+	if not TouchPlace.isPhone() then place() end
 end)
 
 print("[Рыбацкое место/клиент] готово: строго на клетку пола, впереди — вода (1×2)")

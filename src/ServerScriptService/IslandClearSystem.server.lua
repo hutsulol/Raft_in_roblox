@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace         = game:GetService("Workspace")
 local Lighting          = game:GetService("Lighting")
 local Debris            = game:GetService("Debris")
+local HammerTabs        = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 
 -- ── СЛЕЖКА островных врагов ──
 local TRACK_RANGE     = 70   -- дальше этого пират вообще не приглядывается
@@ -649,6 +650,7 @@ local function checkCleared(island)
 	-- На аванпосте сюжет держит ClearHold, пока не выжжено поле.
 	local hold = island.model:GetAttribute("ClearHold") == true
 	if not IslandReward.tryClear(island, live, hold, objectivesDone) then return end
+	Workspace:SetAttribute(HammerTabs.ISLAND, true)
 	print("[IslandClear] " .. island.model.Name .. " зачищен — запускаю катсцену")
 	-- Общая награда всем участникам в момент зачистки, даже если катсцена не запустится.
 	for _, player in ipairs(Players:GetPlayers()) do

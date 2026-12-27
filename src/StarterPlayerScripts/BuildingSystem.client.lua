@@ -1416,6 +1416,10 @@ end
 -- будет обычная плашка.
 local function iconTemplateFor(item)
 	if not item then return nil end
+	if item.model then
+		return AssetFind.find(item.model) or (item.modelAlt and AssetFind.find(item.modelAlt))
+			or workspace:FindFirstChild(item.model)
+	end
 	if item.buildType == "raft" then return raftPartTemplate end
 	-- укреплённая доска собирается в фоне при старте (см. прогрев иконок в конце файла)
 	if item.buildType == "reinforce" then return _G.ReinforceIconTemplate or raftPartTemplate end
@@ -1525,6 +1529,9 @@ local BUILD_HINTS = {
 	wall_arch   = "Проём под дверь",
 	door        = "Дверь в проём",
 	dock3       = "Причал с лодкой на три клетки",
+	house       = "Жильё для жителей на острове.",
+	oilrig      = "Добывает нефть на острове.",
+	farm        = "Овечья ферма. Нужна ровная суша.",
 }
 
 local function costsOf(item)
@@ -1557,6 +1564,43 @@ local function resourceIcon(res)
 end
 
 local HammerMenu = require(ReplicatedStorage:WaitForChild("HammerMenu"))
+do
+	local Tabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
+	local function islandItem(id, name, module)
+		local defs = require(ReplicatedStorage:WaitForChild(module))
+		return { id = id, name = name, buildType = id, island = true,
+			model = defs.MODEL or defs.STATION, modelAlt = defs.MODEL_ALT,
+			cost = defs.COST, costType = defs.COST_TYPE }
+	end
+	local function addTab(key, name, items)
+		local group = { name = name, items = items, hidden = not Tabs.isOpen(workspace, key) }
+		table.insert(categories, group)
+		workspace:GetAttributeChangedSignal(key):Connect(function()
+			if not group.hidden or not Tabs.isOpen(workspace, key) then return end
+			group.hidden = false
+			-- При загрузке флаги возвращаются до RaftReady, без повторного анонса.
+			group.fresh = workspace:GetAttribute("RaftReady") == true
+			if picker then picker.refreshTabs() end
+			if group.fresh and _G.Notify then
+				_G.Notify({ type = "info", title = "Новая вкладка: " .. name, body = "Открой рецепты молотка" })
+				group.announced = true
+			end
+		end)
+	end
+	local buildings = {}
+	for _, entry in ipairs(Tabs.buildings) do
+		table.insert(buildings, { id = entry.id, name = entry.name, model = entry.id,
+			tool = entry.id, cost = 1, costType = entry.id })
+		BUILD_HINTS[entry.id] = entry.hint
+	end
+	addTab(Tabs.BUILDINGS, "Здания", buildings)
+	addTab(Tabs.ISLAND, "Остров", {
+		islandItem("house", "Дом", "HouseDefs"),
+		islandItem("oilrig", "Нефтевышка", "OilRigDefs"),
+		islandItem("farm", "Ферма", "FarmDefs"),
+	})
+end
+
 local function buildUI()
 	buildingUI = Instance.new("ScreenGui")
 	buildingUI.Name = "BuildingGui"
@@ -1567,7 +1611,26 @@ local function buildUI()
 	buildingUI.Parent = playerGui
 	picker = HammerMenu.mount(buildingUI, {
 		groups = categories, item = selectedItem, hints = BUILD_HINTS, template = iconTemplateFor,
-		costs = costsOf, icon = resourceIcon, count = function(key) return inventory[key] or 0 end,
+		costs = costsOf, icon = resourceIcon, count = function(key, item)
+			if not item.tool then return inventory[key] or 0 end
+			local bag = player:FindFirstChildOfClass("Backpack")
+			local n = 0
+			for _, tool in ipairs(bag and bag:GetChildren() or {}) do
+				if tool:IsA("Tool") and tool.Name == item.tool then n += 1 end
+			end
+			return n
+		end,
+		equip = function(item)
+			local bag = player:FindFirstChildOfClass("Backpack")
+			local tool = bag and bag:FindFirstChild(item.tool)
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			if not (tool and tool:IsA("Tool")) then
+				picker.toast("Нужен предмет «" .. item.name .. "» от торговца")
+			elseif hum and not player:GetAttribute("OnTurret") then
+				hum:EquipTool(tool)
+			end
+		end,
 		aim = function()
 			local a = _G.BuildAim
 			return a and Vector2.new(a.x,a.y) or camera.ViewportSize*.5
@@ -1590,7 +1653,7 @@ local function buildUI()
 			if item==selectedItem then return end
 			selectedItem=item
 			destroyPreview()
-			createPreview()
+			if not item.island then createPreview() end
 		end,
 	})
 	_G.BuildToast = picker.toast
@@ -1818,12 +1881,6 @@ local function startBuildMode(dockOnly)
 		if picker and picker.busy() then
 			hidePreview()
 			setReinforceHighlight(nil)
-			return
-		end
-
-		-- островные постройки ведёт свой скрипт: сеточный призрак им только мешал бы
-		if selectedItem.buildType == "oilrig" or selectedItem.buildType == "house" then
-			hidePreview()
 			return
 		end
 
@@ -2148,6 +2205,7 @@ end
 -- (см. предупреждение у netTemplate).
 _G.BuildPlaceNow = function()
 	if not isBuilding or not selectedItem then return end
+	if selectedItem.island then return end   -- все три постройки ведёт OilRigPlace
 	if picker and picker.busy() then return end
 	if picker and not affordable(selectedItem) then
 		for res, need in costsOf(selectedItem) do
@@ -2312,6 +2370,7 @@ task.spawn(function()
 	if picker and _G.ReinforceIconTemplate then picker.refreshTemplate("reinforce") end
 	local n = 0
 	for _, cat in ipairs(categories) do
+		if cat.hidden then continue end
 		for _, item in ipairs(cat.items or {}) do
 			local ok, tpl = pcall(iconTemplateFor, item)
 			if ok and tpl then

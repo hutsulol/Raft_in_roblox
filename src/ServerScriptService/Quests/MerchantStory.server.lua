@@ -31,6 +31,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Lighting = game:GetService("Lighting")
 
 local D = require(ReplicatedStorage:WaitForChild("SurvivorDefs"))
+local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 local LOG = "[Сюжет торговца]"
 
 local FIRST_DAY = 3          -- первый визит
@@ -168,6 +169,7 @@ _G.MerchantStoryOnBuy = function(player, offer)
 	if offer.id == "story_fishing" and st.stage == "intro" then
 		st.stage = "fishing"; save()
 		print(LOG .. " подарок забрал " .. player.Name)
+		workspace:SetAttribute(HammerTabs.BUILDINGS, true)
 		quest("story_fishing_place", "Подарок торговца")
 	elseif offer.id == "story_farm" and st.stage == "farm" then
 		st.stage = "tavern"; st.nextDay = day() + 1; save()
