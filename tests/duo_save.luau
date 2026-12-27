@@ -14,6 +14,7 @@ function store:GetAsync(key)
 end
 function store:SetAsync(key, data) saved[key] = data end
 local env = {
+	HammerTabs = { restore = function() end }, workspace = {},
 	raftStore = store, loadingSave = loading, SESSION_ID = "current",
 	playerIsRaftOwner = { [owner] = true, [guest] = false },
 	playerSaveOwner = { [guest] = owner.UserId }, RaftShared = { MAX_SLOTS = 3 },

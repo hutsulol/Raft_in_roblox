@@ -63,11 +63,13 @@ assert(quest == "story_fishing_place" and Tabs.isOpen(world, Tabs.BUILDINGS))
 assert(not Tabs.isOpen(world, Tabs.ISLAND))
 
 env.sweepLost = function() end
+env.IslandReward = require("../src/ServerScriptService/IslandReward")
+globals.AddVillagers = function() end
 env.liveEnemyCount = function() return 0 end
 env.Players = { GetPlayers = function() return {} end }
 env.task = { delay = function() end }
 env.effectRemote = { FireAllClients = function() end }
-local clear = luau.load(section("IslandClearSystem", "local function checkCleared", "local function normalizeOne")
+local clear = luau.load(section("IslandClearSystem", "local function objectivesDone", "local function normalizeOne")
 	.. "return checkCleared", { environment = env })()
 local model = newWorld()
 model.Name, model.GetDescendants, model.GetPivot = "Остров", function() return {} end, function() return {} end
