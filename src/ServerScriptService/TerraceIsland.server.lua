@@ -447,13 +447,14 @@ local function burnOut(part, igniter)
 		else
 			igniter:SetAttribute("Pirate", (igniter:GetAttribute("Pirate") or 0) + COINS_PER_CROP)
 		end
-		-- ⚠️ ЗАЧЁТ КВЕСТУ ИДЁТ ИМЕННО ЗДЕСЬ, А НЕ В МОМЕНТ ПОДЖИГА.
-		-- Поджечь куст можно и случайно — от бочки, от соседнего пожара. Квест
-		-- «выжги заразу» закрывает СГОРЕВШИЙ куст: он досчитался до конца и
-		-- исчез с грядки. Заодно это единственное место, где известен и куст, и
-		-- кто его поджёг.
-		if typeof(_G.OnQuestEvent) == "function" then
-			pcall(_G.OnQuestEvent, igniter, "burned:VirusCrop", 1)
+	end
+	-- Куст исчезает навсегда, даже если поджигатель вышел до конца пожара.
+	-- Учитываем только поле аванпоста, личные монеты остаются у поджигателя.
+	if part.Name:sub(1, #CROP_NAME) == CROP_NAME and part:FindFirstAncestor("OutpostIsle_SCENE") then
+		Workspace:SetAttribute("PlanOutpostBurns", (Workspace:GetAttribute("PlanOutpostBurns") or 0) + 1)
+		local actor = igniter and igniter.Parent and igniter or Players:GetPlayers()[1]
+		if actor and typeof(_G.OnQuestEvent) == "function" then
+			pcall(_G.OnQuestEvent, actor, "burned:VirusCrop", 1)
 		end
 	end
 	if LootBurstFX and not isFreeBurn(part.Name) then

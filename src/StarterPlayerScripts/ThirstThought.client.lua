@@ -9,7 +9,7 @@
 	Данные берём с готовых каналов:
 	  • ThirstUpdate (ThirstSystem) шлёт клиенту (значение, максимум);
 	  • QuestState снапшоты говорят, закрыт ли квест очистителя;
-	  • переключение трекера — штатное действие "track" у QuestState.
+	  • действие "suggest" у QuestState сохраняет ручной выбор игрока.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -71,6 +71,6 @@ thirstEvent.OnClientEvent:Connect(function(value, max)
 	end
 
 	if questStateEvent then
-		questStateEvent:FireServer("track", "onboarding_purifier")
+		questStateEvent:FireServer("suggest", "onboarding_purifier")
 	end
 end)

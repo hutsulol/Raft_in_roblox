@@ -48,7 +48,15 @@ end
 local function hurt(player, hum, model, damage)
 	model:SetAttribute("LastHitBy", player.UserId)
 	if damage then hum:TakeDamage(damage) return end
+	-- Сюда попадает только бросок. Проверяем модель до разборки трупа.
+	-- HostilePirate ставят и заражённым военным. У пловца, экипажа
+	-- катера и гарнизона свои имена, у абордажника — NpcType.
+	local pirate = model.Name == "Swimming_Hero" or model.Name:match("^Pirate_")
+		or model:GetAttribute("NpcType") == "Pirate lvl1"
 	if hum.MaxHealth <= Flight.KILL_UNDER then hum.Health = 0 else hum:TakeDamage(Flight.HEAVY_DAMAGE) end
+	if pirate and hum.Health <= 0 and _G.OnQuestEvent then
+		pcall(_G.OnQuestEvent, player, "kill:ThrownHarpoonPirate", 1)
+	end
 end
 local function finite(v)
 	return typeof(v) == "Vector3" and v.X == v.X and v.Y == v.Y and v.Z == v.Z and v.Magnitude < 1e6

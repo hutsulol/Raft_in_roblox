@@ -595,6 +595,7 @@ end
      У владельца — всё; у гостя — только личное (флаги, экипировка, выживание). ]]
 -- TeamLives — жизни команды (DeathPenalty): без сейва перезаход возвращал бы все три
 local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "PoisonCoveScene",
+	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
 	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus" }
 -- сюжетные метки игрока: имена из констант OutpostIsleStory (ATTR_HELP и др.)
 local PLR_FLAGS = { "RobotQuest1Done", "FreshWaterHintGiven", "WeaponPickups",
@@ -2318,7 +2319,9 @@ Players.PlayerAdded:Connect(function(player)
 	     достаём их и здесь, иначе он входит с пустыми руками. ]]
 	if teleportData and not teleportData.loadSave and playerIsRaftOwner[player] == false and teleportData.raftOwnerId then
 		local ownerId = teleportData.raftOwnerId
-		task.spawn(function()
+		-- RaftSaveApplied должен идти после вещей гостя, иначе восстановление
+		-- инвентаря затрёт только что выданную награду.
+		local function restoreGuest()
 			task.wait(1)
 			local key = guestKey(player.UserId, ownerId, saveSlot)
 			local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
@@ -2346,7 +2349,8 @@ Players.PlayerAdded:Connect(function(player)
 				slotLayoutEvent:FireClient(player, "restore", guestData.slotLayout)
 			end
 			print(("[RaftSave] Гость %s: вещи восстановлены без загрузки сейва (плот %d, слот %d)"):format(player.Name, ownerId, saveSlot))
-		end)
+		end
+		restoreGuest()
 	end
 
 	if teleportData and teleportData.loadSave then
@@ -2515,7 +2519,7 @@ Players.PlayerAdded:Connect(function(player)
 		     друга с пустыми руками на ровном месте. Достаточно знать, чей это
 		     плот. ]]
 		if not isOwner and saveOwnerId then
-			task.spawn(function()
+			local function restoreGuest()
 				task.wait(1)
 				local key = guestKey(player.UserId, saveOwnerId, saveSlot)
 				local ok, guestData = pcall(function() return raftStore:GetAsync(key) end)
@@ -2547,7 +2551,8 @@ Players.PlayerAdded:Connect(function(player)
 				end
 				print(("[RaftSave] Гость %s: вещи восстановлены (плот %d, слот %d)")
 					:format(player.Name, saveOwnerId, saveSlot))
-			end)
+			end
+			restoreGuest()
 		end
 
 		-- Restore inventory and tools only for the save owner (or solo player)
