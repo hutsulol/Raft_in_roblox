@@ -695,7 +695,42 @@ local lastRadAt = 0
 
 local hazardEvent = ReplicatedStorage:WaitForChild("HazardWarning", 30)
 if hazardEvent then
-	hazardEvent.OnClientEvent:Connect(function(kind)
+	-- Цифры над головой складываются, а причины могут быть разными даже
+	-- в одном кадре. Держим по строке на источник в стопке предупреждений.
+	local reasons = {}
+	player.CharacterAdded:Connect(function()
+		for _, label in pairs(reasons) do label:Destroy() end
+		table.clear(reasons)
+	end)
+	hazardEvent.OnClientEvent:Connect(function(kind, source, hum)
+		if kind == "damage" then
+			if not hum or hum.Parent ~= player.Character or hum.Health <= 0 then return end
+			local label = reasons[source]
+			if not label then
+				label = Instance.new("TextLabel")
+				label.Name = "DamageReason"
+				label.BackgroundTransparency = 1
+				label.AutomaticSize = Enum.AutomaticSize.XY
+				label.Size = UDim2.fromOffset(0, 0)
+				label.Font = Enum.Font.GothamBlack
+				label.TextSize = math.round(20 * noticeK())
+				label.TextColor3 = Color3.fromRGB(255, 116, 105)
+				label.Text = "Урон — " .. source
+				local stroke = Instance.new("UIStroke")
+				stroke.Color, stroke.Thickness, stroke.Parent = INK, 2, label
+				label.Parent = warnStack
+				reasons[source] = label
+			end
+			local untilTime = os.clock() + 2
+			label:SetAttribute("Until", untilTime)
+			task.delay(2, function()
+				if reasons[source] == label and label:GetAttribute("Until") == untilTime then
+					reasons[source] = nil
+					label:Destroy()
+				end
+			end)
+			return
+		end
 		if kind ~= "radiation" then return end
 		if tick() - lastRadAt < RAD_MIN_GAP then return end
 		lastRadAt = tick()
@@ -1022,7 +1057,7 @@ local function showSick()
 	local my = sickToken
 
 	sickReset()
-	sickHint.Text = ("Пройдёт сама примерно за %s — просто переждите")
+	sickHint.Text = ("Голод растёт быстрее. Пройдёт примерно за %s")
 		:format(sickWaitText(RADIATION_DURATION))
 	sickGui.Enabled = true
 

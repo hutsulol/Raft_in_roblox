@@ -5,6 +5,7 @@ local PlaceCheck = require(game:GetService("ReplicatedStorage"):WaitForChild("Pl
 local Config = require(rs:WaitForChild("WeaponUpgradeConfig"))
 local AssetFind = require(rs:WaitForChild("AssetFind"))
 local RaftShake = require(rs:WaitForChild("RaftShake"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 -- ─── Config ───
 local MAX_THIRST = 100
@@ -82,7 +83,7 @@ task.spawn(function()
 					if char then
 						local hum = char:FindFirstChildWhichIsA("Humanoid")
 						if hum and hum.Health > 0 then
-							hum:TakeDamage(THIRST_DAMAGE)
+							damageWithSource(hum, THIRST_DAMAGE, "жажда")
 						end
 					end
 				end

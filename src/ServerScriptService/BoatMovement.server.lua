@@ -328,6 +328,82 @@ local function nearestIsle()
 	return best, bestGap, center, radius
 end
 
+-- RaftUnderGuard был сторожем для мусора и NPC. Здесь проверяем только
+-- игроков у берега, над которыми действительно есть секция нижней палубы.
+do
+	local samples = setmetatable({}, { __mode = "k" })
+	local floors, shore = RaycastParams.new(), RaycastParams.new()
+	floors.FilterType, shore.FilterType = Enum.RaycastFilterType.Include, Enum.RaycastFilterType.Include
+	floors.RespectCanCollide, shore.RespectCanCollide = true, true
+	local clear = OverlapParams.new()
+	clear.RespectCanCollide = true
+	local up = Vector3.yAxis
+
+	local function deckAt(pos)
+		-- Узкий объём перекрывает щель между досками, в которую провалится один луч.
+		local hit = workspace:Blockcast(CFrame.new(pos + up * 7), Vector3.new(0.8, 0.1, 0.8), -up * 7, floors)
+		if hit and hit.Normal.Y > 0.65 and hit.Instance.AssemblyRootPart == primaryPart.AssemblyRootPart then
+			return hit.Position
+		end
+	end
+
+	local function checkPlayer(player, isle)
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not root or not hum then return end
+		local pos = root.Position
+		local depth = (workspace:GetAttribute("WaterY") or waterY) - pos.Y
+		if hum.Health <= 0 or hum.Sit or hum.PlatformStand or root.Anchored or char:GetAttribute("Sleeping")
+			or char:GetAttribute("RescueState") or char:GetAttribute("RescueCarrying")
+			or depth < -2 or (pos.X - isle.x)^2 + (pos.Z - isle.z)^2 > (isle.r + 45)^2 then
+			samples[root] = nil
+			return
+		end
+		local deck = deckAt(pos)
+		-- Пловца может прижать к отмели. Без твёрдой земли у ног он волен нырять.
+		local freeSwim = hum:GetState() == Enum.HumanoidStateType.Swimming
+			and not workspace:Raycast(pos, -up * 3.5, shore)
+		local masked = _G.HasDivingMask and _G.HasDivingMask(player)
+		local stuck
+		samples[root], stuck = Grounding.underHull(samples[root], time(), primaryPart.CFrame:PointToObjectSpace(pos),
+			deck and deck.Y - pos.Y, depth, masked, freeSwim)
+		if not stuck then return end
+
+		-- Не ставим внутрь постройки. Если прямо сверху занято, пробуем рядом.
+		clear.FilterDescendantsInstances = { char }
+		for _, shift in { Vector3.zero, Vector3.xAxis, -Vector3.xAxis, Vector3.zAxis, -Vector3.zAxis } do
+			local top = shift == Vector3.zero and deck or deckAt(pos + shift * 4)
+			if not top then continue end
+			local target = top + up * 3.5
+			if #workspace:GetPartBoundsInBox(CFrame.new(target), Vector3.new(3, 5.5, 3), clear) > 0 then continue end
+			samples[root] = nil
+			char:PivotTo(char:GetPivot() + (target - pos))
+			root.AssemblyLinearVelocity = primaryPart:GetVelocityAtPosition(target)
+			root.AssemblyAngularVelocity = Vector3.zero
+			return
+		end
+	end
+
+	task.spawn(function()
+		while boat.Parent do
+			task.wait(0.2)
+			local isle, gap = nearestIsle()
+			if not isle or gap > 45 or boat:GetAttribute("SailHold") then
+				table.clear(samples)
+				continue
+			end
+			local tiles = {}
+			for _, tile in boat:GetChildren() do
+				if tile.Name == "Raft_part" and not tile:GetAttribute("Sinking") then table.insert(tiles, tile) end
+			end
+			floors.FilterDescendantsInstances = tiles
+			shore.FilterDescendantsInstances = { isle.model }
+			for _, player in Players:GetPlayers() do checkPlayer(player, isle) end
+		end
+	end)
+end
+
 local function startWindEvent()
 	windDirection = randomHorizontalDirection()
 	-- Ветер не несёт плот на остров: берём ближайшее к порыву свободное направление.

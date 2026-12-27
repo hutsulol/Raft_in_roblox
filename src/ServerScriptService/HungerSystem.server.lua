@@ -3,6 +3,7 @@ local rs = game:GetService("ReplicatedStorage")
 
 local Config = require(rs:WaitForChild("WeaponUpgradeConfig"))
 local RaftShake = require(rs:WaitForChild("RaftShake"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 -- ─── Config ───
 local MAX_HUNGER = 100
@@ -113,7 +114,8 @@ task.spawn(function()
 					if char then
 						local hum = char:FindFirstChildWhichIsA("Humanoid")
 						if hum and hum.Health > 0 then
-							hum:TakeDamage(HUNGER_DAMAGE)
+							local sick = player:GetAttribute("RadiationSick")
+							damageWithSource(hum, HUNGER_DAMAGE, sick and "голод при лучевой болезни" or "голод")
 						end
 					end
 				end

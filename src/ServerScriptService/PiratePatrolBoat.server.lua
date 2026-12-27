@@ -65,6 +65,7 @@ local Workspace         = game:GetService("Workspace")
 
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 local RaiderCombat = require(game.ReplicatedStorage:WaitForChild("RaiderCombat"))
 local BoatWreck    = require(script.Parent:WaitForChild("BoatWreck"))
 local DEBUG       = true    -- печатать, что нашлось и куда встал катер
@@ -948,13 +949,7 @@ function Pirate:shoot()
 	local speed = (flat(hrp.AssemblyLinearVelocity) - (self.boat.raftVel or Vector3.zero)).Magnitude
 	if math.random() >= Logic.chance(dist, speed) then return end
 
-	-- Died может прийти сразу либо после ожидания спасения при нулевом HP.
-	local lethal = hum.Health <= SHOT_DAMAGE
-	if lethal then
-		hum:SetAttribute("DeathSource", self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
-	end
-	hum:TakeDamage(SHOT_DAMAGE)
-	if lethal and hum.Health > 0 then hum:SetAttribute("DeathSource", nil) end
+	damageWithSource(hum, SHOT_DAMAGE, self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
 	if not self.boat.hitOnce then
 		self.boat.hitOnce = true
 		dbg(("урон прошёл: %d по %s с %.0f студов"):format(SHOT_DAMAGE, hrp.Parent.Name, dist))

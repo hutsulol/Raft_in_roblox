@@ -233,7 +233,7 @@ end
 local function loss(d,quiet)
 	screen("loss",544,366)
 	title("Вы погибли",54,d.source and 34 or 53)
-	if d.source then text(panel,"Вас убил "..d.source,12,99,520,30,20,ice) end
+	if d.source then text(panel,"Причина гибели — "..d.source,12,99,520,30,20,ice) end
 	local rem=d.livesBefore-1
 	caption(rem==1 and "Последняя жизнь команды" or "Жизни команды",rem==1 and 334 or 208)
 	hearts(panel,d.livesTotal,rem,272,211,false,true)
@@ -258,7 +258,7 @@ local function finish(confirm,first)
 	else
 		local cause=data.who==player.Name and data.source
 		title(offer and "Жизни закончились" or "Забег окончен",offer and 44 or 49,cause and 34 or 55)
-		if cause then text(panel,"Вас убил "..cause,12,99,576,30,20,ice) end
+		if cause then text(panel,"Причина гибели — "..cause,12,99,576,30,20,ice) end
 		text(panel,offer and "Ещё одна жизнь для всей команды" or "У команды не осталось жизней",15,128,570,38,24,ice)
 		hearts(panel,data.livesTotal,0,300,207,false,first)
 		if offer then

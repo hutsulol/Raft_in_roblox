@@ -132,7 +132,30 @@ local inventoryCraftEvent = rs:WaitForChild("InventoryCraft")
 local giveCraftedTool = require(script.Parent:WaitForChild("GiveCraftedTool"))
 
 -- ─── Tag choppable tree models ───
+local COVE_PALMS = { Palm = true, CrownPalm = true, CrookPalm = true }
+local function wrapCovePalms(island)
+	local plants = island:FindFirstChild("Vegetation")
+	if not plants then return end
+	for _, palm in plants:GetChildren() do
+		if not palm:IsA("MeshPart") or not COVE_PALMS[palm.Name] then continue end
+		-- Имя меша нужно для PlantIdle. Топор ищет модель и меряет до её
+		-- пивота: у наклонной пальмы центр кроны далеко от основания.
+		local tree = Instance.new("Model")
+		tree.Name = "Palm Tree"
+		palm.CanQuery = true
+		palm.Parent = tree
+		local anchor = palm:FindFirstChild("GroundAnchor")
+		if anchor and anchor:IsA("Attachment") then
+			palm.PivotOffset = anchor.CFrame
+			tree.PrimaryPart = palm
+			tree:SetAttribute("PivotAtBase", true)
+		end
+		tree.Parent = plants
+	end
+end
+
 local function tagTreesInModel(rootModel)
+	if rootModel.Name == "StartIsle_SCENE" then wrapCovePalms(rootModel) end
 	for _, descendant in rootModel:GetDescendants() do
 		if descendant:IsA("Model") then
 			local sp = CHOPPABLE_TREE_NAMES[descendant.Name] and descendant.Name or speciesByPrefix(descendant.Name)
@@ -373,7 +396,8 @@ local function shakeTree(model, fromPos)
 		-- ось наклона перпендикулярна удару: дерево кренится ОТ игрока
 		local axis = Vector3.new(-away.Z, 0, away.X)
 
-		local pivotPoint = base.Position - Vector3.new(0, size.Y * 0.5, 0)
+		local pivotPoint = model:GetAttribute("PivotAtBase") and base.Position
+			or base.Position - Vector3.new(0, size.Y * 0.5, 0)
 		local toPoint = CFrame.new(pivotPoint)
 		local backFromPoint = CFrame.new(-pivotPoint)
 
