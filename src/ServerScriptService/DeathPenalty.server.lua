@@ -116,7 +116,8 @@ local function grantExtraLife(buyer)
 	return true
 end
 
-local function onDied(player)
+local function onDied(player, hum)
+	hum = hum or (player.Character and player.Character:FindFirstChildOfClass("Humanoid"))
 	if ending or leaving then return end
 	local before = lives()
 	if before <= 0 then return end
@@ -126,6 +127,7 @@ local function onDied(player)
 	local data = {
 		scene = "death", livesBefore = before, livesTotal = totalLives(), who = player.Name,
 		respawnAt = now + Players.RespawnTime,
+		source = hum and hum:GetAttribute("DeathSource"),
 	}
 	if after == 0 then
 		generation += 1
@@ -198,10 +200,16 @@ local function bind(player)
 		local hum = char:WaitForChild("Humanoid", 10)
 		if not hum then return end
 		local done = false
+		hum.HealthChanged:Connect(function(hp)
+			-- После спасения следующий источник смерти будет другим.
+			if hp > 0 and hum.Health > 0 and hum:GetAttribute("DeathSource") then
+				hum:SetAttribute("DeathSource", nil)
+			end
+		end)
 		hum.Died:Connect(function()
 			if done then return end
 			done = true
-			local ok, err = pcall(onDied, player)
+			local ok, err = pcall(onDied, player, hum)
 			if not ok then warn(LOG .. " " .. tostring(err)) end
 		end)
 	end
