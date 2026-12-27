@@ -1523,12 +1523,17 @@ end
 function Boat:retreat()
 	self.folder:SetAttribute("RaidOver", true)
 	self.folder:SetAttribute("Retreating", true)
+	-- Подбитый катер бросает груз, чтобы уйти: награда за бой не пропадает.
+	self:dropCrate()
 end
 
 function Boat:abandoned()
 	self.folder:SetAttribute("RaidOver", true) -- для учёта волны: враг выбит
+	self:dropCrate()
 	dbg(("экипаж выбит — катер брошен, затонет через %d с"):format(DERELICT_SINK))
+end
 
+function Boat:dropCrate()
 	-- ⚠️ ЯЩИК С ОРУЖИЕМ ВЫПАДАЕТ И С КАТЕРА, А НЕ ТОЛЬКО С НОЧНОГО КОРАБЛЯ.
 	-- Ночной ящик рождается из УНИЧТОЖЕННОГО корабля волны, а корабли идут
 	-- лишь с третьей волновой ночи — до неё игроку не с чего получить пушки
