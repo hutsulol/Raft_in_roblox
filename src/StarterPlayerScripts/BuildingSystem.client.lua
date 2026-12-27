@@ -1305,6 +1305,7 @@ end
      Через _G, а не локалью: у файла почти исчерпан лимит в 200 локалей. ]]
 do
 	local Grid = require(ReplicatedStorage:WaitForChild("FishingSpotGrid"))
+	local Route = require(ReplicatedStorage:WaitForChild("MerchantRoute"))
 	_G.BuildFishFrontBlocked = function()
 		local raft = workspace:FindFirstChild("Raft")
 		if not (previewPart and previewPart.Parent and raft) then return false end
@@ -1313,6 +1314,9 @@ do
 		-- полоса яхты торговца: стоит у борта / идёт / отходит — там не строим
 		-- (та же геометрия, что _G.MerchantYachtBlocks на сервере)
 		local y = workspace:FindFirstChild("MerchantYacht")
+		if y and y:GetAttribute("VoyageState") == "Leaving" then
+			return Route.blocks(y, workspace:GetServerTimeNow(), cf.Position)
+		end
 		local dock, out = y and y:GetAttribute("DockRel"), y and y:GetAttribute("OutRel")
 		if typeof(dock) == "CFrame" and typeof(out) == "Vector3" and not y:GetAttribute("Stranded") and raft.PrimaryPart then
 			local p = raft.PrimaryPart

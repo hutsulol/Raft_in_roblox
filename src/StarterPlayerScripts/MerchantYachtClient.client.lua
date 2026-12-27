@@ -14,6 +14,7 @@
 ]]
 
 local RunService = game:GetService("RunService")
+local Route = require(game:GetService("ReplicatedStorage"):WaitForChild("MerchantRoute"))
 
 local NAME = "MerchantYacht"
 local JOINTS = { "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip", "Neck" }
@@ -62,8 +63,8 @@ end
 --[[ ⚠️ ХОД ЯХТЫ НА ПОДХОДЕ И УХОДЕ — ЗДЕСЬ, У КЛИЕНТА.
      Когда сервер двигал её каждый кадр, позиции доезжали по сети рывками и не
      в такт плоту — яхту трясло. Сервер пишет маршрут в атрибуты (MerchantYacht.
-     server), а мы ведём её сами относительно плота, каким его видим мы. На
-     стоянке яхта приварена к плоту и едет с ним сама — тут не трогаем. ]]
+     server). Подход и стоянка — относительно плота, отход — по проверенному
+     сервером отрезку в мировых координатах, даже если плот уже выгрузился. ]]
 local function smooth(u) return u * u * (3 - 2 * u) end
 
 local function raftFlat(raft)
@@ -105,19 +106,7 @@ local function hullCF(scene)
 		if not (raft and dockRel) then return nil end
 		return raftFlat(raft) * dockRel
 	elseif state == "Leaving" then
-		local t0, dur, dist = scene:GetAttribute("LeaveT0"), scene:GetAttribute("LeaveTime"), scene:GetAttribute("ApproachDist")
-		if not (t0 and dur and dist) then return nil end
-		local u = math.clamp((now - t0) / dur, 0, 1)
-		local from, dir
-		local leaveRel, outRel = scene:GetAttribute("LeaveRel"), scene:GetAttribute("OutRel")
-		if raft and leaveRel and outRel then
-			local flat = raftFlat(raft)
-			from, dir = flat * leaveRel, flat:VectorToWorldSpace(outRel)
-		else
-			from, dir = scene:GetAttribute("LeaveFrom"), scene:GetAttribute("LeaveDir")
-			if not (from and dir) then return nil end
-		end
-		return from + dir * (dist * u * u)   -- отходит с разгоном
+		return Route.at(scene, now)
 	end
 	return nil
 end
