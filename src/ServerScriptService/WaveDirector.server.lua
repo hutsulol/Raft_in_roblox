@@ -15,6 +15,8 @@
 -- катера выбрасывает ящик (PiratePatrolBoat → _G.EjectRewardCrate → RewardCrate.server).
 
 local Lighting          = game:GetService("Lighting")
+local Players           = game:GetService("Players")
+local Brain             = require(script.Parent:WaitForChild("BoarderBrain"))
 local Workspace         = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -46,11 +48,7 @@ local WAVES = {
 }
 local RAID_DMG_PER_NIGHT = 0.04 -- урон катеров по плоту растёт на 4% за каждую ночь осады
 
--- ⚠️ ОСАДА НАЧИНАЕТСЯ С ПЯТОГО ДНЯ, ДО НЕГО МОРЕ ПУСТОЕ.
--- Первые четыре дня игроку дают обжиться: ни тумана, ни волн, ни мобов. Считать
--- это «нулевыми строками в WAVES» нельзя — тогда пропал бы мягкий вход в осаду,
--- который в таблице и записан. Поэтому таблица остаётся как есть, а номер ночи
--- пересчитывается: ночь 5 играет первую строку, ночь 6 — вторую и так далее.
+-- До осады только учебный абордаж без тумана. Ночь 5 играет первую строку таблицы.
 local SIEGE_FROM_DAY = 5
 
 -- ⚠️ СЕКРЕТНАЯ ВОЛНА (тест): код 67 в поле дня кнопки «Начать ночь» — ночь пятого
@@ -72,6 +70,7 @@ local function waveFor(nightNumber)
 		secretWave = nil
 		return w
 	end
+	if nightNumber == 3 then return { tutorial = true, pirates = 1, hpMult = 1 } end
 	if nightNumber < SIEGE_FROM_DAY then return nil end
 	return WAVES[nightNumber - SIEGE_FROM_DAY + 1]
 end
@@ -178,22 +177,32 @@ local function spawnWave(nightNumber)
 	local dir = Workspace:GetAttribute("WaveDir")
 	if typeof(dir) ~= "Vector3" then dir = nil end
 	local hp = wave.hpMult or 1 -- this night's HP multiplier, applied to every enemy it spawns
+	-- Снимок до первого ожидания. Уход и респавн посреди волны её уже не меняют.
+	local living = 0
+	for _, player in Players:GetPlayers() do
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if hum and Brain.living(hum.Health, char:GetAttribute("RescueState")) then living += 1 end
+	end
+	local count, pirateHp = Brain.wave(wave.pirates or 0, hp, living, wave.tutorial)
 	print(("[WaveDebug] night %d wave, storm side dir=%s hpMult=%.2f"):format(nightNumber, tostring(dir), hp))
 
 	-- эта ночь ещё не зачищена: сбрасываем список на СВОИХ врагов (остатки прошлых
 	-- ночей больше не учитываются — иначе один зависший моб блокировал бы кровать)
 	waveNight, waveSpawning, waveEnemies = nightNumber, true, {}
+	local enemies = waveEnemies
 
 	task.spawn(function()
 		-- Спавн — в pcall: если _G.Spawn* бросит ошибку, корутина умрёт, не сняв
 		-- waveSpawning, и ночь НИКОГДА не пометится зачищенной — кровать была бы
 		-- мертва до перезапуска сервера.
 		local ok, err = pcall(function()
-		local glow = (nightNumber == SIEGE_FROM_DAY) -- первая ночь осады: враги с обводкой
+		local glow = wave.tutorial or nightNumber == SIEGE_FROM_DAY
 		local ships = {}
 		local boats = {}
 		local mobs = {} -- абордажники (НЕ катера) — кандидаты на дроп ящика с патронами
 		for _ = 1, (wave.ships or 0) do
+			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnEnemyShip then
 				local ship = _G.SpawnEnemyShip(dir, hp, wave.frostOnly)
 				if typeof(ship) == "Instance" then
@@ -210,6 +219,7 @@ local function spawnWave(nightNumber)
 		end
 		local dmg = 1 + RAID_DMG_PER_NIGHT * math.max(0, nightNumber - SIEGE_FROM_DAY)
 		for _ = 1, (wave.boats or 0) do
+			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnRaidBoat then
 				local boat, why = _G.SpawnRaidBoat(dir, hp, dmg)
 				if typeof(boat) == "Instance" then
@@ -227,9 +237,10 @@ local function spawnWave(nightNumber)
 				if i ~= carrier then boat:SetAttribute("CrateGiven", true) end
 			end
 		end
-		for _ = 1, (wave.pirates or 0) do
+		for _ = 1, count do
+			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnSwimmingPirate then
-				local p = _G.SpawnSwimmingPirate(dir, hp)
+				local p = _G.SpawnSwimmingPirate(dir, pirateHp, wave.tutorial)
 				if typeof(p) == "Instance" then
 					mobs[#mobs + 1] = p
 					trackWaveEnemy(p)
@@ -243,11 +254,12 @@ local function spawnWave(nightNumber)
 		-- Заранее решаем (50%), будет ли в этой волне ящик с патронами. Если да — назначаем
 		-- его СЛУЧАЙНОМУ мобу (не кораблю): при СМЕРТИ этого моба ящик выпадает в его точке
 		-- и плавает в море (AmmoCaseSystem: mode "sea", не тонет).
+		if enemies ~= waveEnemies or isDay() then return end
 		if _G.SpawnAmmoCase and #mobs > 0 and rng:NextNumber() < 0.5 then
 			local mob = mobs[rng:NextInteger(1, #mobs)]
 			local dropped = false
 			local function dropCase()
-				if dropped then return end
+				if dropped or mob:GetAttribute("Retreat") then return end
 				dropped = true
 				local part = mob.PrimaryPart or mob:FindFirstChild("HumanoidRootPart")
 					or mob:FindFirstChildWhichIsA("BasePart")
@@ -269,6 +281,7 @@ local function spawnWave(nightNumber)
 
 		-- ВСЕГДА снимаем «волна ещё выходит», даже если спавн упал: иначе ночь
 		-- никогда не пометится зачищенной и кровать будет заблокирована навсегда
+		if enemies ~= waveEnemies then return end
 		waveSpawning = false
 		if not ok then
 			warn("[WaveDirector] спавн волны упал: " .. tostring(err) .. " — волна считается выпущенной")
@@ -321,6 +334,7 @@ task.spawn(function()
 				-- Иначе враг, который не умер и не удалился (застрял в геометрии,
 				-- уплыл за границу мира), держал бы её бессрочно.
 				waveSpawning, waveEnemies = false, {}
+				if _G.DismissSwimmingPirates then _G.DismissSwimmingPirates() end
 				if _G.DismissRaidBoats then _G.DismissRaidBoats() end -- с рассветом катера уходят
 				if waveNight > 0 then
 					Workspace:SetAttribute("WaveClearedNight", waveNight)
