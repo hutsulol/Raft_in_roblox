@@ -6,7 +6,9 @@ local function progression(db)
 	local rs = e.game.ReplicatedStorage
 	function rs:FindFirstChild(k) if k == "DayCount" then return day end end
 	function rs:WaitForChild(k) return self:FindFirstChild(k) or k end
+	e.script.Parent.PirateSessions = require("../src/ServerScriptService/PirateSessions")
 	e.require = function(k)
+		if k == e.script.Parent.PirateSessions then return k end
 		assert(k == "WeaponUpgradeConfig")
 		return { KEY_PREFIX = "player_", BALANCE_ATTR = "Pirate", DAYS_RECORD_ATTR = "DaysRecord",
 			ATTR_PREFIX = "Up_", Weapons = {{id = "gun"}}, maxLevelsFor = function() return 5 end }

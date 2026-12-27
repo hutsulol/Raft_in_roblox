@@ -14,6 +14,7 @@ local DataStoreService  = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
+local Sessions = require(script.Parent.PirateSessions)
 
 local AUTOSAVE_INTERVAL = 120
 local LOG_TAG = "[PirateProgression]"
@@ -30,7 +31,24 @@ end
 
 local loaded   = {} -- [player] = true после применения данных (без этого не сейвим)
 local baseline = {} -- [player] = баланс В БАЗЕ на момент загрузки (для дельта-сейва)
-local saving   = {} -- [player] = true, пока идёт запись (сейвы не перекрываются)
+local loadedSerial = {}
+local saving = {}
+
+-- При быстром перезаходе объекты Player разные, ключ базы один.
+local function writeInOrder(userId, fn, ...)
+	local queue = saving[userId]
+	if not queue then
+		queue = { next = 1, last = 0 }
+		saving[userId] = queue
+	end
+	queue.last += 1
+	local ticket = queue.last
+	while queue.next ~= ticket do task.wait() end
+	local ok, err = pcall(fn, ...)
+	queue.next += 1
+	if queue.next > queue.last then saving[userId] = nil end
+	if not ok then error(err) end
+end
 
 local function keyFor(userId)
 	return Config.KEY_PREFIX .. userId
@@ -50,7 +68,7 @@ end)
      Запись — отдельный UpdateAsync только этого поля: баланс и прочее не трогаем. ]]
 _G.SaveCaptain = function(player, defId)
 	if not store or type(defId) ~= "string" then return end
-	task.spawn(function()
+	task.spawn(writeInOrder, player.UserId, function()
 		for attempt = 1, 3 do
 			local ok, err = pcall(function()
 				store:UpdateAsync(keyFor(player.UserId), function(old)
@@ -64,7 +82,7 @@ _G.SaveCaptain = function(player, defId)
 			end)
 			if ok then return end
 			warn(LOG_TAG .. " капитан " .. defId .. " не записан (" .. tostring(err) .. "), повтор " .. attempt)
-			task.wait(attempt * 2)
+			if attempt < 3 then task.wait(attempt * 2) end
 		end
 	end)
 end
@@ -142,6 +160,7 @@ local function applyData(player, data)
 	-- сессию: дельта-сейв затем записывал «+база» в DataStore.
 	local earnedBeforeLoad = (_G.GetSessionEarnedPirate and _G.GetSessionEarnedPirate(player)) or 0
 	baseline[player] = tonumber(data.pirate) or 0
+	loadedSerial[player] = tonumber(data.sessionSerial) or 0
 	player:SetAttribute(Config.BALANCE_ATTR, baseline[player] + earnedBeforeLoad)
 
 	local upgrades = type(data.upgrades) == "table" and data.upgrades or {}
@@ -314,15 +333,8 @@ _G.AcceptPirateBalance = function(player)
 	if _G.ResetPirateSessionCounters then _G.ResetPirateSessionCounters(player) end
 end
 
-local function savePlayer(player, attempts)
+local function writePlayer(player, attempts, finished)
 	if not store or not loaded[player] then return end
-
-	-- сейвы одного игрока не перекрываются (двойное применение дельты)
-	while saving[player] do task.wait(0.1) end
-	-- Пока ждали, сейв при выходе мог закончиться и стереть базу игрока
-	-- (BindToClose ждёт PlayerRemoving): писать с базой 0 нельзя.
-	if not loaded[player] then return end
-	saving[player] = true
 
 	--[[ ⚠️ В БАЗУ УХОДИТ ЗАРАБОТАННОЕ, А НЕ РАЗНИЦА С АТРИБУТОМ.
 	     Здесь стояло delta = attr − baseline, и это оказалось дырой размером во
@@ -358,29 +370,9 @@ local function savePlayer(player, attempts)
 		upgrades[w.id] = player:GetAttribute(Config.ATTR_PREFIX .. w.id) or 0
 	end
 
-	--[[ ⚠️ МЕТКА ЗАПИСИ: ПОВТОР НЕ ДОЛЖЕН ПРИБАВИТЬ ДЕЛЬТУ ВТОРОЙ РАЗ.
-	     Ниже стоит цикл повторов на случай сетевого сбоя. Но pcall падает и тогда,
-	     когда запрос ушёл, база его применила, а ответ не вернулся: следующая
-	     попытка прибавила бы ту же дельту ещё раз — и баланс вырос бы вдвое, без
-	     всяких дубликатов скриптов.
-	     Метка уникальна для КОНКРЕТНОЙ записи (не для сессии): база помнит
-	     последнюю применённую, и повтор с той же меткой не делает ничего. ]]
 	local writeTag = string.format("%d:%d:%d", player.UserId, os.time(), math.floor(delta))
 
-	--[[ ⚠️ ЗАПИСЬ ПЕРЕПРИМЕНЯЕТ ИТОГ СЕССИИ, А НЕ ПРИБАВЛЯЕТ ОЧЕРЕДНУЮ ДЕЛЬТУ.
-	     Прибавление нельзя защитить в принципе: сколько ни ставь замков внутри
-	     скрипта, они локальны для ЭТОГО экземпляра. А удваивают баланс ровно те
-	     случаи, когда пишет кто-то ещё:
-	       • старая копия скрипта, живущая в самом place ($ignoreUnknownInstances
-	         оставляет её при синхронизации, и у неё свои таблицы и свои замки);
-	       • повтор после «неудачного» pcall, когда база запись всё же применила;
-	       • параллельный автосейв другого экземпляра.
-	     Поэтому в базе хранится не только сумма, но и ИТОГ ТЕКУЩЕЙ СЕССИИ вместе
-	     с её ключом. Повторная запись вычитает прежде записанный итог и кладёт
-	     новый — сколько бы раз она ни случилась, результат один и тот же.
-	     Метка общая для копий скрипта, но новая при каждом входе. JobId и
-	     UserId при возврате на тот же сервер совпадали, и новый вход вычитал
-	     заработок предыдущего. ]]
+	-- Копии скрипта делят метку входа, повторный вход получает новую.
 	local sessionKey = player:GetAttribute("PirateSessionId")
 	if not sessionKey then
 		sessionKey = game:GetService("HttpService"):GenerateGUID(false)
@@ -392,12 +384,9 @@ local function savePlayer(player, attempts)
 		ok, err = pcall(function()
 			store:UpdateAsync(keyFor(player.UserId), function(old)
 				old = type(old) == "table" and old or {}
-				local base = tonumber(old.pirate) or 0
-				-- сколько эта же сессия уже записала (0, если сессия другая)
-				local applied = (old.session == sessionKey) and (tonumber(old.sessionDelta) or 0) or 0
-				old.pirate = math.max(0, math.floor(base - applied + delta))
-				old.session = sessionKey
-				old.sessionDelta = delta
+				if not Sessions.apply(old, sessionKey, delta, loadedSerial[player], finished) then
+					error("устаревшая сессия Pirate")
+				end
 				old.lastWrite = writeTag
 				local ups = type(old.upgrades) == "table" and old.upgrades or {}
 				for id, stars in pairs(upgrades) do
@@ -425,7 +414,10 @@ local function savePlayer(player, attempts)
 	else
 		warn(LOG_TAG .. " не удалось сохранить " .. player.Name .. ": " .. tostring(err))
 	end
-	saving[player] = nil
+end
+
+local function savePlayer(player, attempts, finished)
+	writeInOrder(player.UserId, writePlayer, player, attempts, finished)
 end
 
 Players.PlayerAdded:Connect(function(player)
@@ -436,11 +428,11 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 Players.PlayerRemoving:Connect(function(player)
-	savePlayer(player, 3)
+	savePlayer(player, 3, true)
 	loaded[player] = nil
 	baseline[player] = nil
 	fixing[player] = nil
-	saving[player] = nil
+	loadedSerial[player] = nil
 end)
 
 task.spawn(function()

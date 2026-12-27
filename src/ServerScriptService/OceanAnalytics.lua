@@ -110,7 +110,11 @@ function Analytics.start(players, store, keyFor)
 			local seen = table.clone(s.seen)
 			local before
 			local result = store:UpdateAsync(keyFor(player.UserId), function(old)
-				if old == nil and s.fresh then old = { oceanFunnel = {} } end
+				-- После пустого Profile рекорд дня мог записаться раньше заданий.
+				if s.fresh and s.newQuests then
+					if old == nil then old = {} end
+					if type(old) == "table" and old.oceanFunnel == nil then old.oceanFunnel = {} end
+				end
 				if type(old) ~= "table" or type(old.oceanFunnel) ~= "table" then return nil end
 				before = completed(old.oceanFunnel)
 				old.oceanFunnel = merge(old.oceanFunnel, seen)

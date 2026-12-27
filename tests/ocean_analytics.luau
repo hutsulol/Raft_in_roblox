@@ -123,6 +123,23 @@ end
 assert(writes == 0 and reads > 0 and #calls == 0)
 rafts.fail = false
 
+-- DaysRecord успел записать первый день, пока грузились задания.
+local slow = join(9)
+record(slow, "Profile", nil)
+record(slow, "Backpack")
+saved[key(9)] = { daysRecord = 1 }
+record(slow, "NewQuests", true)
+run()
+expectSteps(slow, 1, 1)
+assert(saved[key(9)].daysRecord == 1 and saved[key(9)].oceanFunnel.Backpack)
+profile(join(9), false)
+assert(#calls == 0)
+local veteran = join(10)
+saved[key(10)] = { daysRecord = 1 }
+record(veteran, "Backpack")
+profile(veteran, true)
+assert(not saved[key(10)].oceanFunnel and #calls == 0)
+
 -- Добыча до загрузки, остров раньше стройки, сохранение двух брёвен.
 local a = join(6)
 record(a, "Backpack")

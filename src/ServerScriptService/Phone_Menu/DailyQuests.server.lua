@@ -254,16 +254,6 @@ local function readSave(userId, dateStr)
 	return value
 end
 
-local function writeSave(userId, dateStr, save)
-	if not questStore then return end
-	local ok, err = pcall(function()
-		questStore:SetAsync(storeKey(userId, dateStr), save)
-	end)
-	if not ok then
-		warn("[DailyQuests] SetAsync failed: " .. tostring(err))
-	end
-end
-
 -- Validates a save table loaded from the DataStore. The quest pool is
 -- allowed to change between deploys, so a save with an unknown quest id
 -- is rejected — the player just gets a freshly rolled list for today.
@@ -278,6 +268,54 @@ local function validateSave(save)
 	return true
 end
 
+local pendingWrites = 0
+local closing = false
+
+local function writeSave(userId, dateStr, save, reset)
+	if not questStore then return nil end
+	local snapshot = table.clone(save)
+	snapshot.progress = table.clone(save.progress)
+	local key = storeKey(userId, dateStr)
+	pendingWrites += 1
+	local ok, result
+	for attempt = 1, 3 do
+		ok, result = pcall(function()
+			return questStore:UpdateAsync(key, function(old)
+				if reset then return snapshot end
+				-- Ни запоздалый автосейв, ни повтор после потери ответа не снимают выдачу.
+				if type(old) == "table" and old.claimed then return old end
+				if not validateSave(old) then return snapshot end
+				if #old.questIds ~= #snapshot.questIds then return old end
+				for i, id in old.questIds do
+					if snapshot.questIds[i] ~= id then return old end
+				end
+				for _, id in old.questIds do
+					old.progress[id] = math.max(old.progress[id] or 0, snapshot.progress[id] or 0)
+				end
+				if snapshot.claimed then
+					old.claimed, old.grantId = true, snapshot.grantId
+				end
+				return old
+			end)
+		end)
+		if ok then break end
+		if attempt < 3 then task.wait(attempt * 2) end
+	end
+	pendingWrites -= 1
+	if ok then return result end
+	warn("[DailyQuests] Ошибка записи " .. key .. ": " .. tostring(result))
+	return nil
+end
+
+local function flushProgress(player, s)
+	s.writing = true
+	s.saveDirty = false
+	s.lastSaveAt = tick()
+	local saved = writeSave(player.UserId, s.date, s.save)
+	if not saved and not s.save.claimed then s.saveDirty = true end
+	s.writing = false
+end
+
 -- ─── Progress tracking ─────────────────────────────────────────────────
 -- Instead of tracking inventory deltas (which would incorrectly count
 -- dropped-item pickups, crafting side-effects, etc.), we expose a
@@ -288,7 +326,7 @@ end
 
 local function onQuestResource(player, resource, amount)
 	local s = state[player]
-	if not s then return end
+	if not s or s.unloading then return end
 	if type(resource) ~= "string" then return end
 	amount = (type(amount) == "number" and amount > 0) and amount or 1
 
@@ -319,10 +357,12 @@ local function loadForPlayer(player)
 	local dateStr = todayDateString()
 
 	local save, ok = readSave(player.UserId, dateStr)
-	if ok == false or not player.Parent then return end
+	if ok == false or closing or not player.Parent then return end
 	if not validateSave(save) then
 		save = generateDailySave()
-		writeSave(player.UserId, dateStr, save)
+		local saved = writeSave(player.UserId, dateStr, save)
+		if closing or not player.Parent or (saved and not validateSave(saved)) then return end
+		save = saved or save
 	end
 
 	local folder, questFolders = buildFolder(player, save)
@@ -339,10 +379,10 @@ end
 
 local function unloadForPlayer(player)
 	local s = state[player]
-	if not s then return end
-	if s.saveDirty then
-		writeSave(player.UserId, s.date, s.save)
-	end
+	if not s or s.unloading then return end
+	s.unloading = true
+	while s.writing or s.claiming do task.wait() end
+	if s.saveDirty then flushProgress(player, s) end
 	state[player] = nil
 end
 
@@ -352,9 +392,11 @@ end
 Players.PlayerAdded:Connect(loadForPlayer)
 Players.PlayerRemoving:Connect(unloadForPlayer)
 game:BindToClose(function()
+	closing = true
 	for player in state do
-		unloadForPlayer(player)
+		task.spawn(unloadForPlayer, player)
 	end
+	while next(state) or pendingWrites > 0 do task.wait() end
 end)
 
 -- ─── Debounced autosave ────────────────────────────────────────────────
@@ -365,12 +407,9 @@ task.spawn(function()
 		task.wait(1)
 		local now = tick()
 		for player, s in state do
-			if s.saveDirty and (now - s.lastSaveAt) >= AUTOSAVE_DEBOUNCE then
-				s.saveDirty  = false
-				s.lastSaveAt = now
-				-- Fire-and-forget: the actual DataStore call happens on
-				-- a separate thread so the loop keeps ticking.
-				task.spawn(writeSave, player.UserId, s.date, s.save)
+			if s.saveDirty and not s.writing and not s.claiming and not s.unloading
+				and (now - s.lastSaveAt) >= AUTOSAVE_DEBOUNCE then
+				task.spawn(flushProgress, player, s)
 			end
 		end
 	end
@@ -384,7 +423,7 @@ task.spawn(function()
 		task.wait(30)
 		local today = todayDateString()
 		for player, s in state do
-			if s.date ~= today then
+			if s.date ~= today and not s.unloading then
 				unloadForPlayer(player)
 				loadForPlayer(player)
 			end
@@ -434,29 +473,35 @@ end
 phoneMenuEvent.OnServerEvent:Connect(function(player, action)
 	if action == "claimDailyReward" then
 		local s = state[player]
-		if not s then return end
-		if s.save.claimed then return end
+		if not s or s.unloading or s.claiming or s.save.claimed then return end
 		if not allQuestsComplete(s.save) then return end
 
-		s.save.claimed = true
-		grantRewards(player, s.save)
-		syncFolder(player)
-
-		-- Claiming is a meaningful milestone — flush it to the DataStore
-		-- immediately so a crash or rejoin can't un-claim the reward.
-		s.saveDirty  = false
-		s.lastSaveAt = tick()
-		task.spawn(writeSave, player.UserId, s.date, s.save)
+		s.claiming = true
+		local claim = table.clone(s.save)
+		claim.claimed = true
+		s.grantId = s.grantId or game:GetService("HttpService"):GenerateGUID(false)
+		claim.grantId = s.grantId
+		local saved = writeSave(player.UserId, s.date, claim)
+		if saved and saved.claimed then
+			s.save = saved
+			s.saveDirty = false
+			if player.Parent and saved.grantId == claim.grantId then
+				local ok, err = pcall(grantRewards, player, saved)
+				if not ok then warn("[DailyQuests] Ошибка выдачи: " .. tostring(err)) end
+			end
+		end
+		s.claiming = false
+		if player.Parent then syncFolder(player) end
 
 	elseif action == "resetQuests" and game:GetService("RunService"):IsStudio() then
 		-- ⚠️ Только Studio: сброс стирает и отметку о полученной награде.
-		if not state[player] then return end
+		if not state[player] or state[player].unloading then return end
 		-- DEV / testing: reroll quests as if a new day started. Wipes
 		-- current progress and generates a fresh quest list.
 		unloadForPlayer(player)
 		local save = generateDailySave()
 		local dateStr = todayDateString()
-		writeSave(player.UserId, dateStr, save)
+		if not writeSave(player.UserId, dateStr, save, true) or closing or not player.Parent then return end
 		local folder, questFolders = buildFolder(player, save)
 		state[player] = {
 			date         = dateStr,
