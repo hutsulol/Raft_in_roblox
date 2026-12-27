@@ -16,14 +16,16 @@ local START = 0
 -- монеты, заработанные до завершения GetAsync. Раньше он брал сам атрибут —
 -- и если атрибут уже содержал баланс из базы (второй загрузчик/дубликат
 -- скрипта), баланс УДВАИВАЛСЯ каждую сессию.
-local sessionEarned = {} -- [player] = number
+-- Счётчики нужны до конца PlayerRemoving в PirateProgression, в том числе
+-- после ожидания предыдущей записи. Не удаляем их раньше самого игрока.
+local sessionEarned = setmetatable({}, { __mode = "k" })
 --[[ ⚠️ ТРАТЫ СЧИТАЕМ ТОЖЕ, И НЕ РАДИ СТАТИСТИКИ.
      Имея начисленное и потраченное, любой момент времени можно проверить
      арифметикой: баланс обязан быть равен «база из DataStore + заработано −
      потрачено». Всё, что не сходится, — это чужая запись в атрибут мимо этих
      ручек, и именно так ловится удвоение баланса (см. сторож в
      PirateProgression.server.lua). ]]
-local sessionSpent = {} -- [player] = number
+local sessionSpent = setmetatable({}, { __mode = "k" })
 
 local function ensure(player)
 	if player:GetAttribute(ATTR) == nil then
@@ -35,11 +37,6 @@ Players.PlayerAdded:Connect(ensure)
 for _, p in ipairs(Players:GetPlayers()) do
 	ensure(p)
 end
-
-Players.PlayerRemoving:Connect(function(player)
-	sessionEarned[player] = nil
-	sessionSpent[player] = nil
-end)
 
 _G.GetPirate = function(player)
 	return player:GetAttribute(ATTR) or 0

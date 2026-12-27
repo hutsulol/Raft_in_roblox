@@ -331,6 +331,8 @@ end
 -- Идёт ли прямо сейчас GetAsync по этому игроку.
 local loading = {}
 
+local writable = setmetatable({}, { __mode = "k" })
+local saving = {}
 local function loadState(player)
 	if states[player] then return states[player] end
 
@@ -345,6 +347,7 @@ local function loadState(player)
 	if loading[player] then
 		while loading[player] and player.Parent do task.wait(0.05) end
 		if states[player] then return states[player] end
+		if not player.Parent then return freshState() end
 	end
 	loading[player] = true
 
@@ -354,6 +357,12 @@ local function loadState(player)
 		local ok, data = pcall(function()
 			return store:GetAsync("Player_" .. player.UserId)
 		end)
+		-- Пустое состояние после сбоя чтения остаётся только в памяти.
+		if ok and (data == nil or type(data) == "table") then
+			writable[loaded] = true
+		else
+			warn("[QuestState] Не удалось прочитать данные, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			-- Sanitise every field so a malformed blob (older schema,
 			-- corrupt write) can't propagate bad types into the rest
@@ -413,6 +422,7 @@ local function loadState(player)
 		end
 	end
 
+	if not loading[player] then return loaded end -- вышел во время GetAsync
 	loading[player] = nil
 	-- Пока мы ждали DataStore, состояние могли создать другой веткой. Она главнее:
 	-- к ней уже успели применить сброс забега, а у нас на руках нетронутая копия
@@ -424,15 +434,19 @@ local function loadState(player)
 end
 
 local function saveState(player)
-	if not store then return end
+	if not store or not writable[states[player]] then return end
+	while saving[player] do task.wait() end
 	if not dirty[player] then return end
 	local s = states[player]
 	if not s then return end
 
+	saving[player] = true
+	dirty[player] = nil -- новые изменения во время SetAsync останутся грязными
 	local ok = pcall(function()
 		store:SetAsync("Player_" .. player.UserId, s)
 	end)
-	if ok then dirty[player] = nil end
+	saving[player] = nil
+	if not ok then dirty[player] = true end
 end
 
 local function markDirty(player)
@@ -591,6 +605,7 @@ end
 -- Player-init helper that loadState calls into below.
 local function initPlayerQuestState(player)
 	loadState(player)
+	if not states[player] then return end
 
 	-- НОВАЯ ИГРА — стираем прогресс забега ДО раскатки дневных и сюжетных:
 	-- ниже они пересоздадутся с нулевым прогрессом, как при первом заходе.
@@ -605,9 +620,18 @@ local function initPlayerQuestState(player)
 		markDirty(player)
 		print("[QuestState] Studio: онбординг-квест сброшен для " .. player.Name)
 	end
+	-- При продолжении не выдаём первый квест поверх прогресса или награды.
+	-- Проверяем до ensureStoryActiveEntries, пока нет автоматически созданных записей.
+	local state = states[player]
+	local resume = state.active[FIRST_QUEST_ID] or state.permanentlyCompleted[FIRST_QUEST_ID]
+		or state.pendingRewards[FIRST_QUEST_ID]
 	rollDailiesIfNeeded(player)
 	seedDailyActiveEntries(player) -- вернуть дневные, если их снёс сброс
 	ensureStoryActiveEntries(player)
+	if resume then
+		state.unlocked[FIRST_QUEST_ID] = true
+		return
+	end
 
 	-- ⚠️ ПЕРВЫЙ КВЕСТ ВЫДАЁТСЯ СРАЗУ ПРИ ВХОДЕ (2026-11-24, решение владельца).
 	-- Раньше стояла пауза в 10 с: игрок не успевал прочесть задание, а

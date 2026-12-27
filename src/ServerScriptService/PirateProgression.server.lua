@@ -312,12 +312,7 @@ local function savePlayer(player, attempts)
 	if not store or not loaded[player] then return end
 
 	-- сейвы одного игрока не перекрываются (двойное применение дельты)
-	local waited = 0
-	while saving[player] and waited < 5 do
-		task.wait(0.1)
-		waited += 0.1
-	end
-	if saving[player] then return end
+	while saving[player] do task.wait(0.1) end
 	-- Пока ждали, сейв при выходе мог закончиться и стереть базу игрока
 	-- (BindToClose ждёт PlayerRemoving): писать с базой 0 нельзя.
 	if not loaded[player] then return end
@@ -377,10 +372,14 @@ local function savePlayer(player, attempts)
 	     Поэтому в базе хранится не только сумма, но и ИТОГ ТЕКУЩЕЙ СЕССИИ вместе
 	     с её ключом. Повторная запись вычитает прежде записанный итог и кладёт
 	     новый — сколько бы раз она ни случилась, результат один и тот же.
-	     Ключ сессии — сервер плюс игрок: JobId одинаков у всех экземпляров на
-	     этом сервере, значит вторая копия попадёт в ту же запись и ПЕРЕЗАПИШЕТ
-	     её, а не прибавит к ней. ]]
-	local sessionKey = ("%s:%d"):format(game.JobId ~= "" and game.JobId or "studio", player.UserId)
+	     Метка общая для копий скрипта, но новая при каждом входе. JobId и
+	     UserId при возврате на тот же сервер совпадали, и новый вход вычитал
+	     заработок предыдущего. ]]
+	local sessionKey = player:GetAttribute("PirateSessionId")
+	if not sessionKey then
+		sessionKey = game:GetService("HttpService"):GenerateGUID(false)
+		player:SetAttribute("PirateSessionId", sessionKey)
+	end
 
 	local ok, err
 	for attempt = 1, (attempts or 1) do
@@ -451,4 +450,6 @@ game:BindToClose(function()
 	for _, player in ipairs(Players:GetPlayers()) do
 		savePlayer(player, 2)
 	end
+	-- PlayerRemoving мог уже убрать игрока из списка, пока его запись ждёт ответ.
+	while next(saving) do task.wait() end
 end)

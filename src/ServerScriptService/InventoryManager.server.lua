@@ -87,7 +87,9 @@ if not inventoryEvent then
 end
 
 -- ─── Per-player inventory storage ───
-local inventories = {}
+local inventories = setmetatable({}, { __mode = "k" })
+local loading = {}
+local writable = setmetatable({}, { __mode = "k" })
 
 -- ─── Helper: build a fresh empty inventory table ───
 local function createEmptyInventory()
@@ -190,7 +192,7 @@ local function wantsSavedInventory(player)
 	if not td.loadSave then return false end     -- новая игра
 	-- В группе сейв принадлежит одному игроку: остальные приходят «с нуля»,
 	-- ровно как это делает восстановление плота (restoreInventory).
-	local owner = td.saveOwnerId
+	local owner = td.saveOwnerId or td.raftOwnerId
 	-- ⚠️ TeleportData подделывается клиентом (аудит, п.4): лобби всегда кладёт
 	-- saveOwnerId == raftOwnerId, расхождение — подделка, сохранённое не отдаём
 	if owner ~= nil and owner ~= td.raftOwnerId then return false end
@@ -198,18 +200,30 @@ local function wantsSavedInventory(player)
 end
 
 local function loadInventory(player)
+	-- Одно чтение на вход. Запоздалый ответ не должен заменять инвентарь
+	-- уже восстановленного слота.
+	while loading[player] do task.wait() end
+	if inventories[player] then return inventories[player] end
 	local inv = createEmptyInventory()
 
 	if inventoryStore and not wantsSavedInventory(player) then
+		writable[inv] = true
 		inventories[player] = inv
 		print("[InventoryManager] " .. player.Name .. ": новая игра — инвентарь пуст")
 		return inv
 	end
 
 	if inventoryStore then
+		loading[player] = true
 		local ok, data = pcall(function()
 			return inventoryStore:GetAsync("Player_" .. player.UserId)
 		end)
+		loading[player] = nil
+		if ok and (data == nil or type(data) == "table") then
+			writable[inv] = true
+		else
+			warn("[InventoryManager] Ошибка чтения, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			for name, count in pairs(data) do
 				if RESOURCE_SET[name] and type(count) == "number" then
@@ -225,7 +239,7 @@ end
 
 local function saveInventory(player)
 	local inv = inventories[player]
-	if not inv or not inventoryStore then return end
+	if not inv or not inventoryStore or not writable[inv] then return end
 
 	local saveData = {}
 	for name, count in pairs(inv) do
@@ -643,7 +657,8 @@ end)
 
 Players.PlayerRemoving:Connect(function(player)
 	saveInventory(player)
-	inventories[player] = nil
+	-- RaftSaveSystem читает инвентарь в своём PlayerRemoving.
+	task.defer(function() inventories[player] = nil end)
 	pendingDeltas[player] = nil
 end)
 

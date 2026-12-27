@@ -135,6 +135,7 @@ local function snapshotMerc(mercState)
 end
 
 -- ─── DataStore load / save ────────────────────────────────────────────
+local writable = setmetatable({}, { __mode = "k" })
 local function loadState(player)
 	if states[player] then return states[player] end
 	local loaded = {}
@@ -142,6 +143,12 @@ local function loadState(player)
 		local ok, data = pcall(function()
 			return dnaStore:GetAsync("Player_" .. player.UserId)
 		end)
+		-- Пустое состояние после сбоя чтения остаётся только в памяти.
+		if ok and (data == nil or type(data) == "table") then
+			writable[loaded] = true
+		else
+			warn("[DnaResearch] Не удалось прочитать данные, запись отключена: " .. player.Name)
+		end
 		if ok and type(data) == "table" then
 			for mercName, mercData in pairs(data) do
 				if type(mercName) == "string" and type(mercData) == "table" then
@@ -174,13 +181,15 @@ local function loadState(player)
 			end
 		end
 	end
+	if not player.Parent then return loaded end
+	if states[player] then return states[player] end
 	states[player] = loaded
 	return loaded
 end
 
 local function saveState(player)
 	local playerState = states[player]
-	if not playerState or not dnaStore then return end
+	if not playerState or not dnaStore or not writable[playerState] then return end
 	local saveData = {}
 	for mercName, mercState in pairs(playerState) do
 		saveData[mercName] = {
@@ -258,6 +267,7 @@ dnaEvent.OnServerEvent:Connect(function(player, action, mercName, ...)
 	local mercFolder = player:FindFirstChild("Mercenaries")
 	if not mercFolder or not mercFolder:FindFirstChild(mercName) then return end
 
+	if not states[player] or (dnaStore and not writable[states[player]]) then return end
 	local mercState = getOrCreateMercState(player, mercName)
 
 	if action == "getState" then
@@ -441,12 +451,12 @@ end)
 
 -- ─── Exports for Step 3 / Step 4 and the DNAStudyPage client ──────────
 _G.GetDNAResearchMercState = function(player, mercName)
-	if not player or not mercName then return nil end
+	if not player or not mercName or not states[player] then return nil end
 	return getOrCreateMercState(player, mercName)
 end
 
 _G.FireDNAResearchState = function(player, mercName)
-	if not player or not mercName then return end
+	if not player or not mercName or not states[player] then return end
 	local mercState = getOrCreateMercState(player, mercName)
 	dnaEvent:FireClient(player, "state", mercName, snapshotMerc(mercState))
 end

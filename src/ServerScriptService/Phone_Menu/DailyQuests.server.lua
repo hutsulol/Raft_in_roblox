@@ -249,7 +249,7 @@ local function readSave(userId, dateStr)
 	end)
 	if not ok then
 		warn("[DailyQuests] GetAsync failed: " .. tostring(value))
-		return nil
+		return nil, false
 	end
 	return value
 end
@@ -318,7 +318,8 @@ _G.OnQuestResource = onQuestResource
 local function loadForPlayer(player)
 	local dateStr = todayDateString()
 
-	local save = readSave(player.UserId, dateStr)
+	local save, ok = readSave(player.UserId, dateStr)
+	if ok == false or not player.Parent then return end
 	if not validateSave(save) then
 		save = generateDailySave()
 		writeSave(player.UserId, dateStr, save)
@@ -448,6 +449,7 @@ phoneMenuEvent.OnServerEvent:Connect(function(player, action)
 		task.spawn(writeSave, player.UserId, s.date, s.save)
 
 	elseif action == "resetQuests" then
+		if not state[player] then return end
 		-- DEV / testing: reroll quests as if a new day started. Wipes
 		-- current progress and generates a fresh quest list.
 		unloadForPlayer(player)
