@@ -18,6 +18,8 @@ local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
 local OilCanister = require(ReplicatedStorage:WaitForChild("OilCanister"))
+local Flame = require(ReplicatedStorage:WaitForChild("FlamethrowerDefs"))
+local prompts = game:GetService("ProximityPromptService")
 local notifyEvent = ReplicatedStorage:WaitForChild("CanisterNotify")
 
 local BAR_WIDTH  = 190
@@ -101,14 +103,43 @@ fillCorner.Parent = fill
 local pctText = mkText("0%", 3)
 
 -- ─── обновление ───
-local function heldCanister()
-	local char = player.Character
-	if not char then return nil end
-	for _, t in ipairs(char:GetChildren()) do
-		if OilCanister.isCanister(t) then return t end
+local function duration(prompt)
+	local tankPrompt = prompt:HasTag(OilCanister.TANK_PROMPT_TAG)
+	local can = OilCanister.findCanister(player, not tankPrompt)
+	local fill = can and can:GetAttribute(OilCanister.ATTR_FILL) or 0
+	if tankPrompt then
+		local stored = OilCanister.tankStored(OilCanister.findTank(workspace))
+		local tool = player.Character and player.Character:FindFirstChildOfClass("Tool")
+		if tool and tool.Name == Flame.TOOL_NAME then
+			local cap = tool:GetAttribute(Flame.ATTR_CAP) or Flame.CAPACITY
+			return OilCanister.holdDuration(stored, cap - (tool:GetAttribute(Flame.ATTR_FUEL) or 0))
+		end
+		return can and OilCanister.holdDuration(fill, OilCanister.TANK_CAPACITY - stored) or 0
 	end
-	return nil
+	local source = prompt.Parent
+	while source and source ~= workspace and not OilCanister.isSource(source) do source = source.Parent end
+	local left = source and source:GetAttribute(OilCanister.SOURCE_LEFT_ATTR) or 0
+	return OilCanister.holdDuration(left, can and OilCanister.CAPACITY - fill or 0)
 end
+
+-- Во время удержания объём меняется, но длительность начатого круга фиксирована.
+local shown = {}
+local function refresh(prompt)
+	local seconds = duration(prompt)
+	if math.abs(prompt.HoldDuration - seconds) > 0.0001 then prompt.HoldDuration = seconds end
+end
+prompts.PromptShown:Connect(function(prompt)
+	if prompt.Name ~= "OilPrompt" then return end
+	shown[prompt] = false
+	refresh(prompt)
+end)
+prompts.PromptHidden:Connect(function(prompt) shown[prompt] = nil end)
+prompts.PromptButtonHoldBegan:Connect(function(prompt)
+	if shown[prompt] ~= nil then shown[prompt] = true end
+end)
+prompts.PromptButtonHoldEnded:Connect(function(prompt)
+	if shown[prompt] ~= nil then shown[prompt] = false end
+end)
 
 local acc = 0
 RunService.RenderStepped:Connect(function(dt)
@@ -116,7 +147,10 @@ RunService.RenderStepped:Connect(function(dt)
 	if acc < UPDATE_EVERY then return end
 	acc = 0
 
-	local tool = heldCanister()
+	for prompt, holding in pairs(shown) do
+		if not holding then refresh(prompt) end
+	end
+	local tool = OilCanister.findCanister(player, false)
 	local frac = tool and OilCanister.fractionOf(tool) or nil
 	if not frac then
 		gui.Enabled = false

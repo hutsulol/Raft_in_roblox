@@ -3,6 +3,7 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Transfer = require(RS:WaitForChild("ItemTransfer"))
+local GamepadInput = require(RS:WaitForChild("GamepadInput"))
 local equip = require(RS:WaitForChild("OceanGear"):WaitForChild("Equip"))
 local remote = RS:WaitForChild("HandOverItem")
 local me = Players.LocalPlayer
@@ -59,6 +60,8 @@ local function refresh()
 	action.MaxActivationDistance = Transfer.DISTANCE
 	action.HoldDuration = 0.35
 	action.Triggered:Connect(function()
+		-- Крестовина вправо в диалоге выбирает ответ.
+		if _G.DialoguePadFocus and _G.DialoguePadFocus() and GamepadInput.active() then return end
 		local now, i = held()
 		if prompt == action and now == current and i == index and nearest() == target then
 			remote:FireServer(char, other, current, index)

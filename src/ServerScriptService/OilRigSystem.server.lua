@@ -24,6 +24,7 @@ local Lighting          = game:GetService("Lighting")
 local PhysicsService    = game:GetService("PhysicsService")
 
 local Defs = require(ReplicatedStorage:WaitForChild("OilRigDefs"))
+local Transfer = require(ReplicatedStorage:WaitForChild("ItemTransfer"))
 local HouseDefs = require(ReplicatedStorage:WaitForChild("HouseDefs"))
 local SignFace = require(ReplicatedStorage:WaitForChild("SignFace"))
 local OilCanister = require(ReplicatedStorage:WaitForChild("OilCanister"))
@@ -175,7 +176,41 @@ end
 
 _G.OilRigClearDecor = function(cf, size) return clearDecor(cf, size) end
 
-_G.OilRigSpotOK = function(cf, size, ignore, flatTol) return spotOK(cf, size, ignore, flatTol) end
+local function finite(n)
+	return type(n) == "number" and math.abs(n) < math.huge
+end
+
+local function placement(player, tpl, sink, x, z, rot, flatTol)
+	if not finite(x) or not finite(z) or not finite(rot) or rot % 1 ~= 0 or rot < 0 or rot > 3 then return nil end
+	local root = Transfer.liveRoot(player)
+	local char = player.Character
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	if not root or not tool or tool.Name ~= "Hammer" then return nil end
+	local pos = root.Position
+	if not ((Vector3.new(x, pos.Y, z) - pos).Magnitude <= 80) then return nil end
+
+	-- Высоты островов разные. Луч покрывает весь радиус стройки по высоте пивота.
+	local drop, size = Defs.bottomDrop(tpl)
+	local from = Vector3.new(x, pos.Y + 81 - drop + sink, z)
+	waterRay.FilterDescendantsInstances = { char }
+	for _ = 1, 16 do
+		local hit = Workspace:Raycast(from, Vector3.new(0, -162, 0), waterRay)
+		if not hit then break end
+		if hit.Material == Enum.Material.Water then return nil, "угол постройки в воде" end
+		if isTerrainTile(hit.Instance) then
+			local cf = Defs.placementCF(hit.Position, drop, sink, rot)
+			if not ((pos - cf.Position).Magnitude <= 80) then return nil end
+			local ok, why = spotOK(cf, size, { char }, flatTol)
+			if not ok then return nil, why end
+			return cf, nil, size
+		end
+		-- Крона или трава над точкой не задаёт высоту фундамента.
+		waterRay:AddToFilter(hit.Instance)
+	end
+	return nil, "нужна суша острова"
+end
+
+_G.OilRigSpotOK = placement
 
 -- ═══════════ сборка станции ═══════════
 
@@ -1416,24 +1451,18 @@ local function islandHostile(island)
 	end
 	return false
 end
-placeEvent.OnServerEvent:Connect(function(player, cf)
+placeEvent.OnServerEvent:Connect(function(player, x, z, rot)
 	if not HammerTabs.isOpen(workspace, HammerTabs.ISLAND) then return end
-	if typeof(cf) ~= "CFrame" then return end
+	if typeof(x) ~= "number" then return end
 	local tpl = findTemplate(Defs.STATION)
 	if not tpl then
 		warn(LOG .. " шаблон «" .. Defs.STATION .. "» не найден")
 		return
 	end
 
-	-- рядом с игроком: чужие клики с другого конца карты не принимаем
-	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp or (hrp.Position - cf.Position).Magnitude > 80 then return end
-
-	local _, size = tpl:GetBoundingBox()
-	local ok, why = spotOK(cf, size, { char })
-	if not ok then
-		placeEvent:FireClient(player, "denied", why)
+	local cf, why, size = placement(player, tpl, Defs.SINK, x, z, rot)
+	if not cf then
+		if why then placeEvent:FireClient(player, "denied", why) end
 		return
 	end
 	-- строить можно только на освобождённом острове (владелец: сначала пираты)

@@ -54,7 +54,7 @@ local KINDS = {
 	-- поднималась на 2.4 студа выше задуманного, и нижняя ступень крыльца висела
 	-- в воздухе.
 	oilrig = {
-		model = Defs.STATION,  sink = 3.9,
+		model = Defs.STATION,  sink = Defs.SINK,
 		event = ReplicatedStorage:WaitForChild("OilRigPlace"),
 		icon = "🛢️", okTitle = "Вышка поставлена", okBody = "Рабочие вышли на смену",
 		noBody = "нужна суша острова",
@@ -93,15 +93,16 @@ local function template(kind)
 end
 
 local function dropGhost()
+	canPlace = false
 	if ghost then ghost:Destroy() end
 	ghost = nil
 	ghostKind = nil
 end
 
 local function buildGhost(id, kind)
+	dropGhost()
 	local tpl = template(kind)
 	if not tpl then return end
-	dropGhost()
 	ghost = tpl:Clone()
 	ghost.Name = "IslandGhost"
 	ghostKind = id
@@ -125,9 +126,7 @@ local function buildGhost(id, kind)
 		end
 	end
 
-	local bbCF, size = ghost:GetBoundingBox()
-	ghostSize = size
-	bottomDrop = ghost:GetPivot().Position.Y - (bbCF.Position.Y - size.Y * 0.5)
+	bottomDrop, ghostSize = Defs.bottomDrop(ghost)
 	ghost.Parent = Workspace
 end
 
@@ -218,19 +217,8 @@ local function bindRotate(on)
 	end
 end
 
-RunService.RenderStepped:Connect(function()
-	local id, kind = chosen()
-	if not id then
-		dropGhost()
-		bindRotate(false)
-		canPlace = false
-		return
-	end
-	-- переключились с вышки на дом (или обратно) — призрак пересобираем
-	if not ghost or ghostKind ~= id then buildGhost(id, kind) end
-	if not ghost then return end
-	bindRotate(true)
-
+local function updateGhost(kind)
+	canPlace = false
 	local char = player.Character
 	rayParams.FilterDescendantsInstances = { ghost, char }
 	local aim = _G.BuildAim
@@ -238,36 +226,53 @@ RunService.RenderStepped:Connect(function()
 	local hit = Workspace:Raycast(ray.Origin, ray.Direction * REACH, rayParams)
 	if not hit then
 		ghost.Parent = nil
-		canPlace = false
 		return
 	end
 	ghost.Parent = Workspace
 
 	-- низ постройки на точку прицела, опоры чуть в грунт
-	local pos = hit.Position + Vector3.new(0, bottomDrop - kind.sink, 0)
-	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(rot * 90), 0)
-	pcall(function() ghost:PivotTo(cf) end)
+	local cf = Defs.placementCF(hit.Position, bottomDrop, kind.sink, rot)
+	if not pcall(function() ghost:PivotTo(cf) end) then ghost.Parent = nil return end
 
 	-- ⚠️ ТОЛЬКО СУША ОСТРОВА. Без этой проверки призрак липнул к настилу плота:
 	-- луч бьёт во всё подряд, а плот ближе всего.
 	local onTile = hit.Instance.Name:sub(1, #Defs.TILE_PREFIX) == Defs.TILE_PREFIX
 	canPlace = onTile and spotLooksOK(cf, kind.flatTol)
 	tint(canPlace)
+	return hit.Position
+end
+
+RunService.RenderStepped:Connect(function()
+	local id, kind = chosen()
+	if not id then
+		dropGhost()
+		bindRotate(false)
+		return
+	end
+	if not ghost or ghostKind ~= id then buildGhost(id, kind) end
+	if not ghost then return end
+	bindRotate(true)
+	updateGhost(kind)
 end)
 
--- ⚠️ КЛИК ОТПРАВЛЯЕМ ДАЖЕ НА КРАСНОМ.
--- Раньше по красному призраку клик просто ничего не делал, и игрок оставался
--- гадать, что не так. Сервер всё равно проверяет сам и в отказе называет
--- причину — пусть лучше скажет её вслух.
+-- Между кадром и нажатием прицел мог уйти с острова.
 _G.PlaceIslandBuilding = function()
 	local id, kind = chosen()
 	if not kind then return false end
-	if ghost and ghostKind==id then kind.event:FireServer(ghost:GetPivot()) end
+	if ghost and ghostKind == id and ghost.Parent == Workspace and canPlace then
+		local point = updateGhost(kind)
+		if point and canPlace and ghost.Parent == Workspace then
+			kind.event:FireServer(point.X, point.Z, rot)
+		end
+	end
 	return true
 end
 UserInputService.InputBegan:Connect(function(input, processed)
 	if processed or input.UserInputType == Enum.UserInputType.Touch then return end
-	if GamepadInput.isPrimary(input) then _G.PlaceIslandBuilding() end
+	if GamepadInput.isPrimary(input) then
+		_G.BuildAim = nil
+		_G.PlaceIslandBuilding()
+	end
 end)
 
 --[[ ОТКАЗЫ — В МЕНЮ МОЛОТКА. Игрок кликает по красному призраку много раз

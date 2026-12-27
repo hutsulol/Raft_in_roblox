@@ -123,6 +123,28 @@ function OilCanister.isCanister(tool)
 	return tool ~= nil and tool:IsA("Tool") and tool.Name == OilCanister.TOOL_NAME
 end
 
+-- С катера можно наливать и в рюкзак, у бака нужна канистра в руках.
+function OilCanister.findCanister(player, allowBackpack)
+	local function find(container)
+		if not container then return nil end
+		for _, t in ipairs(container:GetChildren()) do
+			if OilCanister.isCanister(t) then return t end
+		end
+	end
+	return find(player.Character) or (allowBackpack and find(player:FindFirstChildOfClass("Backpack")))
+end
+
+function OilCanister.holdDuration(left, room)
+	local ml = math.min(left, room)
+	-- При нуле всё равно нужен HoldBegan для сообщения о пустой или полной ёмкости.
+	return ml > 0 and ml / OilCanister.POUR_RATE or 0.3
+end
+
+function OilCanister.pourStep(elapsed, moved, left, room)
+	local budget = math.floor(elapsed * OilCanister.POUR_RATE) - moved
+	return math.max(0, math.min(budget, left, room))
+end
+
 function OilCanister.isSource(inst)
 	if not inst then return false end
 	if inst:GetAttribute(OilCanister.SOURCE_ATTR) then return true end

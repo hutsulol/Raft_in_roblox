@@ -55,6 +55,14 @@ function G.flatFrame(raft)
 	return CFrame.new(primary.Position) * CFrame.Angles(0, yaw, 0)
 end
 
+-- Центры клеток причала считаем в той же решётке, что и пол, с учётом качки.
+function G.deckFrame(raft, phaseX, phaseZ, deckY)
+	local p = raft.PrimaryPart
+	local rest = p:GetAttribute("RestCFrame") or p.CFrame
+	return p.CFrame * rest.Rotation:Inverse() * CFrame.Angles(0, p:GetAttribute("RestYaw") or 0, 0)
+		* CFrame.new(phaseX, deckY, phaseZ)
+end
+
 -- прямой ребёнок плота, которому принадлежит деталь
 function G.topTileOf(inst, raft)
 	local node = inst

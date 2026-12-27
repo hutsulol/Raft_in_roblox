@@ -1306,22 +1306,26 @@ end
 do
 	local Grid = require(ReplicatedStorage:WaitForChild("FishingSpotGrid"))
 	local Route = require(ReplicatedStorage:WaitForChild("MerchantRoute"))
-	_G.BuildFishFrontBlocked = function()
+	_G.BuildFishFrontBlocked = function(pos)
 		local raft = workspace:FindFirstChild("Raft")
-		if not (previewPart and previewPart.Parent and raft) then return false end
-		local cf = previewPart:IsA("Model") and previewPart:GetBoundingBox() or previewPart.CFrame
-		if Grid.frontReserved(raft, cf.Position) then return true end
+		if not raft then return false end
+		if not pos then
+			if not (previewPart and previewPart.Parent) then return false end
+			local cf = previewPart:IsA("Model") and previewPart:GetBoundingBox() or previewPart.CFrame
+			pos = cf.Position
+		end
+		if Grid.frontReserved(raft, pos) then return true end
 		-- полоса яхты торговца: стоит у борта / идёт / отходит — там не строим
 		-- (та же геометрия, что _G.MerchantYachtBlocks на сервере)
 		local y = workspace:FindFirstChild("MerchantYacht")
 		if y and y:GetAttribute("VoyageState") == "Leaving" then
-			return Route.blocks(y, workspace:GetServerTimeNow(), cf.Position)
+			return Route.blocks(y, workspace:GetServerTimeNow(), pos)
 		end
 		local dock, out = y and y:GetAttribute("DockRel"), y and y:GetAttribute("OutRel")
 		if typeof(dock) == "CFrame" and typeof(out) == "Vector3" and not y:GetAttribute("Stranded") and raft.PrimaryPart then
 			local p = raft.PrimaryPart
 			local flat = CFrame.new(p.Position) * CFrame.Angles(0, p:GetAttribute("RestYaw") or 0, 0)
-			local rel = flat:PointToObjectSpace(cf.Position) - dock.Position
+			local rel = flat:PointToObjectSpace(pos) - dock.Position
 			local along = rel.X * out.X + rel.Z * out.Z
 			local side = math.abs(rel.X * out.Z - rel.Z * out.X)
 			if along >= -(14.9 + 4) and along <= (y:GetAttribute("ApproachDist") or 140) and side <= 14 / 2 + 4 then
@@ -1838,10 +1842,16 @@ end
 
 -- свободны ли все три клетки и примыкает ли хоть одна к полу
 local function dockPlacementOk(gx, gz, rot)
+	local raft = getRaft()
+	if not (raft and raft.PrimaryPart) then return false end
+	local px, pz = getGridPhase(raft, GRID_SIZE)
+	local deck = require(ReplicatedStorage.FishingSpotGrid).deckFrame(raft, px + FLOOR_FINE_X, pz + FLOOR_FINE_Z, deckCenterRestY(raft))
 	local offsets = getFloorOffsets()
 	local touches = false
 	for _, c in ipairs(dockCells(gx, gz, rot)) do
 		if isFloorOccupied(offsets, c[1], c[2]) then return false end
+		local pos = deck:PointToWorldSpace(Vector3.new(c[1] * GRID_SIZE, 0, c[2] * GRID_SIZE))
+		if _G.BuildFishFrontBlocked(pos) then return false end
 		if isFloorAdjacent(offsets, c[1], c[2]) then touches = true end
 	end
 	return touches

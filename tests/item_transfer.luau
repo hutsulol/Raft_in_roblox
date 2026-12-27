@@ -188,7 +188,11 @@ a.attrs.HeldCargo, a.attrs.HeldCargoSlot = "Log", 2
 local sent
 local remote = { FireServer = function(_, ...) sent = { ... } end }
 function rs:WaitForChild(k) return if k == "HandOverItem" then remote elseif k == "OceanGear" then self else k end
-env.require = function(k) return if k == "Equip" then equip else Transfer end
+local pad = false
+env.require = function(k)
+	if k == "GamepadInput" then return { active = function() return pad end } end
+	return if k == "Equip" then equip else Transfer
+end
 env.Enum = { KeyCode = { G = "G", DPadRight = "DPadRight" } }
 env.Instance.new = function(class)
 	local e = object(class)
@@ -206,8 +210,14 @@ assert(not prompt() and rescue.Enabled)
 c.root.Position = R.Vector3.new(10, 0, 0)
 local action = assert(prompt())
 assert(action.ActionText == "Передать" and action.ClickablePrompt and action.GamepadKeyCode and action.KeyboardKeyCode)
+api.DialoguePadFocus = function() return true end
+pad = true
+action.Triggered.fire()
+assert(not sent)
+pad = false
 action.Triggered.fire()
 assert(sent[1] == a.Character and sent[2] == b.Character and sent[3] == "Log" and sent[4] == 2 and not sent[5])
+api.DialoguePadFocus = nil
 sent = nil
 b.Character.attrs.RescueState = "land"
 action.Triggered.fire()
