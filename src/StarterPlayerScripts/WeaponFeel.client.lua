@@ -64,12 +64,15 @@ local function attach(tool)
 			* CFrame.new(0, 0, -recipe.back * recoil) -- -Z = назад (к игроку), это отдача
 	end))
 
-	local unequipConn
-	unequipConn = tool.Unequipped:Connect(function()
+	-- При уничтожении оружия вместе с персонажем Unequipped может не прийти.
+	local function disconnect()
 		for _, c in conns do c:Disconnect() end
-		if unequipConn then unequipConn:Disconnect() end
+	end
+	table.insert(conns, tool.Destroying:Connect(disconnect))
+	table.insert(conns, tool.Unequipped:Connect(function()
+		disconnect()
 		if tool.Parent then tool.Grip = baseGrip end -- вернуть исходный грип
-	end)
+	end))
 end
 
 local function hookChar(char)

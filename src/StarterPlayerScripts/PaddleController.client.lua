@@ -132,14 +132,22 @@ RunService.RenderStepped:Connect(function()
 	end
 end)
 
+local activated
+local function releasePaddle()
+	if activated then activated:Disconnect() end
+	activated, currentTool = nil, nil
+end
+
 local function setupTool(tool)
 	if tool.Name ~= "Paddle" then return end
+	releasePaddle()
 	currentTool = tool
-	tool.Activated:Connect(onActivated)
+	activated = tool.Activated:Connect(onActivated)
 end
 
 local function onCharacter(char)
 	if not char then return end
+	releasePaddle()
 
 	char.ChildAdded:Connect(function(child)
 		if child:IsA("Tool") then
@@ -149,7 +157,7 @@ local function onCharacter(char)
 
 	char.ChildRemoved:Connect(function(child)
 		if child:IsA("Tool") and child == currentTool then
-			currentTool = nil
+			releasePaddle()
 		end
 	end)
 

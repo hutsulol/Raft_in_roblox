@@ -135,16 +135,19 @@ task.spawn(function()
 
 	-- ── уборка: рюкзак подобран или модель исчезла ──
 	local done = false
+	local pickupConn, ancestryConn
 	local function cleanup()
 		if done then return end
 		done = true
 		renderConn:Disconnect()
+		pickupConn:Disconnect()
+		ancestryConn:Disconnect()
 		folder:Destroy()
 	end
-	player:GetAttributeChangedSignal("HasBackpack"):Connect(function()
+	pickupConn = player:GetAttributeChangedSignal("HasBackpack"):Connect(function()
 		if player:GetAttribute("HasBackpack") then cleanup() end
 	end)
-	model.AncestryChanged:Connect(function(_, parent)
+	ancestryConn = model.AncestryChanged:Connect(function(_, parent)
 		if not parent then cleanup() end
 	end)
 end)

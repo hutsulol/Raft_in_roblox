@@ -161,7 +161,7 @@ local function getAdornee(resource)
 end
 
 local function getOrCreateProgressUI(resource)
-	if progressBillboards[resource] then
+	if progressBillboards[resource] and progressBillboards[resource].Parent then
 		return progressBillboards[resource]
 	end
 
@@ -198,6 +198,18 @@ local function getOrCreateProgressUI(resource)
 	fillCorner.Parent = fill
 
 	progressBillboards[resource] = billboard
+	-- Ресурс может исчезнуть без финального сообщения. Надпись «ПОБЕЖДЁН»
+	-- уже снята с учёта и должна доиграть свою анимацию.
+	local gone = resource.Destroying:Connect(function()
+		if progressBillboards[resource] == billboard then
+			progressBillboards[resource] = nil
+			billboard:Destroy()
+		end
+	end)
+	billboard.Destroying:Connect(function()
+		gone:Disconnect()
+		if progressBillboards[resource] == billboard then progressBillboards[resource] = nil end
+	end)
 	return billboard
 end
 
@@ -366,7 +378,7 @@ local function showCollectedPopup(worldPos, resType, resAmount)
 	end)
 end
 
-local lastResourcePositions = {}
+local lastResourcePositions = setmetatable({}, { __mode = "k" })
 
 -- ─── Break-sound playback (client-side) ──────────────────────────────────────
 -- Sounds are played on the client (not the server) so the local player gets

@@ -47,7 +47,7 @@ local function buildView(model)
 	local origin = Motion.originCF(model, now)
 	if not origin then return nil end
 
-	local v = { model = model, hull = hull, chef = chef, parts = {} }
+	local v = { hull = hull, chef = chef, parts = {} }
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") and not (chef and d:IsDescendantOf(chef)) then
 			table.insert(v.parts, { part = d, rel = origin:ToObjectSpace(d.CFrame) })

@@ -57,7 +57,8 @@ local WARN_COOLDOWN = 12
 local lastWarnAt = {}   -- [player] = tick() последнего предупреждения
 
 local spawnTimes = {}  -- player -> time they spawned/respawned
-local waterTimes = {}  -- humanoid -> time they entered water
+-- Погибший в воде персонаж или NPC уже не попадёт в ветку выхода на сушу.
+local waterTimes = setmetatable({}, { __mode = "k" })
 local waterHitCounts = {} -- player -> number of ocean damage ticks
 local radiationData = {} -- player -> { active, endTime }
 local lastVignette = {}  -- player -> last intensity sent (fire only on change, not every second)
@@ -147,6 +148,7 @@ Players.PlayerRemoving:Connect(function(player)
 	waterHitCounts[player] = nil
 	radiationData[player] = nil
 	lastWarnAt[player] = nil
+	lastVignette[player] = nil
 end)
 
 for _, player in Players:GetPlayers() do
