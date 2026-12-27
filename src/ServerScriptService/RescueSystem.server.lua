@@ -84,6 +84,21 @@ local function detach(s)
 	if s.root.Parent then s.root.Anchored = false end
 end
 
+local function current(s)
+	local char, hum, root = parts(s.player)
+	return downed[s.player] == s and char == s.char and char.Parent and hum == s.hum and root == s.root
+end
+
+-- Как в BedCrafting: до следующего шага корень ещё может двигать старую сборку.
+local function separate(s)
+	s.busy = true
+	s.prompt.Enabled = false
+	detach(s)
+	task.wait()
+	s.busy = false
+	return current(s)
+end
+
 local function lying(pos, look, faceDown)
 	local flat = Vector3.new(look.X, 0, look.Z)
 	flat = flat.Magnitude > 0.05 and flat.Unit or Vector3.zAxis
@@ -97,9 +112,10 @@ local function setState(s, state)
 end
 
 -- Уложить там, где он сейчас: на палубу, на землю или на воду.
-local function rest(s, from, look)
-	detach(s)
+local function rest(s, from, look, brokenBed)
+	s.root.Anchored = false
 	local ignore = {}
+	if brokenBed then table.insert(ignore, brokenBed) end
 	for _, p in Players:GetPlayers() do
 		if p.Character then table.insert(ignore, p.Character) end
 	end
@@ -165,11 +181,20 @@ local function letGo(s)
 end
 
 local function pickUp(s, player)
-	if s.carrier or carrying[player] or player == s.player or not healthy(player) then return end
+	if s.busy or s.carrier or carrying[player] or player == s.player or not healthy(player) then return end
 	if s.state ~= "land" and s.state ~= "water" then return end
 	local char, hum, root = parts(player)
 	if (root.Position - s.root.Position).Magnitude > PICK_DIST + 5 then return end
-	detach(s)
+	carrying[player] = s
+	local ready = separate(s)
+	carrying[player] = nil
+	if not ready then return end
+	local nowChar, nowHum, nowRoot = parts(player)
+	if not player.Parent or not healthy(player) or nowChar ~= char or nowHum ~= hum or nowRoot ~= root
+		or (root.Position - s.root.Position).Magnitude > PICK_DIST + 5 then
+		rest(s, s.root.Position, s.root.CFrame.LookVector)
+		return
+	end
 	hum:UnequipTools()
 	-- метка кровати: иначе ночью спасатель сам лёг бы спать, коснувшись её
 	local tag = Instance.new("StringValue")
@@ -203,9 +228,16 @@ end
 local function drop(s)
 	local c = s.carrier
 	if not c then return end
-	local cf = c.root.Parent and c.root.CFrame or s.root.CFrame
 	letGo(s)
-	rest(s, (cf * CFrame.new(0, 0, -2)).Position, cf.LookVector)
+	task.spawn(function()
+		if not separate(s) then return end
+		if c.player.Character == c.char and c.root.Parent == c.char then
+			local cf = c.root.CFrame
+			rest(s, (cf * CFrame.new(0, 0, -2)).Position, cf.LookVector)
+		else
+			rest(s, s.root.Position, s.root.CFrame.LookVector)
+		end
+	end)
 end
 
 -- Снять с тела всё, что навесили при падении.
@@ -227,6 +259,16 @@ local function release(s)
 	end
 end
 
+local function chargeLife(player, char)
+	if _G.TeamDeath then _G.TeamDeath(player, char) end
+end
+
+local function respawn(player, char)
+	if not player.Parent or player.Character ~= char then return end
+	_G.SnapshotDeathTools(player, char)
+	player:LoadCharacter()
+end
+
 local function die(s, why)
 	if downed[s.player] ~= s then return end
 	print(("[Спасение] %s погиб: %s"):format(s.player.Name, why))
@@ -246,8 +288,8 @@ local function die(s, why)
 		task.wait(1.5)
 		if gone or s.player.Character ~= s.char or not s.player.Parent then return end
 		warn("[Спасение] Died не пришёл, возрождаю сам: " .. s.player.Name)
-		if _G.TeamDeath then pcall(_G.TeamDeath, s.player) end
-		s.player:LoadCharacter()
+		chargeLife(s.player, s.char)
+		respawn(s.player, s.char)
 	end)
 end
 
@@ -256,11 +298,21 @@ local function bedSpot(bed)
 	return bed.CFrame, bed.Size
 end
 
+local function bedSupport(bed)
+	local raft = workspace:FindFirstChild("Raft")
+	local deck = raft and raft.PrimaryPart
+	if not deck or bed.Parent ~= raft or bed:GetAttribute("Broken") then return nil end
+	local part = bed:IsA("BasePart") and bed or bed.PrimaryPart or bed:FindFirstChildWhichIsA("BasePart", true)
+	if not part or part:GetAttribute("Broken") or not part.AssemblyRootPart
+		or part.AssemblyRootPart ~= deck.AssemblyRootPart then return nil end
+	return part
+end
+
 local function nearBed(pos)
 	local raft = workspace:FindFirstChild("Raft")
 	local best, bestDist
 	for _, bed in raft and raft:GetChildren() or {} do
-		if bed.Name == "Bed" and (bed:IsA("Model") or bed:IsA("BasePart")) then
+		if bed.Name == "Bed" and (bed:IsA("Model") or bed:IsA("BasePart")) and bedSupport(bed) then
 			local cf, size = bedSpot(bed)
 			local d = (cf.Position - pos).Magnitude
 			if d <= BED_DIST + math.max(size.X, size.Z) / 2 and (not bestDist or d < bestDist) then
@@ -272,25 +324,42 @@ local function nearBed(pos)
 end
 
 local function revive(s, bed)
-	local by = s.carrier and s.carrier.player.Name or "?"
+	local c = s.carrier
 	letGo(s)
-	detach(s)
 	setState(s, "bed")
+	if not separate(s) then return end
+	local part = bedSupport(bed)
+	if not part or not c.player.Parent or c.player.Character ~= c.char or c.root.Parent ~= c.char
+		or c.hum.Parent ~= c.char or not healthy(c.player) then
+		rest(s, s.root.Position, s.root.CFrame.LookVector, bed)
+		return
+	end
 	local cf, size = bedSpot(bed)
-	local part = bed:IsA("BasePart") and bed or bed.PrimaryPart or bed:FindFirstChildWhichIsA("BasePart", true)
 	local along = size.X >= size.Z and cf.RightVector or cf.LookVector
 	s.root.CFrame = lying(cf.Position + Vector3.new(0, 0.5, 0), -along, false)
 	local w = Instance.new("WeldConstraint")
 	w.Name = "RescueHold"
 	w.Part0, w.Part1, w.Parent = part, s.root, s.root
 	s.weld = w
-	task.wait(BED_TIME)
-	if downed[s.player] ~= s or not s.root.Parent then return end
-	if bed.Parent then cf, size = bedSpot(bed) end
+	local untilTime = os.clock() + BED_TIME
+	repeat
+		task.wait()
+		if not current(s) then return end
+		if bedSupport(bed) ~= part or s.weld ~= w or w.Parent ~= s.root or not w.Enabled
+			or w.Part0 ~= part or w.Part1 ~= s.root or s.root.AssemblyRootPart ~= part.AssemblyRootPart then
+			if separate(s) then rest(s, s.root.Position, s.root.CFrame.LookVector, bed) end
+			return
+		end
+	until os.clock() >= untilTime
+	if not separate(s) then return end
+	if bedSupport(bed) ~= part then
+		rest(s, s.root.Position, s.root.CFrame.LookVector, bed)
+		return
+	end
+	cf, size = bedSpot(bed)
+	along = size.X >= size.Z and cf.RightVector or cf.LookVector
 	release(s)
 	s.hum.Health = s.hum.MaxHealth * REVIVE_HEALTH
-	task.wait()  -- сварка распадается на следующем шаге, до него нельзя двигать корень
-	if not s.root.Parent then return end
 	local pos = cf.Position + Vector3.new(0, size.Y / 2 + 3, 0)
 	s.root.CFrame = CFrame.lookAt(pos, pos + Vector3.new(along.X, 0, along.Z))
 	local raft = workspace:FindFirstChild("Raft")
@@ -301,7 +370,7 @@ local function revive(s, bed)
 	s.hum:ChangeState(Enum.HumanoidStateType.GettingUp)
 	pcall(function() s.root:SetNetworkOwner(s.player) end)
 	refresh()
-	print(("[Спасение] %s спас %s, жизнь команды цела"):format(by, s.player.Name))
+	print(("[Спасение] %s спас %s, жизнь команды цела"):format(c.player.Name, s.player.Name))
 end
 
 local function fall(player, char, hum)
@@ -310,7 +379,8 @@ local function fall(player, char, hum)
 	local s = { player = player, char = char, hum = hum, root = root, left = BLEED, body = {}, conns = {} }
 	-- помечаем сразу: ниже есть ожидание, второй вызов не должен пройти
 	downed[player] = s
-	if carrying[player] then drop(carrying[player]) end
+	local held = carrying[player]
+	if held then drop(held) end
 
 	s.tag = Instance.new("StringValue")
 	s.tag.Name = "BedCooldown"
@@ -339,8 +409,10 @@ local function fall(player, char, hum)
 	if char:GetAttribute("Sleeping") then
 		hum.Jump = true   -- кровать отпускает лежащего по прыжку
 		task.wait(0.25)
-		if downed[player] ~= s or not root.Parent then return end
+	elseif held then
+		task.wait()
 	end
+	if not current(s) then return end
 	hum:UnequipTools()
 	isolateGroup()
 	for _, p in char:GetDescendants() do
@@ -382,9 +454,10 @@ Players.PlayerRemoving:Connect(function(player)
 	if held then drop(held) end
 	local s = downed[player]
 	if s then
+		final[s.char] = true
 		release(s)
 		-- выход не спасает от потери жизни
-		if _G.TeamDeath then pcall(_G.TeamDeath, player) end
+		chargeLife(player, s.char)
 	end
 	task.defer(refresh)
 end)
@@ -402,19 +475,17 @@ local lost = {}
 Run.Heartbeat:Connect(function(dt)
 	local rescuer = anyRescuer()
 	for player, s in table.clone(downed) do
-		if not s.state then continue end
-		if not s.root.Parent or not s.char.Parent then
+		if not current(s) then
 			-- тело пропало (упало под карту): обычного Died уже не будет
+			final[s.char] = true
 			release(s)
 			if player.Parent and player.Character == s.char then
-				if _G.TeamDeath then pcall(_G.TeamDeath, player) end
-				task.delay(Players.RespawnTime, function()
-					if player.Parent and player.Character == s.char then player:LoadCharacter() end
-				end)
+				chargeLife(player, s.char)
+				task.delay(Players.RespawnTime, respawn, player, s.char)
 			end
 			continue
 		end
-		if s.state == "bed" then continue end
+		if not s.state or s.busy or s.state == "bed" then continue end
 		if s.state == "carried" then
 			local c = s.carrier
 			if not healthy(c.player) or c.player.Character ~= c.char then
@@ -442,8 +513,8 @@ Run.Heartbeat:Connect(function(dt)
 			if lost[p] > 2 then
 				lost[p] = nil
 				final[char] = true
-				if _G.TeamDeath then pcall(_G.TeamDeath, p) end
-				p:LoadCharacter()
+				chargeLife(p, char)
+				respawn(p, char)
 			end
 		else
 			lost[p] = nil

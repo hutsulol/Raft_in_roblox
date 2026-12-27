@@ -85,7 +85,7 @@ local function candidates(raft, params, now, swimming)
 		local hum = root and char:FindFirstChildOfClass("Humanoid")
 		if not hum or not char:IsDescendantOf(workspace) then return end
 		local tool = char:GetAttribute("HarpoonAim") and char:FindFirstChild("Harpoon")
-		local aiming = tool and tool:IsA("Tool") and not tool:GetAttribute("Out")
+		local aiming = tool and tool:IsA("Tool") and not char:GetAttribute("HarpoonOut")
 		if swimming and not aiming then return end
 		table.insert(list, {
 			id = char, hum = hum, pos = root.Position, hp = hum.Health, sentry = sentry,
