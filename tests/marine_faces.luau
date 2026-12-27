@@ -23,6 +23,8 @@ local function check(dir, skip, list)
 end
 check("E:/Roblox-output/PirateMarines_v2_faces/textures/", marine, { "boarder", "gunner", "bosun" })
 check("E:/Roblox-output/PirateCivilians_v1/textures/", civil, { "loader", "mechanic" })
+check("E:/Roblox-output/PirateMarines_v3_ranks/textures/", marine, { "private_1", "private_2", "private_3", "rifleman_1", "rifleman_2", "rifleman_3", "corporal_1", "corporal_2", "corporal_3", "sergeant_1", "sergeant_2", "sergeant_3", "officer_1", "officer_2", "officer_3" })
+check("E:/Roblox-output/PirateMarines_v3_ranks/textures/", civil, { "prisoner" })
 assert(at("Scared", .1) == "Surprised_0" and at("Scared", 1.05) == "Scared_0" and at("Scared", 1.15) == "ScaredShake_0")
 assert(at("Idle", 1) == "Idle_0" and at("Angry", 5) == "Angry_0" and at("Нет такой", 1) == "Idle_0")
 assert(at("FallingAsleep", .1) == "Tired_0" and at("FallingAsleep", 1) == "Yawning_1" and at("WakingUp", .1) == "Sleeping_3" and at("WakingUp", 5) == "Idle_0")
