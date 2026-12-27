@@ -407,16 +407,8 @@ end
      остров и играть катсцену второй раз нельзя: принимаем восстановленный.
      Если остров так и не появился (старый сейв без него) — поднимаем по
      расписанию, как обычно. ]]
--- сюжет пройден хотя бы у одного игрока (квест startisle_cow закрыт навсегда)
 local function storyDone()
-	if typeof(_G.GetQuestState) ~= "function" then return false end
-	for _, plr in ipairs(Players:GetPlayers()) do
-		local ok, st = pcall(_G.GetQuestState, plr)
-		if ok and type(st) == "table" and st.permanentlyCompleted and st.permanentlyCompleted["startisle_cow"] then
-			return true
-		end
-	end
-	return false
+	return Workspace:GetAttribute("StartIsleHuntDone") == true
 end
 
 local function adoptSavedIsland()

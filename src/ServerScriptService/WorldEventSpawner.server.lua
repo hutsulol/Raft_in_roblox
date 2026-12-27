@@ -15,6 +15,7 @@ local RunService        = game:GetService("RunService")
 local Workspace         = game:GetService("Workspace")
 local Players           = game:GetService("Players")
 local IslandOccupancy   = require(script.Parent.IslandOccupancy)
+local StoryIslandSave   = require(script.Parent.StoryIslandSave)
 
 -- Шаблоны островов ищем ПО ИМЕНИ во всех папках: ReplicatedStorage давно
 -- разложен по папкам, а прямой FindFirstChild на это отвечает молчаливым nil.
@@ -375,6 +376,7 @@ local function spawnIsland(raft, opts)
 	-- код ищет остров в Workspace ровно по name: население, сценарий, тэггер
 	-- деревьев. Для островов без запасных имён это ничего не меняет.
 	island.Name = spec.name
+	local burnt = StoryIslandSave.apply(island, opts)
 	-- Anchor the static geometry, but leave the Enemies folder mobile so the island's
 	-- pirates/infected can still walk and be killed (IslandClearSystem needs them live).
 	local enemies = island:FindFirstChild("Enemies")
@@ -456,6 +458,8 @@ local function spawnIsland(raft, opts)
 	-- островов (TropicIsland_SCENE) врагов нет — и на карте их не было. Атрибут
 	-- говорит карте «это остров» независимо от гарнизона.
 	island:SetAttribute("MapIsland", true)
+	-- Удаляем после PivotTo, чтобы не сместить центр шаблона.
+	for _, crop in ipairs(burnt or {}) do crop:Destroy() end
 	island.Parent = Workspace -- direct child of Workspace → IslandClearSystem's ChildAdded picks it up
 
 	-- След острова — по СУШЕ, а не по пивоту и не по полному габариту: по нему

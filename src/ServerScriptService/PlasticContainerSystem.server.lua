@@ -138,24 +138,7 @@ end
 
 local HIDDEN_TAG = "ChestHidden"
 
-local function hideStoredTool(tool)
-	if tool:GetAttribute(HIDDEN_TAG) then return end
-	tool:SetAttribute(HIDDEN_TAG, true)
-	for _, d in tool:GetDescendants() do
-		if d:IsA("BasePart") then
-			d:SetAttribute("__ct", d.Transparency)
-			d:SetAttribute("__cc", d.CanCollide)
-			d:SetAttribute("__cq", d.CanQuery)
-			d:SetAttribute("__ch", d.CanTouch)
-			d:SetAttribute("__ca", d.Anchored)
-			d.Transparency = 1
-			d.CanCollide = false
-			d.CanQuery = false
-			d.CanTouch = false
-			d.Anchored = true
-		end
-	end
-end
+local hideStoredTool = require(script.Parent:WaitForChild("ToolSave")).hide
 
 local function revealStoredTool(tool)
 	if not tool:GetAttribute(HIDDEN_TAG) then return end
@@ -283,6 +266,7 @@ containerAction.OnServerEvent:Connect(function(player, action, container, slotIn
 					moved = moved + 1
 				end
 			end
+			if _G.RefreshToolSnapshot then _G.RefreshToolSnapshot(player) end
 			local remaining = 0
 			for _, t in storage:GetChildren() do
 				if t:IsA("Tool") and t.Name == name then
@@ -373,6 +357,7 @@ containerAction.OnServerEvent:Connect(function(player, action, container, slotIn
 				tools[i].Parent = storage
 				hideStoredTool(tools[i])
 			end
+			if _G.RefreshToolSnapshot then _G.RefreshToolSnapshot(player) end
 
 			container:SetAttribute("Slot" .. targetSlot .. "_Name", itemName)
 			container:SetAttribute("Slot" .. targetSlot .. "_Count", existingCount + toPut)
@@ -504,8 +489,12 @@ containerAction.OnServerEvent:Connect(function(player, action, container, slotIn
 	end
 end)
 
-for _, child in workspace:GetDescendants() do
+local function setupContainer(child)
 	if child:IsA("Model") and child.Name == CONTAINER_NAME then
 		setupContainerPrompt(child)
 	end
 end
+
+local raft = workspace:WaitForChild("Raft")
+raft.ChildAdded:Connect(setupContainer)
+for _, child in workspace:GetDescendants() do setupContainer(child) end

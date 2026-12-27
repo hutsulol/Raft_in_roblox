@@ -23,4 +23,23 @@ function ToolSave.migrate(data)
 	end
 end
 
+function ToolSave.hide(tool)
+	if tool:GetAttribute("ChestHidden") then return end
+	tool:SetAttribute("ChestHidden", true)
+	for _, d in tool:GetDescendants() do
+		if d:IsA("BasePart") then
+			d:SetAttribute("__ct", d.Transparency)
+			d:SetAttribute("__cc", d.CanCollide)
+			d:SetAttribute("__cq", d.CanQuery)
+			d:SetAttribute("__ch", d.CanTouch)
+			d:SetAttribute("__ca", d.Anchored)
+			d.Transparency = 1
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Anchored = true
+		end
+	end
+end
+
 return ToolSave

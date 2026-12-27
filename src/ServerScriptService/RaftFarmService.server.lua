@@ -1582,13 +1582,9 @@ end
 collectEvent.OnServerEvent:Connect(function(player, hut)
 	local farm = typeof(hut) == "Instance" and farms[hut]
 	if not farm then return end
-	if typeof(_G.IsRaftOwner) == "function" and not _G.IsRaftOwner(player) then
-		-- гость плота тоже может собрать, если капитана нет в игре
-		local owner = false
-		for _, p in ipairs(Players:GetPlayers()) do
-			if _G.IsRaftOwner(p) then owner = true break end
-		end
-		if owner then notify(player, "warn", "Не твоя ферма", "Собрать монеты может капитан плота") return end
+	if not _G.IsRaftOwner or not _G.IsRaftOwner(player) then
+		notify(player, "warn", "Не твоя ферма", "Собрать монеты может капитан плота")
+		return
 	end
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")

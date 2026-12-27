@@ -7,11 +7,21 @@ local PollutionClock = require(ReplicatedStorage:WaitForChild("PoisonPollutionCl
 local StationWreck = require(script.Parent:WaitForChild("PoisonStationWreck"))
 local active = {}
 
+local function restoreShutdown(model)
+	if workspace:GetAttribute("PlanStationDone") and not model:GetAttribute("PoisonStationDisabled")
+		and model:FindFirstAncestor("StartIsle_SCENE") then
+		model:SetAttribute("PoisonStationDisabled", true)
+		model:SetAttribute("PoisonFlowEnabled", false)
+	end
+end
+
 local function bind(model)
 	if not model:IsA("Model") or model:GetAttribute("PoisonMechanicsVersion") ~= 1 or active[model] then return end
 	local prompt = model:FindFirstChild("DisableStation", true)
 	if not prompt or not prompt:IsA("ProximityPrompt") then return end
+	restoreShutdown(model)
 	local control = State.new(model, workspace:GetServerTimeNow())
+	if model:GetAttribute("PoisonStationDisabled") then prompt.Enabled = false end
 	local pollution = PollutionClock.new(model, workspace:GetServerTimeNow())
 	local connection = prompt.Triggered:Connect(function(player)
 		if not prompt.Enabled or not model:IsDescendantOf(workspace) then return end
@@ -27,6 +37,10 @@ local function bind(model)
 	active[model] = { control = control, pollution = pollution, prompt = prompt, connection = connection }
 	StationWreck.attach(model)
 end
+
+workspace:GetAttributeChangedSignal("PlanStationDone"):Connect(function()
+	for model in pairs(active) do restoreShutdown(model) end
+end)
 
 local function scan()
 	-- По тегу, а не обходом всего Workspace: в игре в нём десятки тысяч объектов.

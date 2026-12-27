@@ -83,9 +83,14 @@ function event:FireClient(p, action, data)
 	end
 end
 local saves = {}
+local runs = {}
 local store = {
 	GetAsync = function(_, key) return clone(saves[key]) end,
 	SetAsync = function(_, key, s) saves[key] = clone(s) end,
+	UpdateAsync = function(_, key, fn)
+		saves[key] = clone(fn(clone(saves[key])))
+		return clone(saves[key])
+	end,
 }
 local rs = { DayCount = clock, QuestState = event, FindFirstChild = child, WaitForChild = child,
 	ResourceNamesRu = function(name) return name end }
@@ -103,7 +108,8 @@ g.AddResourceToInventory = function(p, name, count)
 end
 luau.load(fs.readFile(base .. "QuestState.server.lua"), { environment = {
 	_G = g, game = game, workspace = world, print = noop,
-	script = { Parent = { WaitForChild = child, QuestPlan = plan, PlanRadio = radio } },
+	script = { Parent = { WaitForChild = child, QuestPlan = plan, PlanRadio = radio,
+		QuestRun = require("../src/ServerScriptService/Quests/QuestRun") } },
 	require = function(m) return m end,
 	task = {
 		spawn = function(fn, ...) coroutine.wrap(fn)(...) end,
@@ -121,11 +127,15 @@ local function join(id, resume, free, restoring)
 	}
 	table.insert(players.list, p)
 	players.PlayerAdded.fire(p)
+	local record = (resume or id ~= 1) and runs[id] or nil
+	if resume and not record then record = {} end
+	assert(g.RestoreRunQuests(p, record, "raft:" .. id))
 	flush()
 	return p
 end
 local function leave(p)
 	players.PlayerRemoving.fire(p)
+	runs[p.UserId] = { quests = clone(g.ExportRunQuests(p)) }
 	table.remove(players.list, table.find(players.list, p))
 	p.Parent = nil
 end

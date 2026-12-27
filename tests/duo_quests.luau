@@ -93,13 +93,14 @@ snapshot(b)
 assert(not pending[b] and states[b].permanentlyCompleted[id])
 
 -- Выход посреди чтения не должен воскресить состояние ушедшего.
-local store = { GetAsync = coroutine.yield, SetAsync = coroutine.yield }
+local store = { GetAsync = coroutine.yield, UpdateAsync = coroutine.yield }
 local loaded, dirty = {}, {}
 local loadState, markDirty, saveState, leaving = luau.load(
 	slice(quest, "local function freshState", "-- ── ЦЕПОЧКА")
 	.. slice(quest, "local loading = {}", "-- ─── Daily roll")
 	.. "\nreturn loadState, markDirty, saveState, leaving", { environment = {
 		states = loaded, dirty = dirty, archivedQuests = {}, store = store, task = { wait = coroutine.yield },
+		QuestRun = require("../src/ServerScriptService/Quests/QuestRun"),
 	} })()
 local read = coroutine.create(loadState)
 assert(coroutine.resume(read, b))

@@ -327,10 +327,14 @@ end
 
 local function refPartOf(inst)
 	if inst:IsA("BasePart") then return inst, 0 end
+	local storage = inst:FindFirstChild("StoredTools")
+	local frame = inst:GetAttribute("BuildType") == "door" and inst:FindFirstChild("Doorframe")
 	local i = 0
 	for _, d in ipairs(inst:GetDescendants()) do
 		if d:IsA("BasePart") then
+			if storage and d:IsDescendantOf(storage) then continue end
 			i += 1
+			if frame and d ~= frame and not d:IsDescendantOf(frame) then continue end
 			return d, i
 		end
 	end
@@ -394,6 +398,7 @@ local function reportStrayParts(raft, why)
 		:format(why, checked, n, rootAsm.Name, tostring(pp.Anchored)))
 end
 
+local collectStoredTools, restoreStoredTools
 local function collectPlaced(raft)
 	reportStrayParts(raft, "сбор")
 	local rest = restFrameOf(raft)
@@ -425,7 +430,7 @@ local function collectPlaced(raft)
 				if rope then attrs.SavedRopeLength = rope.Length end   -- якорь: глубина троса
 				table.insert(list, { name = child.Name, cf = serializeCFrame(rel), ri = idx,
 					rp = (ref ~= child) and pathOf(child, ref) or nil,
-					attrs = attrs, fixed = fixed or nil })
+					attrs = attrs, fixed = fixed or nil, storedTools = collectStoredTools(child) })
 				print(("[RaftSave/сбор 1в1] %s%s | опорная деталь %s в кадре покоя (%.1f, %.1f, %.1f)")
 					:format(child.Name, fixed and " (карта)" or "", (ref ~= child) and pathOf(child, ref) or ref.Name, rel.X, rel.Y, rel.Z) .. ((function() local ex, ey, ez = rel:ToEulerAnglesYXZ() return (" euler (%.0f, %.0f, %.0f)"):format(math.deg(ex), math.deg(ey), math.deg(ez)) end)()))
 			end
@@ -459,8 +464,16 @@ local function collectWorldData(player)
 	local models = typeof(_G.ListMapIslands) == "function" and _G.ListMapIslands() or {}
 	local islands = {}
 	for _, m in ipairs(models) do
+		local disabled
+		if m.Name == "StartIsle_SCENE" then
+			for _, d in ipairs(m:GetDescendants()) do
+				if d:GetAttribute("PoisonStationDisabled") then disabled = true break end
+			end
+		end
 		table.insert(islands, {
 			name = m.Name,
+			stationDisabled = disabled,
+			burntCrops = m:GetAttribute("BurntCrops"),
 			cf = serializeCFrame(m:GetPivot()),
 			cleared = m:GetAttribute("Cleared") == true,
 			guards = m:GetAttribute("BastionGuards"),
@@ -529,8 +542,9 @@ _G.RaftEconomyReady = function()
 	return true
 end
 
-local function restoreWorldData(player, world)
+local function restoreWorldData(player, world, flags)
 	if type(world) ~= "table" then return end
+	flags = flags or {}
 	local session = sessions[player]
 	restoreInBackground(player, function()
 		for _ = 1, 60 do
@@ -552,6 +566,8 @@ local function restoreWorldData(player, world)
 			local cf = deserializeCFrame(rec.cf) + delta
 			local ok, why, island = _G.SpawnIsland({
 				name = rec.name, cframe = cf, cleared = rec.cleared == true, keepAlive = rec.keep == true,
+				stationDisabled = rec.stationDisabled or flags.PlanStationDone,
+				burntCrops = rec.burntCrops, burns = flags.PlanOutpostBurns,
 				attrs = { MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
 					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep },
 			})
@@ -634,7 +650,7 @@ end
      жажда/голод/радиация/здоровье, час суток, ящики водолаза, еда на мангале.
      У владельца — всё; у гостя — только личное (флаги, экипировка, выживание). ]]
 -- TeamLives — жизни команды (DeathPenalty): без сейва перезаход возвращал бы все три
-local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "PoisonCoveScene",
+local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "StartIsleHuntDone", "PoisonCoveScene",
 	"CovePirateDead", "CoveCaptiveFreed",
 	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
 	"PlanConvoyDone", "PlanPlantationDone",
@@ -705,12 +721,20 @@ local function restoreExtras(player, e, isOwner)
 		if hum and s.health and s.health > 0 then hum.Health = math.min(hum.MaxHealth, s.health) end
 		if s.radiation and s.radiation > 0 and typeof(_G.SetRadiationLeft) == "function" then pcall(_G.SetRadiationLeft, player, s.radiation) end
 	end)
-	if not isOwner then
-		if type(e.crew) == "table" and typeof(_G.SurvivorCrewRestore) == "function" then
-			pcall(_G.SurvivorCrewRestore, player, e.crew)
-		end
-		return
+	if type(e.crew) == "table" then
+		-- Сверка назначений ждёт RaftSaveApplied, значит команда уже должна быть на месте.
+		restoreInBackground(player, function()
+			for _ = 1, 60 do
+				if not player.Parent then return end
+				if _G.SurvivorCrewRestore then return _G.SurvivorCrewRestore(player, e.crew) end
+				task.wait(0.5)
+			end
+			error("Команда не загрузилась")
+		end)
+	elseif isOwner and _G.SurvivorCrewRestore then
+		_G.SurvivorCrewRestore(player, {})
 	end
+	if not isOwner then return end
 	for k, v in pairs(e.wsFlags or {}) do pcall(function() workspace:SetAttribute(k, v) end) end
 	if _G.TeamLivesRestored then _G.TeamLivesRestored() end
 	if e.ammoCaseOpened then
@@ -738,10 +762,6 @@ local function restoreExtras(player, e, isOwner)
 	end
 	if type(e.merchantStory) == "table" and typeof(_G.MerchantStoryRestore) == "function" then
 		pcall(_G.MerchantStoryRestore, e.merchantStory)
-	end
-	-- старый сейв без команды → команда пустая (жителей выдаёт сюжет)
-	if isOwner and typeof(_G.SurvivorCrewRestore) == "function" then
-		pcall(_G.SurvivorCrewRestore, player, type(e.crew) == "table" and e.crew or {})
 	end
 	restoreInBackground(player, function()
 		task.wait(3)
@@ -987,7 +1007,13 @@ local function toolStateOf(tool)
 	local c = tool:FindFirstChild("Configs")
 	if c then
 		for _, v in ipairs(c:GetChildren()) do
-			if v:IsA("IntValue") or v:IsA("NumberValue") then rec.cfg[v.Name] = v.Value end
+			if v:IsA("IntValue") or v:IsA("NumberValue") then
+				rec.cfg[v.Name] = v.Value
+				if v:IsA("NumberValue") then
+					rec.numbers = rec.numbers or {}
+					rec.numbers[v.Name] = true
+				end
+			end
 		end
 	end
 	return rec
@@ -1007,22 +1033,27 @@ local function collectToolState(player)
 	end
 	return list
 end
-local function applyToolState(player, states)
+local function applyToolState(player, states, storage)
 	if type(states) ~= "table" then return 0 end
-	local bp = player:FindFirstChild("Backpack")
+	local bp = storage or player:FindFirstChild("Backpack")
 	if not bp then return 0 end
 	local used = {}
 	local n = 0
 	for _, rec in ipairs(states) do
 		for _, t in ipairs(bp:GetChildren()) do
-			if t:IsA("Tool") and not t:GetAttribute("StarterSalvage") and not used[t] and t.Name == rec.name then
+			if t:IsA("Tool") and (storage or not t:GetAttribute("StarterSalvage")) and not used[t] and t.Name == rec.name then
 				used[t] = true
+				if storage and rec.icon then t.TextureId = rec.icon end
 				for k, v in pairs(rec.attrs or {}) do pcall(function() t:SetAttribute(k, v) end) end
 				local c = t:FindFirstChild("Configs")
 				if not c and next(rec.cfg or {}) then c = Instance.new("Folder"); c.Name = "Configs"; c.Parent = t end
 				for k, v in pairs(rec.cfg or {}) do
 					local x = c:FindFirstChild(k)
-					if not x then x = Instance.new("IntValue"); x.Name = k; x.Parent = c end
+					if not x then
+						x = Instance.new(rec.numbers and rec.numbers[k] and "NumberValue" or "IntValue")
+						x.Name = k
+						x.Parent = c
+					end
 					x.Value = v
 				end
 				n += 1
@@ -1119,6 +1150,8 @@ end
 
 local function saveSnapshot(player, forcedSlot, session)
 	local isOwner = playerIsRaftOwner[player]
+	local quests = _G.ExportRunQuests(player)
+	if not quests then return false end
 	local slot = math.clamp(math.floor(autosaveSlot(player, tonumber(forcedSlot))), 1, RaftShared.MAX_SLOTS)
 	-- Гость мог войти раньше хозяина. До его входа sessionSlot ещё пуст.
 	if session.loadedSlot then
@@ -1130,6 +1163,8 @@ local function saveSnapshot(player, forcedSlot, session)
 		if not ownerId then return false end
 		local guestData = {
 			runId = session.runId,
+			quests = quests,
+			villagers = player:GetAttribute("Villagers"),
 			inventory = collectInventoryData(player),
 			tools = collectToolData(player),
 			toolsState = collectToolState(player),
@@ -1153,6 +1188,7 @@ local function saveSnapshot(player, forcedSlot, session)
 
 	local saveData = {
 		runId = session.runId,
+		quests = quests,
 		inventory = invData,
 		tools = toolData,
 		toolsState = collectToolState(player),
@@ -1491,6 +1527,19 @@ local function rebuildRaft(player, saveData)
 
 	local rs = ReplicatedStorage
 	local raftData = saveData.raft
+	if not _G.SetupDoor then
+		local doors = raftData.doors and #raftData.doors > 0
+		for _, rec in ipairs(raftData.placed or {}) do
+			if rec.attrs and rec.attrs.BuildType == "door" then doors = true break end
+		end
+		if doors then
+			for _ = 1, 100 do
+				if _G.SetupDoor then break end
+				task.wait(0.05)
+			end
+			if not _G.SetupDoor then warn("[RaftSave] DoorController не запустился") return false end
+		end
+	end
 
 	-- Always start from the map's initial raft position, even when loading a save.
 	-- We persist raft layout and objects, but not world drift position.
@@ -1543,7 +1592,6 @@ local function rebuildRaft(player, saveData)
 		end)
 		return ok and (delta * (scale or 1)) or Vector3.zero
 	end
-	local wallTemplate = AssetFind.find("Wood_wall")
 	local beamTemplate = AssetFind.find("beam")
 	-- ⚠️ СПИСКИ ИМЁН — КАК В BuildingSystem.
 	-- Здесь стояли ТОЛЬКО старые имена (wall_model_wood), хотя стройка давно
@@ -1631,6 +1679,7 @@ local function rebuildRaft(player, saveData)
 	local primary = raft.PrimaryPart
 
 	local function weldAndUnanchor(clone)
+		if clone:GetAttribute("BuildType") == "door" then return _G.SetupDoor(clone, raft) end
 		local linVel = primary.AssemblyLinearVelocity
 		local angVel = primary.AssemblyAngularVelocity
 		if clone:IsA("Model") then
@@ -1774,7 +1823,10 @@ local function rebuildRaft(player, saveData)
 		local placedN, missing = 0, {}
 		-- имена в мире отличаются от имён шаблонов: сеть переименована при
 		-- установке, стартовая клетка и построенная зовутся одинаково
-		local function templateFor(name)
+		local function templateFor(name, attrs)
+			if name == "SmallContainer" then return AssetFind.find(attrs and attrs.ModelName or "Container_empty", "Container_empty") end
+			if name == "PlasticContainer" then return AssetFind.find("plastic_container") end
+			if attrs and attrs.BuildType == "door" then return AssetFind.find(name) or doorTemplate end
 			if name == "PressedClay" then return require(game:GetService("ReplicatedStorage").OceanGear.ClayPress).model() end
 			if name == "Wet_Brick" or name == "Dry_Brick" then
 				return require(game:GetService("ReplicatedStorage").Bricks).model(name == "Dry_Brick")
@@ -1837,6 +1889,7 @@ local function rebuildRaft(player, saveData)
 		for _, rec in ipairs(raftData.placed) do
 			-- Old saves included the positions of both retired starter buildings.
 			if Guard.retired(rec.name) then continue end
+			if rec.attrs and rec.attrs.BuildType == "wall" and raftData.walls and #raftData.walls > 0 then continue end
 			if type(rec.name) == "string" and not rec.fixed and isDuplicate(rec) then
 				dupes += 1
 				continue
@@ -1845,8 +1898,9 @@ local function rebuildRaft(player, saveData)
 				if moveFixed(rec) then placedN += 1 else missing[#missing + 1] = tostring(rec.name) .. "(карта)" end
 				continue
 			end
-			local template = type(rec.name) == "string" and templateFor(rec.name) or nil
+			local template = type(rec.name) == "string" and templateFor(rec.name, rec.attrs) or nil
 			if not template then
+				if rec.storedTools or rec.name == "SmallContainer" or rec.name == "PlasticContainer" then return false end
 				missing[#missing + 1] = tostring(rec.name)
 			else
 				local clone = template:Clone()
@@ -1880,6 +1934,12 @@ local function rebuildRaft(player, saveData)
 				else
 					clone.CFrame = worldCF
 				end
+				local container = rec.name == "SmallContainer" or rec.name == "PlasticContainer"
+				if container then
+					-- Скрытые рукоятки не должны привариться к плоту.
+					weldAndUnanchor(clone)
+					if not restoreStoredTools(clone, rec) then return false end
+				end
 				clone.Parent = raft
 				do -- факт: где опорная деталь оказалась (в тех же осях, что при сборе)
 					local ref = (type(rec.rp) == "string" and clone:IsA("Model")) and byPath(clone, rec.rp) or refPartByIndex(clone, rec.ri or 1)
@@ -1892,7 +1952,7 @@ local function rebuildRaft(player, saveData)
 							:format(rec.name, tostring(rec.rp), want.X, want.Y, want.Z, math.deg(wx), math.deg(wy), math.deg(wz), got.X, got.Y, got.Z, math.deg(gx), math.deg(gy), math.deg(gz)))
 					end
 				end
-				weldAndUnanchor(clone)
+				if not container then weldAndUnanchor(clone) end
 				placedN += 1
 			end
 		end
@@ -1906,7 +1966,7 @@ local function rebuildRaft(player, saveData)
 		end
 		-- сеточный путь ниже — только для старых сейвов: здесь всё уже стоит
 		raftData.floors, raftData.beams, raftData.wallPanels, raftData.wallArches = nil, nil, nil, nil
-		raftData.edgeWalls, raftData.doors, raftData.walls, raftData.objects = nil, nil, nil, nil
+		raftData.edgeWalls, raftData.doors, raftData.objects = nil, nil, nil
 	end
 
 	-- Place floors (skip origin 0,0 which already exists)
@@ -1988,6 +2048,19 @@ local function rebuildRaft(player, saveData)
 			a1, b1, a2, b2 = a2, b2, a1, b1
 		end
 		return string.format("%.1f_%.1f_%.1f_%.1f", a1, b1, a2, b2)
+	end
+
+	-- Старая сторона клетки → тот же пролёт, что у превью стройки.
+	if raftData.walls and #raftData.walls > 0 then
+		if not wallPanelTemplate then return false end
+		raftData.wallPanels = raftData.wallPanels or {}
+		for _, w in ipairs(raftData.walls) do
+			local x, z = w.gx - 0.5, w.gz - 0.5
+			if w.side == 0 then z += 1 elseif w.side == 3 then x += 1 end
+			local alongX = w.side == 0 or w.side == 1
+			table.insert(raftData.wallPanels, { cx1 = x, cz1 = z,
+				cx2 = alongX and x + 1 or x, cz2 = alongX and z or z + 1 })
+		end
 	end
 
 	-- Place wall panels
@@ -2107,13 +2180,7 @@ local function rebuildRaft(player, saveData)
 			clone:SetAttribute("BeamCZ2", dr.cz2)
 			if clone:IsA("Model") then clone:PivotTo(WallDefs.pivotForCentre(clone, dCF)) else clone.CFrame = dCF end
 			clone.Parent = raft
-			-- Route through DoorController so the restored door uses a
-			-- Motor6D hinge instead of being rigidly welded.
-			if _G.SetupDoor then
-				_G.SetupDoor(clone, raft)
-			else
-				weldAndUnanchor(clone)
-			end
+			weldAndUnanchor(clone)
 		end
 	end
 
@@ -2213,12 +2280,12 @@ local function restoreInventory(player, saveData)
 end
 
 -- ─── Restore tools ───
-local function restoreTools(player, saveData)
+local function restoreTools(player, saveData, storage)
 	if not saveData then return end
 	ToolSave.migrate(saveData)
 	if not saveData.tools or #saveData.tools == 0 then return true end
 
-	local backpack = player:FindFirstChild("Backpack")
+	local backpack = storage or player:FindFirstChild("Backpack")
 	if not backpack then return false end
 
 	-- Tools cloned from ReplicatedStorage templates
@@ -2268,7 +2335,7 @@ local function restoreTools(player, saveData)
 			local tool = makePlaceholderTool(toolName, placeableWeaponIcons[toolName])
 			tool.Parent = backpack
 			print("[RaftSave] Restored placeable weapon tool: " .. toolName)
-		elseif cloneableTools[toolName] then
+		elseif cloneableTools[toolName] and not storage then
 			local template = AssetFind.find(toolName)
 			if template then
 				local clone = template:Clone()
@@ -2300,20 +2367,67 @@ local function restoreTools(player, saveData)
 			local template = AssetFind.find(toolName)
 			if template and template:IsA("Tool") then
 				local clone = template:Clone()
+				if toolName == "Harpoon" then clone:SetAttribute("Out", nil) end
+				-- AssetFind ищет без учёта регистра, а состояние сверяется по имени.
+				if storage then clone.Name = toolName end
 				clone.Parent = backpack
 				print("[RaftSave] Restored unknown tool: " .. toolName)
-			elseif template then
+			elseif template or storage then
 				local tool = makePlaceholderTool(toolName, nil)
 				tool.Parent = backpack
-				warn("[RaftSave] Шаблон '" .. toolName .. "' — не Tool (" .. template.ClassName .. "), выдал пустой размещаемый тул")
+				warn("[RaftSave] Нет шаблона Tool для " .. toolName .. ", восстановлен предмет с ручкой")
 			else
 				warn("[RaftSave] Could not restore tool: " .. toolName)
 			end
 		end
 	end
 
-	local applied = applyToolState(player, saveData.toolsState)
+	local applied = applyToolState(player, saveData.toolsState, storage)
+	if storage then return applied == #saveData.tools end
 	print("[RaftSave] Restored " .. #saveData.tools .. " tools for " .. player.Name .. " (состояние применено к " .. applied .. ")")
+	return true
+end
+
+collectStoredTools = function(container)
+	local folder = container:FindFirstChild("StoredTools")
+	if not folder then return nil end
+	local states = {}
+	for _, tool in ipairs(folder:GetChildren()) do
+		if tool:IsA("Tool") then
+			local rec = toolStateOf(tool)
+			rec.attrs.ChestHidden = nil
+			rec.icon = tool.TextureId
+			table.insert(states, rec)
+		end
+	end
+	return states
+end
+
+restoreStoredTools = function(container, rec)
+	local states = rec.storedTools
+	local legacy = {}
+	for i = 1, (container.Name == "SmallContainer" and 6 or 9) do
+		local slot = "Slot" .. i
+		local name = container:GetAttribute(slot .. "_Name")
+		if container:GetAttribute(slot .. "_Kind") == "tool" and name and name ~= "" then
+			if name == "Machete" then container:SetAttribute(slot .. "_Name", "Harpoon") end
+			-- В старом формате остались только имена и количество в ячейках.
+			if not states then
+				-- Странное число не повод отказать во всём сохранении.
+				local count = math.clamp(math.floor(tonumber(container:GetAttribute(slot .. "_Count")) or 0), 0, 30)
+				for _ = 1, count do table.insert(legacy, { name = name }) end
+			end
+		end
+	end
+	states = states or legacy
+	if #states == 0 then return true end
+	local folder = Instance.new("Folder")
+	folder.Name = "StoredTools"
+	local names = {}
+	for i, state in ipairs(states) do names[i] = state.name end
+	if not restoreTools(container, { tools = names, toolsState = states }, folder) then return false end
+	for _, tool in ipairs(folder:GetChildren()) do ToolSave.hide(tool) end
+	folder.Parent = container
 	return true
 end
 
@@ -2345,7 +2459,7 @@ local function restoreShared(worldOwner, session, saveData)
 			return
 		end
 		-- Гость может первым получить ответ. Мир всё равно принадлежит капитану.
-		if saveData.world then restoreWorldData(worldOwner, saveData.world) end
+		if saveData.world then restoreWorldData(worldOwner, saveData.world, saveData.extra and saveData.extra.wsFlags) end
 
 		-- Восстановление статуса монолита — серверно-общее, ОДИН раз на
 		-- сервер. Монолит и DiverShop поднимаются асинхронно, поэтому
@@ -2401,6 +2515,12 @@ local function tryGuestWorld(player, ownerId, slot)
 end
 
 local function restoreItems(player, session, data, isOwner)
+	if session.questKey then
+		local key = session.questKey .. ":" .. (data and data.runId or "")
+		if not _G.RestoreRunQuests(player, data, key) then session.failed = true return end
+		if sessions[player] ~= session or not player.Parent then return end
+	end
+	if not data then return end
 	if data.tools and #data.tools > 0 and not player:FindFirstChild("Backpack") then
 		if not player:WaitForChild("Backpack", 10) then session.failed = true return end
 	end
@@ -2408,11 +2528,15 @@ local function restoreItems(player, session, data, isOwner)
 	if not restoreInventory(player, data) then session.failed = true end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not restoreTools(player, data) then session.failed = true end
+	if not isOwner and data.villagers ~= nil then player:SetAttribute("Villagers", data.villagers) end
 	-- Только для старого слота без флага берём квест хозяина плота.
-	local flags = type(data.extra) == "table" and data.extra.wsFlags
-	if isOwner and (type(flags) ~= "table" or flags.PlanOutpostCleared == nil) and _G.GetQuestState then
+	local flags = data.extra and data.extra.wsFlags or {}
+	if isOwner and (flags.PlanOutpostCleared == nil or flags.StartIsleScene and flags.StartIsleHuntDone == nil) and _G.GetQuestState then
 		local ok, s = pcall(_G.GetQuestState, player)
-		if ok and s and s.permanentlyCompleted.outpost_burn then workspace:SetAttribute("PlanOutpostCleared", true) end
+		if ok and s then
+			if flags.PlanOutpostCleared == nil and s.permanentlyCompleted.outpost_burn then workspace:SetAttribute("PlanOutpostCleared", true) end
+			if flags.StartIsleHuntDone == nil and s.permanentlyCompleted.startisle_cow then workspace:SetAttribute("StartIsleHuntDone", true) end
+		end
 	end
 	restoreExtras(player, data.extra, isOwner)
 	if not isOwner and data.hasBackpack then restoreBackpack(player, data) end
@@ -2434,9 +2558,8 @@ local function restoreGuest(player, ownerId, slot, sameSession)
 	task.wait(1)
 	if sessions[player] ~= session or not player.Parent then return end
 	local data = readSnapshot(player, session, guestKey(player.UserId, ownerId, slot))
-	if data and (not sameSession or data.session == SESSION_ID) and Guard.matches(data, session.savedRunId) then
-		restoreItems(player, session, data, false)
-	end
+	if data and ((sameSession and data.session ~= SESSION_ID) or not Guard.matches(data, session.savedRunId)) then data = nil end
+	if not session.failed then restoreItems(player, session, data, false) end
 	if sessions[player] == session and player.Parent and not session.failed then
 		player:SetAttribute("LoadingGuestItems", nil)
 	end
@@ -2623,13 +2746,14 @@ local function initPlayer(player)
 	end
 
 	-- При раннем входе менеджер инвентаря может ещё запускаться.
-	while player.Parent and not _G.GetInventory do task.wait() end
+	while player.Parent and (not _G.GetInventory or not _G.RestoreRunQuests) do task.wait() end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not isOwner then
 		local slot = session.loadedSlot or autosaveSlot(player, RaftShared.AUTO_SLOT)
 		-- Своя кнопка гостя пишет в прочитанный слот. При общем ручном
 		-- сохранении новой игры капитан явно передаёт номер своего слота.
 		playerActiveSlot[player] = slot
+		session.questKey = guestKey(player.UserId, playerSaveOwner[player], slot)
 		if load then
 			local ownerId = playerSaveOwner[player]
 			local key = RaftShared.slotKey(ownerId, slot)
@@ -2640,8 +2764,9 @@ local function initPlayer(player)
 			session.runId = session.savedRunId or SESSION_ID
 		end
 		if not session.failed then restoreGuest(player, playerSaveOwner[player], slot, not load) end
-	elseif saveData then
-		task.wait(1)
+	elseif not session.failed then
+		session.questKey = RaftShared.slotKey(player.UserId, saveSlot)
+		if saveData then task.wait(1) end
 		if sessions[player] ~= session or not player.Parent then return end
 		restoreItems(player, session, saveData, true)
 	end

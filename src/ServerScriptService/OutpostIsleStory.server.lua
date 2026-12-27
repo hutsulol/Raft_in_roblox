@@ -598,7 +598,7 @@ local function adoptSavedIsland()
 			holdReleased = true
 			meetArmed = true
 		else
-			cropTotal = #crops(m)
+			cropTotal = m:GetAttribute("OutpostCropTotal") or #crops(m)
 			if cropTotal > 0 then m:SetAttribute("ClearHold", true) end
 		end
 		questAnnounced = true
