@@ -24,11 +24,9 @@ local UserInputService      = game:GetService("UserInputService")
 local ContextActionService  = game:GetService("ContextActionService")
 
 local player    = Players.LocalPlayer
-local mouse     = player:GetMouse()
-local camera    = workspace.CurrentCamera
 local playerGui = player:WaitForChild("PlayerGui")
--- телефон это или нет — от этого зависит, откуда брать точку клика
-local Hud       = require(ReplicatedStorage:WaitForChild("HudScale"))
+local GamepadInput = require(ReplicatedStorage:WaitForChild("GamepadInput"))
+local Target = require(ReplicatedStorage:WaitForChild("PlanterTarget"))
 
 local gardenActionEvent = ReplicatedStorage:WaitForChild("GardenAction", 10)
 if not gardenActionEvent then
@@ -36,14 +34,10 @@ if not gardenActionEvent then
 	return
 end
 
-local PLANTER_NAME = "Raft_planter"
-local REACH        = 14
 local RAY_DIST     = 250
 
 local CROP_RU = { Potato = "картофель", Beet = "свёкла" }
 local CROP_GROWN_RU = { Potato = "вырос", Beet = "выросла" }
-
-local hoverPlanter
 
 -- ─── Статус-строка над хотбаром ───
 -- Один в один как у мангала: без подложки, только текст с чёрным контуром,
@@ -54,6 +48,16 @@ gui.ResetOnSpawn = false
 gui.DisplayOrder = 8
 gui.Enabled = false
 gui.Parent = playerGui
+
+-- Золотой контур квеста указывает дорогу. Зелёный показывает цель нажатия.
+local hover = Instance.new("Highlight")
+hover.Name = "PlanterHover"
+hover.DepthMode = Enum.HighlightDepthMode.Occluded
+hover.FillColor = Color3.fromRGB(100, 255, 155)
+hover.FillTransparency = 0.65
+hover.OutlineColor = Color3.fromRGB(160, 255, 190)
+hover.Enabled = false
+hover.Parent = gui
 
 local label = Instance.new("TextLabel")
 label.AnchorPoint = Vector2.new(0.5, 1)
@@ -98,12 +102,11 @@ local CURSOR_WATER_ASSET = "rbxassetid://90418580631248"
 -- на сорока пикселях сливались в пятно.
 local CURSOR_WATER_SIZE  = 58
 
--- Отдельный ScreenGui с IgnoreGuiInset = false: так его (0, 0) совпадает с
--- mouse.X / mouse.Y точь-в-точь, и полоса сверху не сдвигает иконку.
+-- Лейка и луч используют одну точку GetMouseLocation без вычитания верхней панели.
 local cursorGui = Instance.new("ScreenGui")
 cursorGui.Name = "PlanterCursor"
 cursorGui.DisplayOrder = 1000
-cursorGui.IgnoreGuiInset = false
+cursorGui.IgnoreGuiInset = true
 cursorGui.ResetOnSpawn = false
 cursorGui.Parent = playerGui
 
@@ -119,8 +122,8 @@ waterCursor.ZIndex = 100
 waterCursor.Parent = cursorGui
 
 local waterCursorOn = false
-local function showWaterCursor(show)
-	waterCursor.Position = UDim2.fromOffset(mouse.X, mouse.Y)
+local function showWaterCursor(show, point)
+	if show then waterCursor.Position = UDim2.fromOffset(point.X, point.Y) end
 	if show == waterCursorOn then return end
 	waterCursorOn = show
 	-- ⚠️ MouseIconEnabled ТРОГАЕМ ТОЛЬКО НА ПЕРЕКЛЮЧЕНИИ.
@@ -144,197 +147,97 @@ local function setHint(text, color)
 end
 
 -- ─── Грядка под точкой экрана ───
---[[ ⚠️ ДВА СПОСОБА ОТСЧЁТА, И ПУТАТЬ ИХ НЕЛЬЗЯ.
-     У курсора координаты ВИДОВЫЕ: полоса Roblox сверху из них уже вычтена.
-     У касания — ЭКРАННЫЕ, вместе с этой полосой. Разница около сорока пикселей,
-     и если мерить палец видовой меркой, луч уходит выше пальца — по маленькой
-     грядке это гарантированный промах при внешне точном тапе. ]]
-local function planterAtPoint(x, y, fromScreen)
-	local ray = fromScreen and camera:ScreenPointToRay(x, y)
-		or camera:ViewportPointToRay(x, y)
+-- GetMouseLocation и TouchTapInWorld дают координаты от края экрана.
+-- Mouse.X/Y уже учитывают отступ GUI: с ViewportPointToRay луч уходил выше.
+local function aimPoint(camera, pad)
+	if pad then return camera.ViewportSize / 2 end
+	return UserInputService:GetMouseLocation()
+end
+
+local function planterAtPoint(camera, point)
+	local ray = camera:ViewportPointToRay(point.X, point.Y)
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
-	-- Список без дыр: nil на первом месте обнуляет весь фильтр, и луч упирался
-	-- бы в модель предмета в руках (на этом уже обжигались с мангалом).
-	local ignore = {}
-	if player.Character then table.insert(ignore, player.Character) end
-	params.FilterDescendantsInstances = ignore
-
-	local res = workspace:Raycast(ray.Origin, ray.Direction * RAY_DIST, params)
-	if not res or not res.Instance then return nil end
-
-	local inst = res.Instance
-	while inst and inst ~= workspace do
-		if inst:IsA("Model")
-			and (inst.Name == PLANTER_NAME or inst:GetAttribute("IsPlanter")) then
-			-- призрак установки носит то же имя, но грядкой ещё не является
-			if inst:GetAttribute("PlacementGhost") then return nil end
-			return inst
-		end
-		inst = inst.Parent
-	end
-	return nil
-end
-
--- Прежнее имя: грядка под курсором. Мышь отдаёт видовые координаты.
-local function planterUnderMouse()
-	return planterAtPoint(mouse.X, mouse.Y, false)
-end
-
-local function inReach(planter)
 	local char = player.Character
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp then return false end
-	-- Расстояние до ДЕТАЛИ, а не до Model:GetPivot(): пивот модели не едет
-	-- вместе с плотом, и грядка под носом считалась бы далёкой.
-	local base = planter:FindFirstChild("Base") or planter:FindFirstChildWhichIsA("BasePart", true)
-	if not base then return false end
-	return (hrp.Position - base.Position).Magnitude <= REACH
+	if char then params.FilterDescendantsInstances = { char } end
+	local hit = workspace:Raycast(ray.Origin, ray.Direction * RAY_DIST, params)
+	local planter = Target.fromHit(hit and hit.Instance, workspace)
+	if not planter then return nil, false end
+	return planter, Target.inReach(planter, char and char:FindFirstChild("HumanoidRootPart"))
 end
 
 -- ─── Что писать ───
-local function hintFor(planter)
-	local watered = planter:GetAttribute("Watered")
-	local crop    = planter:GetAttribute("Crop")
-	local ripe    = planter:GetAttribute("Ripe")
-
-	if crop and ripe then
+local function hintFor(planter, intent)
+	if intent == "harvest" then
 		return "Плод вырос! Можно собирать", COLOR_READY
 	end
-	if not watered then
+	if intent == "water" then
 		return "Полейте грядку водой", COLOR_NEED
 	end
-	if not crop then
+	if intent == "plant" then
 		return "Посадите что-то в грядку", COLOR_NEED
 	end
+	local crop = planter:GetAttribute("Crop")
 	local name = CROP_RU[crop] or crop
 	local grown = CROP_GROWN_RU[crop] or "вырос"
 	return ("Подождите, %s ещё не %s"):format(name, grown), COLOR_WAIT
 end
 
--- Что произойдёт по клику. Порядок ТОТ ЖЕ, что у сервера (PlanterInteract):
--- спелое собираем, сухое поливаем, пустое засаживаем. Держать одинаковым — из
--- этого порядка растёт и текст подсказки, и курсор, и намерение в запросе.
-local function intentFor(planter)
-	if planter:GetAttribute("Crop") and planter:GetAttribute("Ripe") then return "harvest" end
-	if not planter:GetAttribute("Watered") then return "water" end
-	if not planter:GetAttribute("Crop") then return "plant" end
-	return nil   -- растёт: делать нечего
-end
-
 -- ─── Действие ───
--- Один путь на все способы ввода: клик мышью, тап пальцем и клавиша E шлют
--- ровно одно и то же. Сервер сам решает, что означает нажатие в текущем
--- состоянии — полить, посадить или собрать.
--- ДИАГНОСТИКА: почему клик по грядке «не сработал». Отказов ровно три, и снаружи
--- они выглядят одинаково — ничего не произошло. Печатаем не чаще раза в секунду,
--- чтобы не залить вывод. Убрать, когда вопрос закроется.
-local ACT_DEBUG = true
-local lastSaidAt = 0
-local function sayOnce(msg)
-	if not ACT_DEBUG then return end
-	local now = os.clock()
-	if now - lastSaidAt < 1 then return end
-	lastSaidAt = now
-	print("[Грядка] " .. msg)
-end
+local lastActAt = -math.huge
+local tapPoint, tapUntil = nil, 0
 
-local lastActAt = 0
-local function act()
-	if not hoverPlanter then
-		sayOnce("клик мимо: под курсором грядки нет или до неё дальше "
-			.. REACH .. " студов")
-		return false
-	end
-	local now = os.clock()
-	if now - lastActAt < 0.25 then
-		sayOnce("клик проглочен дебаунсом (прошлое действие было < 0.25 с назад)")
-		return true -- защита от двойного срабатывания
-	end
-	lastActAt = now
-	-- ⚠️ ГОВОРИМ, ЗА ЧЕМ ПРИШЛИ. Сервер сверит намерение с настоящим состоянием и
-	-- сделает только это. Иначе клик, который игрок считал поливом уже политой
-	-- грядки, молча сажал семечко — см. PlanterService.PlanterInteract.
-	local intent = intentFor(hoverPlanter)
-	gardenActionEvent:FireServer("planterAct", hoverPlanter, intent)
-	sayOnce(("действие отправлено: %s (намерение: %s)")
-		:format(hoverPlanter:GetFullName(), intent or "—"))
-	return true
-end
-
--- Перехват ЛКМ раньше тула: с картошкой в руках клик — это Tool.Activated,
--- то есть «съесть». Тот же приём, что и у мангала.
-local CLICK_ACTION = "PlanterClick"
-local clickBound = false
-
-local function onClick(_, inputState, inputObj)
-	if inputState ~= Enum.UserInputState.Begin then
-		return Enum.ContextActionResult.Pass
-	end
-
-	--[[ ⚠️ ПАЛЕЦ САМ НАЗЫВАЕТ ЦЕЛЬ, А КУРСОР ЕЁ НЕ ЗНАЕТ.
-	     Вся эта система построена на «что под курсором»: каждый кадр из точки
-	     мыши пускается луч, найденная грядка запоминается, и по ней потом
-	     работает клик. На телефоне курсора нет вовсе — Mouse.X/Y там показывают
-	     место ПОСЛЕДНЕГО касания, то есть куда угодно: на джойстик, на кнопку
-	     камеры, на прошлый тап. Грядка под этой точкой не находилась, привязка
-	     клика даже не включалась, и тап честно не делал ничего.
-	     Касание же приносит свою точку с собой. Считаем цель прямо из неё — и
-	     заодно чиним промах по вертикали: у касания координаты экранные, а не
-	     видовые (см. planterAtPoint). ]]
-	if inputObj and inputObj.UserInputType == Enum.UserInputType.Touch then
-		local p = planterAtPoint(inputObj.Position.X, inputObj.Position.Y, true)
-		if p and inReach(p) then
-			hoverPlanter = p
-			setHint(hintFor(p))
-		else
-			-- тап мимо: старую цель забываем, иначе сработает прошлая грядка
-			hoverPlanter = nil
+local function click(camera, point)
+	-- Цель проверяем заново даже до первого RenderStepped и при быстром переводе
+	-- курсора. Любое попадание в грядку исключает еду, даже издалека и при росте.
+	local planter, reachable = planterAtPoint(camera, point)
+	local char = player.Character
+	local tool = char and char:FindFirstChildWhichIsA("Tool")
+	local seed = tool and tool.ManualActivationOnly and tool:GetAttribute("FoodResource")
+	-- Далёкая грядка гасит клик только семени: удар и бросок оружием должны пройти.
+	if planter and (reachable or seed) then
+		local intent = Target.intent(planter)
+		local now = os.clock()
+		if reachable and intent and now - lastActAt >= 0.25 then
+			lastActAt = now
+			gardenActionEvent:FireServer("planterAct", planter, intent)
 		end
+		return Enum.ContextActionResult.Sink
 	end
 
-	if act() then return Enum.ContextActionResult.Sink end
+	-- Только семена FoodSystem требуют ручной активации. Само поедание,
+	-- включая проверку мангала и списание предмета, осталось на сервере.
+	if seed then
+		tool:Activate()
+		tool:Deactivate()
+		return Enum.ContextActionResult.Sink
+	end
 	return Enum.ContextActionResult.Pass
 end
 
-local function setClickBound(on)
-	--[[ ⚠️ НА ТЕЛЕФОНЕ ПРИВЯЗКА ЖИВЁТ ВСЕГДА.
-	     Здесь она включалась только при наведении — а наведения на телефоне не
-	     бывает (см. onClick). Получался замкнутый круг: пока не навёл — не
-	     ловим тап, а навести нечем. Держим её постоянно: обработчик всё равно
-	     возвращает Pass, когда тап пришёлся мимо грядки, и чужому вводу не
-	     мешает. ]]
-	if Hud.isPhone() then on = true end
-	if on == clickBound then return end
-	clickBound = on
-	if on then
-		ContextActionService:BindActionAtPriority(
-			CLICK_ACTION, onClick, false,
-			Enum.ContextActionPriority.High.Value + 1,
-			Enum.UserInputType.MouseButton1,
-			Enum.UserInputType.Touch)
-	else
-		ContextActionService:UnbindAction(CLICK_ACTION)
-	end
-end
+-- Привязка постоянная, ниже перехвата мангала. Не ждём кадра с наведением.
+ContextActionService:BindActionAtPriority("PlanterClick", function(_, state, input)
+	if state ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
+	local camera = workspace.CurrentCamera
+	if not camera then return Enum.ContextActionResult.Pass end
+	return click(camera, aimPoint(camera, input.KeyCode == Enum.KeyCode.ButtonR2))
+end, false, Enum.ContextActionPriority.High.Value,
+	Enum.UserInputType.MouseButton1, Enum.KeyCode.ButtonR2)
 
--- ⚠️ ОДИН ВХОД, БЕЗ ЗАПАСНЫХ.
--- Здесь висели ещё два пути: mouse.Button1Down «на всякий случай» и клавиша E.
--- Дебаунс в act() спасал только от срабатываний в одном кадре, а клавиша и клик
--- разнесены во времени — сервер получал ДВА planterAct подряд и делал два шага
--- сразу: полил и тут же посадил. Со стороны это выглядело как «квест на свёклу
--- закрылся на поливе»: посадка проходила тем же нажатием, незаметно для игрока.
--- Привязка выше принимает и мышь, и палец — этого достаточно на обеих платформах.
+-- Один завершённый тап в мире. Не едим при движении камеры или нажатии на HUD.
+UserInputService.TouchTapInWorld:Connect(function(point, processed)
+	local camera = workspace.CurrentCamera
+	if processed or not camera then return end
+	tapPoint, tapUntil = point, os.clock() + 1
+	click(camera, point)
+end)
 
 -- ⚠️ ЛЕЙКА ПОКАЗЫВАЕТСЯ, ТОЛЬКО КОГДА ПОЛИВ ДЕЙСТВИТЕЛЬНО СЛУЧИТСЯ.
 -- Курсор обещает действие, поэтому условия ровно те же, что проверяет сервер
 -- (PlanterService.PlanterInteract): земля сухая И в руках сосуд с ЧИСТОЙ водой.
 -- Иначе иконка звала бы поливать грядку пустой кружкой — клик не сделал бы
 -- ничего, кроме сообщения «набери чистую воду».
-local function wouldWater(planter)
-	if planter:GetAttribute("Watered") then return false end
-	-- спелое собирают, а не поливают: сбор идёт первым и у сервера
-	if planter:GetAttribute("Crop") and planter:GetAttribute("Ripe") then return false end
+local function holdsFreshWater()
 	local char = player.Character
 	local tool = char and char:FindFirstChildWhichIsA("Tool")
 	return tool ~= nil and tool:GetAttribute("CupState") == "fresh"
@@ -342,17 +245,29 @@ end
 
 -- ─── Каждый кадр ───
 RunService.RenderStepped:Connect(function()
-	local planter = planterUnderMouse()
-	if not planter or not inReach(planter) then
-		hoverPlanter = nil
+	local camera = workspace.CurrentCamera
+	local pad = GamepadInput.active()
+	local touch = UserInputService:GetLastInputType() == Enum.UserInputType.Touch
+	local point
+	if camera then
+		if touch then
+			if os.clock() < tapUntil then point = tapPoint end
+		else
+			point = aimPoint(camera, pad)
+		end
+	end
+
+	local planter, reachable
+	if point then planter, reachable = planterAtPoint(camera, point) end
+	hover.Adornee = reachable and planter or nil
+	hover.Enabled = hover.Adornee ~= nil
+	if not reachable then
 		setHint(nil)
-		setClickBound(false)
 		showWaterCursor(false)
 		return
 	end
 
-	hoverPlanter = planter
-	setHint(hintFor(planter))
-	setClickBound(true)
-	showWaterCursor(wouldWater(planter))
+	local intent = Target.intent(planter)
+	setHint(hintFor(planter, intent))
+	showWaterCursor(not touch and not pad and intent == "water" and holdsFreshWater(), point)
 end)

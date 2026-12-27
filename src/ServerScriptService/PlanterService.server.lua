@@ -33,9 +33,9 @@ local BASE_NAME     = "Base"
 local CROP_NAME     = "Crop"
 local TICK          = 1     -- шаг цикла роста, секунды
 local WATER_DRY     = 90    -- через сколько политая грядка высыхает
-local REACH         = 14
 
 local Defs = require(ReplicatedStorage:WaitForChild("CropDefs"))
+local Target = require(ReplicatedStorage:WaitForChild("PlanterTarget"))
 local RaftShake = require(ReplicatedStorage:WaitForChild("RaftShake"))
 
 -- ═══════════════════════════════════════════════════════════════════
@@ -286,11 +286,7 @@ local function isRipe(st)
 end
 
 -- ─── Визуал ───
-local function findBase(planter)
-	return planter:FindFirstChild(BASE_NAME)
-		or planter:FindFirstChildWhichIsA("MeshPart")
-		or planter:FindFirstChildWhichIsA("BasePart")
-end
+local findBase = Target.findBase
 
 -- Земля: сухая ↔ политая. Геометрия у обоих мешей одинаковая, отличается только
 -- развёртка, поэтому подменяем МЕШ, а не текстуру.
@@ -355,7 +351,10 @@ local function applyCropRaw(planter, cropName, stageIndex)
 	local crop = planter:FindFirstChild(CROP_NAME)
 
 	if not cropName then
-		if crop then crop.Transparency = 1 end
+		if crop then
+			crop.Transparency = 1
+			crop.CanQuery = false
+		end
 		return
 	end
 
@@ -377,10 +376,8 @@ local function applyCropRaw(planter, cropName, stageIndex)
 		-- незаякоренный меш просто упадёт в воду.
 		crop.Anchored = false
 		crop.Massless = true
-		-- Растение — ДЕКОР. Коллизию и взаимодействие держит база, иначе сквозь
-		-- ботву нельзя было бы пройти, а промпт ловился бы через раз.
+		-- Сквозь ботву можно пройти, но на видимый урожай тоже можно навести луч.
 		crop.CanCollide = false
-		crop.CanQuery = false
 		crop.CanTouch = false
 		crop.Parent = planter
 
@@ -389,6 +386,7 @@ local function applyCropRaw(planter, cropName, stageIndex)
 		weld.Parent = crop
 	end
 	crop.Transparency = 0
+	crop.CanQuery = true
 
 	-- ⚠️ ВЫРАВНИВАНИЕ ЧЕРЕЗ Offset, А НЕ ПРОСТЫМ РАВЕНСТВОМ CFrame.
 	-- У MeshPart пивот в центре bbox, а у базы и у стадий bbox разные —
@@ -425,7 +423,7 @@ end
 -- Кнопка «E» над грядкой не работает на телефоне и дублировала то, что и так
 -- видно по модели. Вместо неё клиент (PlanterInteract.client) сам смотрит на
 -- грядку, пишет статус над хотбаром и ловит нажатие — и клик мышью, и тап
--- пальцем, и клавишу E.
+-- пальцем, и курок R2.
 --
 -- Клиенту нужно знать состояние, поэтому публикуем его АТРИБУТАМИ: они
 -- реплицируются сами, без единого лишнего ремоута, и их видно в Explorer при
@@ -452,6 +450,7 @@ local function register(planter)
 	-- замораживает ВСЮ сборку, и плот переставал плыть сразу после установки
 	-- грядки. Держит её сварка, поставленная при размещении.
 	base.CanCollide = true
+	base.CanQuery = true
 	base.Massless = true
 
 	-- Старый ProximityPrompt из шаблона или из прошлых версий сносим: теперь
@@ -592,12 +591,10 @@ function PlanterInteract(planter, player, intent)
 		-- СНАЧАЛА СМОТРИМ В РУКИ. На телефоне игрок достаёт картошку и тапает по
 		-- грядке — сажаться должно именно то, что он держит, а не первое
 		-- попавшееся из инвентаря.
-		local pick
-		for name, def in pairs(Defs) do
-			if def.seed == heldKey then pick = name break end
-		end
+		local pick = Target.cropForSeed(Defs, heldKey)
 
 		if pick then
+			if held:GetAttribute("Consumed") or held:GetAttribute("Refunded") then return end
 			-- Тул «одолжен» из стака, поэтому вернуть его в инвентарь нельзя:
 			-- помечаем съеденным, иначе FoodSystem вернёт единицу обратно и
 			-- посадка выйдет бесплатной.
@@ -641,7 +638,7 @@ function PlanterInteract(planter, player, intent)
 	-- 4. Растёт и полито — делать нечего, статус на экране это уже говорит.
 end
 
--- Клиент шлёт сюда и клик, и тап, и E — все три пути одинаковые.
+-- Клиент шлёт сюда и клик, и тап, и R2 — все три пути одинаковые.
 gardenActionEvent.OnServerEvent:Connect(function(player, action, target, intent)
 	if action ~= "planterAct" then return end
 	if typeof(target) ~= "Instance" then return end
@@ -654,9 +651,7 @@ gardenActionEvent.OnServerEvent:Connect(function(player, action, target, intent)
 
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	local base = findBase(target)
-	if not hrp or not base then return end
-	if (hrp.Position - base.Position).Magnitude > REACH then return end
+	if not Target.inReach(target, hrp) then return end
 
 	PlanterInteract(target, player, intent)
 end)
@@ -716,10 +711,7 @@ task.spawn(function()
 end)
 
 -- ─── Подхват грядок в мире ───
-local function isPlanter(inst)
-	return inst:IsA("Model")
-		and (inst.Name == TEMPLATE_NAME or inst:GetAttribute("IsPlanter"))
-end
+local isPlanter = Target.isPlanter
 
 for _, d in ipairs(workspace:GetDescendants()) do
 	if isPlanter(d) then register(d) end

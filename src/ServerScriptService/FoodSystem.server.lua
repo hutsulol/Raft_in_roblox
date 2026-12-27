@@ -11,6 +11,8 @@
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CropDefs = require(ReplicatedStorage:WaitForChild("CropDefs"))
+local PlanterTarget = require(ReplicatedStorage:WaitForChild("PlanterTarget"))
 
 -- Подняты вместе со всей едой (было 15/25/20): фрукт подбирают на ходу, он
 -- обязан остаться самой лёгкой едой — но не такой, чтобы его игнорировали.
@@ -649,6 +651,12 @@ equipEvent.OnServerEvent:Connect(function(player, foodName)
 
 	tool:SetAttribute("FoodResource", foodName)
 	tool:SetAttribute("OwnerUserId", player.UserId)
+	-- У семени один клик означает ЛИБО посадку, ЛИБО еду. Автоматический
+	-- Activated может обогнать planterAct, поэтому активируем вручную только
+	-- при промахе мимо грядки (PlanterInteract), с самого первого клика.
+	if PlanterTarget.cropForSeed(CropDefs, foodName) then
+		tool.ManualActivationOnly = true
+	end
 	tool.CanBeDropped = false
 	ensureEatAnimation(tool)
 
