@@ -5,6 +5,8 @@ local CFrame, Vector3 = R.CFrame, R.Vector3
 local shared = require("../src/ReplicatedStorage/RaftSaveShared")
 local toolSave = require("../src/ServerScriptService/ToolSave")
 local source = Mock.section("RaftSaveSystem")
+local lockSource = Mock.section("RoomLock")
+local partySource = require("@lune/fs").readFile("src/ServerScriptService/RoomParty.lua")
 
 local function node(kind, name, parent)
 	local n = { ClassName = kind, Name = name, children = {}, attrs = {}, ChildAdded = Mock.signal(),
@@ -43,7 +45,7 @@ local function node(kind, name, parent)
 	return n
 end
 
-local function server(db)
+local function server(db, lockFirst, mode)
 	local e = Mock.environment(db)
 	local game, g = e.game, e._G
 	local ws = node("Workspace", "World")
@@ -61,6 +63,7 @@ local function server(db)
 		return n
 	end }
 	local modules = {
+		RoomParty = Mock.run(e, partySource),
 		HammerTabs = require("../src/ReplicatedStorage/HammerTabs"),
 		OceanBootstrap = {}, RaftSaveShared = shared, ToolSave = toolSave, RaftReinforce = { KIND = "iron" },
 		RaftWallDefs = { EdgeWalls = {}, heightOf = function() return 0 end },
@@ -92,14 +95,27 @@ local function server(db)
 		e.islands = {m}
 		return true, nil, m
 	end
-	Mock.run(e, source)
-	function e:join(id, slot, load)
-		local p = Mock.player(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
-			saveSlot = slot or 1, loadSave = load ~= false })
+	game.Workspace, game.PlaceId, game.PrivateServerId = ws, 10, mode == "private" and "reserved" or ""
+	game.RunService = { IsStudio = function() return mode == "studio" end }
+	g.TeleportPlayersToLobby = function(list)
+		list[1].destination = 20
+		e.task.wait(90)
+		return true
+	end
+	if lockFirst then Mock.run(e, lockSource) end
+	e.sessions = Mock.run(e, source .. "\nreturn sessions")
+	if not lockFirst then Mock.run(e, lockSource) end
+	function e:arrive(id, td)
+		local p = Mock.player(id, td)
+		function p:Kick() self.kicked = true end
 		p.Character, p.bp, p.inv = node("Model", "Character", ws), node("Backpack", "Backpack"), { Log = 0 }
 		function p:FindFirstChild(k) if k == "Backpack" then return self.bp end end
 		game.Players:add(p)
 		return p
+	end
+	function e:join(id, slot, load)
+		return self:arrive(id, { raftOwnerId = 1, saveOwnerId = load ~= false and 1 or nil,
+			saveSlot = slot or 1, loadSave = load ~= false, playerCount = 2 })
 	end
 	function e:manual(p)
 		p.reply = nil
@@ -118,6 +134,73 @@ local function seeded()
 	db.values[key] = { raft = { placed = { {name = "Garden", cf = cf} } }, inventory = { Log = 37 } }
 	return db, server(db)
 end
+
+-- Чужой капитан успевает выйти, пока TeleportAsync ещё не вернул управление.
+for _, lockFirst in {true, false} do
+	for _, full in {false, true} do
+		local db = Mock.store()
+		local e = server(db, lockFirst)
+		local owner, friend = e:join(1, 1, false), e:join(2, 1, false)
+		if not full then e.game.Players:remove(friend) end
+		local reads = 0
+		db.readHook = function() reads += 1 end
+		local stranger = e:arrive(3, {raftOwnerId = 3, saveSlot = 1, playerCount = 2, loadSave = false})
+		assert(stranger.destination == 20 and not e._G.IsRaftOwner(stranger) and not e.sessions[stranger])
+		assert(reads == 0 and not stranger.attrs.RaftSaveApplied and e._G.IsRaftOwner(owner))
+		e:manual(stranger)
+		assert(stranger.reply == false)
+		if full then
+			e.task.step(61)
+			assert(stranger.kicked)
+			e:close()
+		end
+		e.game.Players:remove(stranger)
+		assert(not db.writes.player_3_s3 and not db.writes.player_3 and not db.writes.raftindex_3 and not db.writes.exitlog_3)
+	end
+
+	local db = Mock.store()
+	local e = server(db, lockFirst, "private")
+	local friend = e:join(2, 2)
+	local other = e:join(1, 1)
+	assert(not e.sessions[other] and not e._G.IsRaftOwner(other) and other.destination == 20)
+	e.game.Players:remove(other)
+	local owner = e:join(1, 2)
+	assert(e._G.IsRaftOwner(owner) and e.workspace.attrs.RoomCapacity == 2)
+	e.game.Players:remove(friend)
+	local back = e:arrive(2, nil)
+	assert(e.sessions[back] and not e._G.IsRaftOwner(back) and not back.destination)
+	e.task.step(5)
+	assert(back.attrs.RaftSaveApplied)
+	e:close()
+	assert(db.writes.guest_2_1_2 and db.writes.player_1_s2 and not db.writes.player_1)
+end
+
+for _, mode in {"studio", "private"} do
+	local e = server(Mock.store(), true, mode)
+	for id = 1, 2 do
+		local p = e:arrive(id, nil)
+		assert(e._G.IsRaftOwner(p) and p.attrs.RaftSaveApplied and not p.destination)
+	end
+end
+
+do
+	local e = server(Mock.store())
+	e._G.TeleportPlayersToLobby = function() return false end
+	local p = e:arrive(3, {raftOwnerId = 3, saveOwnerId = 1, loadSave = true, saveSlot = 2, playerCount = 1})
+	assert(p.kicked and not e.sessions[p] and not e._G.IsRaftOwner(p))
+	assert(e._G.IsRaftOwner(e:join(1)))
+end
+do
+	local e = server(Mock.store())
+	local send = e._G.TeleportPlayersToLobby
+	e._G.TeleportPlayersToLobby = nil
+	e:join(1)
+	local p = e:arrive(4, nil)
+	e._G.TeleportPlayersToLobby = send
+	e.task.step(1)
+	assert(not e.sessions[p] and p.destination == 20 and not p.kicked)
+end
+print("OK RoomLock и сохранения")
 
 do
 	local db, e = seeded()
