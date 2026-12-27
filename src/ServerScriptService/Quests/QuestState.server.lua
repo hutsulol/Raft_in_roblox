@@ -374,6 +374,8 @@ local function loadState(player)
 		local ok, data = pcall(function()
 			return store:GetAsync("Player_" .. player.UserId)
 		end)
+		-- До сброса квестов новой игры. Ошибка чтения не означает первый вход.
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "NewQuests", ok and data == nil) end
 		if ok and type(data) == "table" then
 			-- Sanitise every field so a malformed blob (older schema,
 			-- corrupt write) can't propagate bad types into the rest
@@ -1053,6 +1055,8 @@ end
      сервер поднимается под одну компанию (лобби резервирует его на пати), так
      что все игроки сервера и есть эта компания. ]]
 local function onQuestEvent(player, eventType, count)
+	-- Только личное действие, до раздачи общих целей напарникам.
+	if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Quest", eventType, count) end
 	local fisherStage = eventType == "assigned:Fisher" and _G.MerchantStoryExport and _G.MerchantStoryExport().stage
 	local function credit(p, onlyShared)
 		if leaving[p] then return end

@@ -61,6 +61,7 @@ _G.AddPirate = function(player, n, refund)
 	if n > 0 then
 		sessionEarned[player] = (sessionEarned[player] or 0) + n
 		if _G.NightSummary and not refund then _G.NightSummary:earn(player, n) end
+		if _G.OceanAnalytics and not refund then pcall(_G.OceanAnalytics, player, "Income", n, v) end
 	end
 	return v
 end
@@ -96,6 +97,7 @@ _G.SpendPirate = function(player, n)
 	player:SetAttribute(ATTR, have - n)
 	if n > 0 then
 		sessionSpent[player] = (sessionSpent[player] or 0) + n
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Spending", n, have - n) end
 	end
 	return true
 end

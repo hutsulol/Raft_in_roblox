@@ -97,10 +97,16 @@ local function islandUnderPlayer(plr)
 	if not hrp then return nil end
 	local pos = hrp.Position
 	for _, m in ipairs(Workspace:GetChildren()) do
-		if m:IsA("Model") and isHostileIsland(m) then
+		if not m:IsA("Model") then continue end
+		local hostile = isHostileIsland(m)
+		-- Мирный или уже зачищенный остров тоже считается высадкой, но квест не запускает.
+		if hostile or m:GetAttribute("MapIsland") then
 			local c, r = landOf(m)
 			local flat = (Vector3.new(c.X, 0, c.Z) - Vector3.new(pos.X, 0, pos.Z)).Magnitude
-			if flat <= r and math.abs(pos.Y - c.Y) < 80 then return m end
+			if flat <= r and math.abs(pos.Y - c.Y) < 80 then
+				if _G.OceanAnalytics then pcall(_G.OceanAnalytics, plr, "Island") end
+				if hostile then return m end
+			end
 		end
 	end
 	return nil

@@ -36,6 +36,11 @@ local function keyFor(userId)
 	return Config.KEY_PREFIX .. userId
 end
 
+-- Аналитика не должна мешать загрузке и сохранению валюты.
+pcall(function()
+	require(script.Parent.OceanAnalytics).start(Players, store, keyFor)
+end)
+
 --[[ ═══ КАПИТАНЫ — НАВСЕГДА НА АККАУНТЕ (общая база с лобби) ═══
      data.captains = { [defId] = true } в том же ключе PirateProgress_v1. Пишут
      обе стороны: лобби — при клейме героя в ежедневке (там же играет попап
@@ -218,6 +223,7 @@ local function loadPlayer(player)
 		return
 	end
 	if player.Parent then
+		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Profile", data) end
 		applyData(player, data)
 		print(string.format("%s %s загружен: %d Pirate", LOG_TAG, player.Name,
 			player:GetAttribute(Config.BALANCE_ATTR) or 0))
