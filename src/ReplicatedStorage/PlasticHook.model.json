@@ -1,0 +1,10 @@
+{
+  "className": "Tool",
+  "properties": {
+    "RequiresHandle": false,
+    "CanBeDropped": false,
+    "ManualActivationOnly": true,
+    "TextureId": "rbxassetid://131393422357584",
+    "ToolTip": "Пластиковый крюк"
+  }
+}

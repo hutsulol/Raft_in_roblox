@@ -1,0 +1,19 @@
+<roblox version="4">
+  <Item class="MaterialVariant" referent="0">
+    <Properties>
+      <string name="Name">StartCoveEarth</string>
+      <token name="BaseMaterial">1360</token>
+      <Content name="ColorMapContent">
+        <uri>rbxassetid://9920591683</uri>
+      </Content>
+      <token name="MaterialPattern">0</token>
+      <Content name="NormalMapContent">
+        <uri>rbxassetid://9439577084</uri>
+      </Content>
+      <Content name="RoughnessMapContent">
+        <uri>rbxassetid://9439577327</uri>
+      </Content>
+      <float name="StudsPerTile">14</float>
+    </Properties>
+  </Item>
+</roblox>

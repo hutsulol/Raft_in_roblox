@@ -1,0 +1,202 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Экономика плота</title>
+<meta name="claude:search" content="План экономики игры про пиратский плот в ядовитом океане: звания игрока, магазин с ценами, захват островов, бойцы и койки, ночные рейды, декор и темп по дням. Можно выбрать звание и увидеть, как растёт плот, отфильтровать товары и проверить, отобьётся ли плот ночью. Бирюза, песочный и красный флаг.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Onest:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fffdf6,#0d1f1f);--ink:light-dark(#10211f,#f3efe0);--soft:light-dark(#51625e,#a9bab4);--line:light-dark(#d8d5c4,#2c4442);--sand:light-dark(#f6ebc8,#17302f);--sea:#12645f;--red:light-dark(#c9341f,#ff8169);--tq:light-dark(#0c6b65,#5fd0c4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif;overflow-x:clip}
+section,header{padding:clamp(28px,4vw,60px) max(5vw,16px)}section>*,header>*{max-width:1240px;margin-inline:auto}
+h1,h2,h3{font-family:"Dela Gothic One",Onest,sans-serif;font-weight:400;line-height:1.12;margin:0 auto 14px}
+h1{font-size:clamp(30px,4.6vw,50px)}h2{font-size:clamp(23px,3.2vw,34px)}h3{font-size:19px;margin-top:28px}
+p{margin:0 auto 14px}p>span{display:block;max-width:72ch}li{margin:6px 0;max-width:74ch}ul,ol{padding-left:20px}small{font-size:14px;color:var(--soft)}
+header{background:#f3df93;color:#10211f;padding-bottom:0}header h1{margin-bottom:10px}header p>span{font-size:18px}
+.sea{background:var(--sea);color:#fff;padding-top:0}.sea small{color:#cfe8e3}
+#scene{display:block;width:100vw;max-width:none;margin-left:calc(50% - 50vw);height:clamp(150px,32vw,440px)}nav{scrollbar-width:none}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:0 auto 18px}
+button,select,input{font:500 16px Onest,sans-serif;min-height:44px;padding:8px 14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:4px}button{cursor:pointer}
+button[aria-pressed=true]{background:#c9341f;border-color:#c9341f;color:#fff}:focus-visible{outline:3px solid #f3b61f;outline-offset:2px}
+.rk{display:grid;grid-template-columns:1.1fr 1fr 1.4fr;gap:20px 40px}.rk h3{margin:0 0 6px;font-size:18px}.rk ul{margin:0}.rk .big{font:400 32px/1.1 "Dela Gothic One",sans-serif;display:block;margin-bottom:6px}
+nav{position:sticky;top:0;z-index:5;background:#10211f;display:flex;overflow-x:auto;padding:0 max(5vw,16px)}nav a{flex:none;color:#fff;text-decoration:none;padding:12px 13px;font-size:15px}nav a:hover{text-decoration:underline}
+.sand{background:var(--sand)}.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:8px 44px}
+table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;font-weight:500;color:var(--soft);font-size:14px}td,th{padding:9px 14px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}.n{white-space:nowrap;font-variant-numeric:tabular-nums}
+.loop{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;list-style:none;padding:0}.loop li{margin:0;background:var(--sea);color:#fff;padding:16px}.loop li:nth-child(4){background:#10211f}.loop li:nth-child(5){background:#f3df93;color:#10211f}.loop b{display:block;font:400 18px "Dela Gothic One",sans-serif;margin-bottom:4px}.loop span{font-size:15px;line-height:1.4;display:block}
+.st{font-size:14px;font-weight:500;white-space:nowrap}.have{color:var(--tq)}.fix{color:light-dark(#8a5a00,#ffc861)}.new{color:var(--red)}
+.bars{display:flex;align-items:flex-end;gap:4px;height:230px;margin-top:26px}.bars div{flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%;text-align:center;font-size:13px;color:var(--soft)}.bars i{display:block;background:var(--tq);margin-top:2px}.bars .bigr i{background:var(--red)}
+.hb{display:grid;grid-template-columns:minmax(0,230px) 1fr 74px;gap:12px;align-items:center;margin:8px 0;font-size:15px}.hb i{display:block;height:18px;background:var(--tq);min-width:2px}.hb b{text-align:right;font-variant-numeric:tabular-nums}.hb.bad i{background:var(--red)}
+.tool{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.tool label{font-size:14px;display:block}.tool select{width:100%;margin-top:4px}
+#res{font:400 clamp(20px,2.6vw,28px)/1.25 "Dela Gothic One",sans-serif;margin:20px auto 6px}
+.yes{color:var(--tq);font-weight:700}.no{color:var(--red);font-weight:700}
+@media(max-width:860px){.rk{grid-template-columns:1fr}.loop{grid-template-columns:1fr}}
+@media(max-width:600px){.bars{gap:2px}.bars span{font-size:13px}.bars div:nth-child(even) .d{visibility:hidden}.hb{grid-template-columns:1fr 74px}.hb span{grid-column:1/-1}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0 3px 8em}.stack td::before{content:attr(data-l);float:left;width:7.5em;margin-left:-8em;color:var(--soft)}}
+@media(prefers-reduced-motion:no-preference){#scene .bob{animation:b 5s ease-in-out infinite alternate}@keyframes b{to{transform:translateY(5px)}}}
+</style></head><body>
+<header><h1>Острова дают бойцов и дань, плот даёт им дом, ночь всё это проверяет</h1>
+<p><span>Черновик экономики от 25.12.2026. Числа проверены расчётом по дням, а не живой игрой. Нажми на звание и посмотри, как растёт плот.</span></p>
+<svg id="scene" viewBox="0 0 1240 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Плот игрока на выбранном звании"></svg></header>
+<section class="sea"><div class="pick" id="rp" role="group" aria-label="Звание"></div><div class="rk" id="ri" aria-live="polite"></div></section>
+<nav><a href="#loop">Круг игры</a><a href="#now">Что не так сейчас</a><a href="#goal">Цели</a><a href="#shop">Магазин</a><a href="#isl">Острова</a><a href="#men">Бойцы и койки</a><a href="#decor">Декор</a><a href="#raid">Ночные рейды</a><a href="#money">Монеты</a><a href="#pace">Темп</a><a href="#todo">Порядок работ</a><a href="#you">Решить тебе</a></nav>
+
+<section id="loop"><h2>Один круг: два-три игровых дня, 15–25 минут</h2>
+<ol class="loop"><li><b>Захват</b><span>Высадился, перебил гарнизон, освободил пленных</span></li><li><b>Дележ</b><span>Кого оставить гарнизоном на острове, кого забрать на плот</span></li><li><b>Обустройство</b><span>Койка каждому, новая пушка, ферма, вещь для уюта</span></li><li><b>Рейд</b><span>Ночью приходят за твоими монетами. Бьёшься сам, рядом бойцы и катера</span></li><li><b>Рассвет</b><span>Итоги ночи: добыча, раненые, дань с островов. Торговец у борта</span></li></ol>
+<p><span>Каждая вещь отвечает на вопрос «зачем мне следующий остров». Без бойцов не удержать острова, без коек не взять бойцов, без дани не купить оборону, без обороны ночь забирает монеты.</span></p></section>
+
+<section id="now" class="sand"><h2>В игре уже есть почти все части, но они не связаны монетами</h2>
+<p><span>Проверил код океана, доску гейм-дизайна и таблицу баланса. Ниже то, что ломает экономику сейчас.</span></p>
+<h3>Сколько монет приносит за игровой день</h3><div id="nowb"></div>
+<small>Посчитано по числам из кода. Ферма: 6 сытых овец по 37 монет за каждый игровой час, минус фермер. В таблице баланса заложено 100 монет за день на работника.</small>
+<h3>Чего не хватает и что сломано</h3><table class="stack"><thead><tr><th>Что</th><th>Сейчас</th><th>Почему мешает</th><th>Как сделать</th></tr></thead><tbody id="gaps"></tbody></table>
+<h3>Что лишнее</h3><table class="stack"><thead><tr><th>Что</th><th>Почему лишнее</th><th>Что с ним сделать</th></tr></thead><tbody id="extra"></tbody></table></section>
+
+<section id="goal"><h2>Цель: пройти от юнги до адмирала и взять Цитадель</h2>
+<p><span>Звание открывает полки магазина. Одних монет мало: нужны острова, бойцы, катера и уют. Поэтому нельзя просто накопить и купить лучшую пушку. Условия видны в журнале капитана, и рядом с каждым написано, сколько осталось.</span></p>
+<table class="stack"><thead><tr><th>Звание</th><th>Держать островов</th><th>Бойцов</th><th>Катеров</th><th>Уют</th><th>Пережить ночь</th><th>Обычный игрок</th></tr></thead><tbody id="rt"></tbody></table>
+<div class="g2"><div><h3>Три цели всегда перед глазами</h3><ul><li><b>На эту вылазку:</b> задание торговца или остров на горизонте.</li><li><b>На сегодня:</b> успеть до рейда, счётчик «до рейда 1 ночь».</li><li><b>На неделю:</b> следующее звание и вещь, которую оно откроет.</li></ul></div>
+<div><h3>Что в конце</h3><ul><li>Адмирал штурмует Цитадель: остров пятой угрозы, флагман у причала, нужен свой флот.</li><li>После победы флаг Цитадели остаётся на плоту навсегда, пираты собирают силы, и рейды продолжают расти.</li><li>Рекорд считается ночами после Цитадели и попадает на доску в лобби.</li></ul></div></div></section>
+
+<section id="shop" class="sand"><h2>Магазин: ценник виден всегда, замок снимает звание</h2>
+<p><span>Закрытый товар показываем серым с условием: «Капитан: ещё 1 остров». Игрок должен заранее хотеть то, что пока не может купить. Купленное снаряжение остаётся с плотом и при смерти не пропадает.</span></p>
+<div class="pick" id="sc" role="group" aria-label="Раздел магазина"></div><div class="tool" style="max-width:260px;margin-left:0"><label for="sr">Показать, что открыто на звании<select id="sr"></select></label></div>
+<div style="margin-top:14px"><table class="stack"><thead><tr><th>Товар</th><th>Звание</th><th>Цена</th><th>Что даёт</th><th>В игре</th></tr></thead><tbody id="st"></tbody></table></div><p id="sn"></p>
+<div class="g2"><div><h3>Где покупают</h3><ul><li><b>Торговец у борта.</b> Приплывает через день после полудня и стоит 5 минут. На полке всё, что открыто званием.</li><li><b>Полка находок у него же.</b> Три случайные вещи со скидкой 20–35%, каждый визит новые. Сюда ложится готовый список товаров: слитки, верёвка, пластик, сундук капитана.</li><li><b>Молоток.</b> Здания, койки и улучшения покупаешь сам, где стоишь, без ожидания торговца.</li><li><b>Лобби.</b> Улучшения пушек и классы за те же монеты, они общие на все плоты.</li></ul></div>
+<div><h3>Правила цен</h3><ul><li>Новая вещь стоит 1–3 дня дохода на своём звании.</li><li>Вторая такая же пушка дороже на 25%, третья на 50%. Больше трёх одинаковых не ставим.</li><li>Здания: улучшение 400, 700 и 1 600, как решено 08.11.</li><li>За Robux не продаём силу, которой нет за монеты.</li></ul></div></div></section>
+
+<section id="isl"><h2>Захваченный остров платит, пока на нём порядок</h2>
+<table class="stack"><thead><tr><th>Угроза</th><th>Награда сразу</th><th>Дань в день</th><th>Освобождённых бойцов</th><th>Нужен гарнизон</th><th>Остаётся тебе</th><th>Когда по силам</th></tr></thead><tbody id="it"></tbody></table>
+<small>Предложение. Угрозу каждому готовому острову назначим после пробы боем.</small>
+<div class="g2"><div><h3>Порядок от 0 до 100</h3><ul><li>Гарнизон полный: +8 за день.</li><li>Не хватает бойца: −5 за каждого.</li><li>На плоту хватает еды: +2, голод: −8.</li><li>Проиграл ночной рейд: −4 на всех островах.</li></ul></div>
+<div><h3>Что даёт порядок</h3><ul><li><b>70 и выше:</b> вся дань.</li><li><b>40–69:</b> дань 60%, жители ворчат, на карте жёлтая метка.</li><li><b>Ниже 40:</b> дань 20%, красная метка и сообщение «остров просит подкрепления».</li><li><b>0:</b> мятеж. Остров снова пиратский, твой гарнизон в плену, его можно отбить обратно.</li></ul></div>
+<div><h3>Как сделать остров крепче</h3><ul><li><b>Маяк:</b> 600 монет. Перевод бойцов дешевле и быстрее, как уже решено.</li><li><b>Частокол:</b> 900 монет. Гарнизон может быть на одного меньше.</li><li><b>Нефтевышка и ферма деревьев:</b> уже есть, дают ресурсы, если порядок не ниже 40.</li></ul></div>
+<div><h3>Почему это не рутина</h3><p>Обходить острова не надо. Всё видно на карте архипелага: порядок, гарнизон, дань. Одна кнопка «отправить бойца». Мятеж не случается внезапно: без единого бойца порядок падает от полного до нуля за 8 игровых дней на острове пятой угрозы и за 33 на острове первой.</p></div></div></section>
+
+<section id="men" class="sand"><h2>Боец без койки на плот не поднимется</h2>
+<div class="g2"><div><h3>Откуда берутся бойцы</h3><ul><li><b>Освобождённые пленные:</b> главный путь, от 2 до 5 с острова.</li><li><b>Барак:</b> 300 монет + 100 за каждого уже нанятого. Дорого, чтобы захват был выгоднее.</li><li><b>Особые:</b> Сержант Бык, Снайпер Ворон, Капрал Искра и другие с доски. Первый гарантирован на первом острове третьей угрозы.</li></ul></div>
+<div><h3>Сколько стоит содержать</h3><ul><li>8 монет и 3 еды в день, как решено 08.11.</li><li>Не заплатил два дня подряд: боец не воюет, но не уходит.</li><li>Ранен в рейде: сутки лежит на койке. В бараке лечится к утру.</li><li>Гибнет навсегда, только если его не подняли за 20 секунд.</li></ul></div></div>
+<h3>Койки</h3><table class="stack"><thead><tr><th>Жильё</th><th>Звание</th><th>Мест</th><th>Цена</th><th>Монет за место</th></tr></thead><tbody id="bt"></tbody></table>
+<div class="g2"><div><h3>Если коек не хватило</h3><p>Освобождённый остаётся на своём острове и усиливает гарнизон. Ничего не пропадает: поставил койку, и он приплывает на шлюпке. Игрок сразу понимает, зачем строить жильё.</p></div>
+<div><h3>Чем заняты на плоту</h3><p>Днём чистят палубу, рыбачат, тренируются у манекена. Ночью встают по краю плота. Команд четыре: «к бортам», «за мной», «на катер», «отдыхать». Прокачка снаряжения действует на всех сразу и видна на одежде.</p></div></div></section>
+
+<section id="decor"><h2>Декор нужен для звания, поэтому плот станет красивым у каждого</h2>
+<p><span>Каждая вещь даёт уют. Первая такая вещь даёт его полностью, вторая половину, остальные ноль. Завалить плот двадцатью табуретками не выйдет, выгоднее собрать разное.</span></p>
+<table class="stack"><thead><tr><th>Набор</th><th>Звание</th><th>Вещей</th><th>Уют за вещь</th><th>Цена вещи</th><th>Что внутри</th><th>В игре</th></tr></thead><tbody id="dt"></tbody></table>
+<div class="g2"><div><h3>Что делает уют</h3><ul><li>Каждые 10 уюта прибавляют 1% к доходу зданий и к дани, потолок 20%.</li><li><b>50:</b> бойцы поют у жаровни, раны заживают вдвое быстрее.</li><li><b>120:</b> торговец привозит четыре находки вместо трёх.</li><li><b>200:</b> над плотом поднимается свой флаг, его рисунок выбирает игрок.</li></ul></div>
+<div><h3>Чтобы не было жалко</h3><ul><li>Декор не ломается от рейда. Сломать могут доски, стены и пушки.</li><li>Передвинуть вещь бесплатно и без торговца.</li><li>Трофеи не продаются: по ним гости видят, какие острова ты взял.</li></ul></div></div></section>
+
+<section id="raid" class="sand"><h2>Четыре ночи набирают силу, на пятую приходит большой рейд</h2>
+<p><span>Сейчас волны расписаны на пять ночей, с 5-й по 9-ю, а с 10-й ночью никто не приходит. Предлагаю повторяющийся ритм: две разведки, тихая ночь, обычный рейд, большой рейд с капитаном. Тихая ночь нужна, чтобы чинить и украшать.</span></p>
+<div class="bars" id="rb" role="img" aria-label="Сила рейда по ночам с 5 по 24"></div><small>Сила рейда у игрока с обычным темпом званий, ночи с 5-й по 24-ю. Красным отмечен большой рейд, пустое место: тихая ночь.</small>
+<div class="g2"><div><h3>Рейд смотрит на звание</h3><p>У каждого звания есть потолок силы рейда. Кто развивается медленно, не попадёт в яму, где каждую ночь его грабят, а он не может купить оборону. Обратная сторона честная: взял новое звание, жди гостей посерьёзнее.</p></div>
+<div><h3>Что теряешь, если не отбился</h3><ul><li>10% монет при себе и ещё 30. Здания, снаряжение и декор остаются.</li><li>Одного бойца могут увести в плен. Он ждёт на ближайшем острове.</li><li>Катер, получивший пробоину, день стоит на ремонте за 10% цены.</li></ul></div>
+<div><h3>Что получаешь, если отбился</h3><ul><li>40 монет × (1 + ночь ÷ 15), за большой рейд в полтора раза больше.</li><li>Ящик с корабля: рулетка с пушкой остаётся как сюрприз, но пушку теперь можно и купить.</li><li>С капитана большого рейда падает трофей для уюта.</li></ul></div>
+<div><h3>Когда игроков больше</h3><p>Сила рейда × (1 + 0,35 за каждого следующего игрока), как записано на доске. Монеты за отбитый рейд получает каждый целиком. Дань и доход зданий делятся поровну, чтобы второй игрок не сидел без денег.</p></div></div>
+<h3>Проверь, отобьётся ли плот</h3>
+<div class="tool"><label for="q-n">Ночь<select id="q-n"></select></label><label for="q-h">Снаряжение капитана<select id="q-h"></select></label><label for="q-m">Бойцов на палубе<select id="q-m"></select></label><label for="q-g">Снаряжение бойцов<select id="q-g"></select></label><label for="q-c">Пушки<select id="q-c"></select></label><label for="q-b">Катера<select id="q-b"></select></label></div>
+<div id="res" aria-live="polite"></div><div id="resb"></div></section>
+
+<section id="money"><h2>Острова догоняют плот к середине игры и держат интерес к захвату</h2>
+<h3>Доход обычного игрока за день</h3><div id="inc"></div>
+<div class="g2"><div><h3>Цена за рыбу и шерсть</h3><ul><li>Рыбак: 60 монет в день вместо 25. Поднять цену улова в 2,4 раза, остальной улов идёт в еду.</li><li>Ферма овец: 120 монет в день вместо 4 700. Овца даёт 20 монет в день, а не 37 в час.</li><li>Нефтевышка: 176 в день, оставить. Она стоит на острове и зависит от порядка.</li></ul></div>
+<div><h3>На что уходят монеты за 60 дней</h3><div id="sp"></div><small>Расчёт для обычного игрока. Когда здания куплены, лишнее уходит в пушки: значит, после адмирала нужны новые дорогие цели.</small></div></div>
+<h3>Здания</h3><table class="stack"><thead><tr><th>Здание</th><th>Звание</th><th>Цена</th><th>Монет в день, уровни 0–3</th><th>Еды в день, уровень 0</th><th>Зачем</th><th>В игре</th></tr></thead><tbody id="bl"></tbody></table></section>
+
+<section id="pace" class="sand"><h2>Боцман в первый час, адмирал примерно за пять с половиной часов</h2>
+<table class="stack"><thead><tr><th>Игрок</th><th>Боцман</th><th>Капитан</th><th>Коммодор</th><th>Адмирал</th><th>Рейдов проиграно</th></tr></thead><tbody id="pt"></tbody></table>
+<small>День и часы чистой игры, середина из 200 расчётов. Игровой день длится 500 секунд. Новичок захватывает остров примерно раз в 3 дня, обычный раз в 2, сильный чаще. Это мои допущения, их проверит живая игра.</small>
+<h3>Что будет, если убрать одну часть</h3><table class="stack"><thead><tr><th>Вариант</th><th>Капитан</th><th>Коммодор</th><th>Адмирал</th><th>Вывод</th></tr></thead><tbody id="vt"></tbody></table>
+<p><span id="tot"></span></p></section>
+
+<section id="todo"><h2>Сначала связать то, что уже есть, потом строить флот</h2>
+<ol id="td"></ol></section>
+
+<section id="you" class="sand"><h2>Решить тебе</h2><div class="g2">
+<div><h3>Бойцы с островов или из барака</h3><p>На доске записано, что военных нанимает барак, а остров даёт жителя. По твоей новой задаче предлагаю наоборот: остров даёт бойцов, барак лечит и добирает недостающих за деньги.</p></div>
+<div><h3>Лавка часа</h3><p>На доске это отдельный магазин. Предлагаю отдать его роль полке находок у торговца. Одно место для покупок понятнее, и торговца начинают ждать.</p></div>
+<div><h3>Как называть деньги</h3><p>В игре «пираты» значат и врагов, и валюту. Предлагаю везде писать «монеты»: «заработал 200 пиратов» новичок не поймёт.</p></div>
+<div><h3>Мятеж на острове</h3><p>Если потеря острова кажется жёсткой, можно остановиться на дани 20% и не отбирать остров совсем. Я советую оставить мятеж: без него гарнизон никто не поставит.</p></div>
+<div><h3>Монеты между плотами</h3><p>Сейчас баланс общий на аккаунт, а плотов три. Богатый игрок начнёт новый плот и сразу купит всё открытое. Звание привязано к плоту, поэтому пройти игру за день он не сможет. Предлагаю оставить так.</p></div></div></section>
+<script id="d" type="application/json">__DATA__</script><script id="s" type="application/json">__SIM__</script>
+<script>{
+const $=i=>document.getElementById(i),D=JSON.parse($('d').textContent),S=JSON.parse($('s').textContent),RN=D.ranks.map(r=>r.n);
+const m=v=>String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g,'\u202f'),rows=(id,a)=>$(id).innerHTML=a.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+const ST={have:['have','Есть'],fix:['fix','Есть, исправить'],new:['new','Сделать']},st=k=>`<span class="st ${ST[k][0]}">${ST[k][1]}</span>`,B=x=>`<b>${x}</b>`,pr=v=>v?`<span class="n">${m(v)}</span>`:'Не за монеты',opt=(id,a,v)=>{$(id).innerHTML=a.map((x,i)=>`<option value="${i}">${x}</option>`).join('');$(id).value=v};
+const U=S.prof['Обычный'],hrs=d=>(d*500/3600).toFixed(1).replace('.',',')+' ч',dh=d=>d>=999?'Не дошёл':`день ${d}, ${hrs(d)}`;
+// сцена
+const r_=(x,y,w,h,f,e='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" ${e}/>`;
+const man=(x,y,c)=>`<g transform="translate(${x},${y})">${r_(-7,-22,14,16,c)}${r_(-7,-6,6,8,'#27343a')}${r_(1,-6,6,8,'#27343a')}${r_(-6,-34,12,12,'#eebf93','rx="2"')}${r_(-8,-37,16,5,'#c9341f')}${r_(9,-30,2.5,26,'#7b5230')}</g>`;
+const cannon=(x,y,big)=>`<g transform="translate(${x},${y}) scale(${big?1.35:1})"><path d="M-16-12L22-24l3 11L-12 0z" fill="#2a3a3d"/><path d="M-16-12L22-24l1 4L-15-8z" fill="#5b7175"/><circle cx="-8" cy="0" r="8" fill="#7b4a26"/><circle cx="-8" cy="0" r="3" fill="#3a2212"/></g>`;
+const hut=(x,y,w,h,c)=>`<g transform="translate(${x},${y})">${r_(0,-h,w,h,'#b27a44')}${r_(w*.62,-h,w*.38,h,'#936034')}${r_(w*.14,-h*.62,w*.2,h*.34,'#ffe08a')}${r_(w*.42,-h*.68,w*.2,h*.68,'#5b3a20')}<path d="M-9 ${-h}L${w/2} ${-h-w*.3}L${w+9} ${-h}z" fill="${c}"/><path d="M${w/2} ${-h-w*.3}L${w+9} ${-h}H${w*.62}z" fill="#10211f" opacity=".22"/></g>`;
+const boat=(x,y,s)=>`<g class="bob" ><g transform="translate(${x},${y}) scale(${s})"><path d="M-58-8H62L44 18H-44z" fill="#8a4b2a"/><path d="M-58-8H62l-4 7H-53z" fill="#c78445"/>${r_(-4,-78,5,70,'#5b3a20')}<path d="M4-74Q50-52 4-20z" fill="#f7efd6"/><path d="M-6-70Q-38-46-6-22z" fill="#e2d6b2"/>${r_(-4,-88,20,10,'#c9341f')}</g></g>`;
+const palm=(x,y)=>`<g transform="translate(${x},${y})"><path d="M-3 0Q2-26 6-44l5 1Q8-24 4 0z" fill="#8a5a30"/><g fill="#3f8f4a"><path d="M8-44q-28-14-34 8 18-10 34-8M8-44q30-14 36 8-18-10-36-8M8-44q-12-26-26-16 16 2 26 16M8-44q12-26 26-16-16 2-26 16"/></g>${r_(-9,-4,20,14,'#c9341f')}</g>`;
+const flagI=(x,s,own)=>`<g transform="translate(${x},262) scale(${s})"><path d="M-90 6Q-60-34-20-30T40-46 96 6z" fill="#5f9c92"/><path d="M-50 6Q-10-26 40-46T96 6z" fill="#4c877e"/>${r_(8,-84,3,42,'#365f59')}${r_(11,-84,22,13,own?'#c9341f':'#24403c')}</g>`;
+const scene=k=>{const L=[250,390,560,720,840][k],x0=600-L/2,y=300,n=[0,2,4,7,11][k],isl=D.ranks[k].isl;let o=`<defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3df93"/><stop offset="1" stop-color="#f0b77c"/></linearGradient></defs>`+r_(0,0,1240,270,'url(#sk)')+`<circle cx="955" cy="150" r="62" fill="#fff3c6"/>`;
+[[90,.8],[230,.55],[1010,.7],[1150,.95],[340,.42],[880,.45],[740,.36],[480,.36]].forEach((p,i)=>o+=flagI(p[0],p[1],i<isl));
+o+=r_(0,264,1240,136,'#2b8f86')+r_(0,296,1240,104,'#1b7a73')+r_(0,345,1240,55,'#12645f');
+for(let i=0;i<16;i++)o+=r_((i*173)%1200,276+(i*37)%90,46,3,'#8fd6c6','opacity=".55"');
+[[],[],[[110,334,.8]],[[110,334,.95],[1130,338,.95]],[[95,336,1],[1140,340,1.25],[1010,384,.7]]][k].forEach(b=>o+=boat(...b));
+o+=`<g class="bob">`;const w=L/10;for(let i=0;i<10;i++)o+=r_(x0+i*w,y,w-2,15,i%2?'#a8703c':'#b98147');o+=r_(x0+4,y+15,L-8,9,'#6a4426');for(let i=0;i<=L/70;i++)o+=`<ellipse cx="${x0+22+i*68}" cy="${y+28}" rx="22" ry="9" fill="#d9a441"/>`;
+const at=f=>x0+L*f;
+o+=[()=>hut(at(.36),y,62,38,'#4d8a5a')+man(at(.82),y-2,'#e7dcc0'),
+()=>hut(at(.12),y,74,44,'#4d8a5a')+hut(at(.42),y,84,56,'#c9341f')+cannon(at(.93),y-8),
+()=>hut(at(.09),y,80,46,'#4d8a5a')+hut(at(.29),y,104,72,'#c9341f')+hut(at(.54),y,78,50,'#d9902f')+cannon(at(.95),y-8)+palm(at(.75),y-10),
+()=>hut(at(.07),y,84,48,'#4d8a5a')+hut(at(.22),y,120,92,'#c9341f')+hut(at(.45),y,90,58,'#d9902f')+hut(at(.63),y,84,46,'#2f7f86')+cannon(at(.96),y-8,1)+cannon(at(.03),y-8)+palm(at(.82),y-10),
+()=>hut(at(.07),y,88,50,'#4d8a5a')+hut(at(.2),y,132,116,'#c9341f')+hut(at(.4),y,96,64,'#d9902f')+hut(at(.55),y,120,88,'#2f7f86')+hut(at(.74),y,84,52,'#8c4fa0')+cannon(at(.97),y-8,1)+cannon(at(.02),y-8,1)+palm(at(.89),y-10)+palm(at(.375),y-10)][k]();
+const mx=[.5,.35,.5,.4,.38][k];if(k){const h=[0,120,170,205,235][k];o+=r_(at(mx),y-h,6,h,'#5b3a20')+`<path d="M${at(mx)+6} ${y-h}q26-9 ${26+k*9} 3t${22+k*8}-2v${22+k*5}q-26 9-${22+k*8} 2t-${26+k*9}-3z" fill="#c9341f"/>`}
+for(let i=0;i<n;i++)o+=man(at(.17+.72*i/Math.max(1,n-1)),y+16,'#f1e7cf');
+o+='</g>'+r_(0,336,1240,64,'#12645f','opacity=".55"')+r_(0,392,1240,8,'#12645f');$('scene').innerHTML=o};
+const all=[...D.hero.map(x=>({...x,c:'Капитан'})),...D.men.map(x=>({...x,c:'Бойцы'})),...D.guns.map(x=>({...x,c:'Пушки'})),...D.boats.map(x=>({...x,c:'Катера',text:`${x.text}. Экипаж: ${x.crew}`})),...D.beds.map(x=>({...x,c:'Койки',text:`Мест: ${x.places}`}))];
+const showR=k=>{scene(k);[...$('rp').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==k));const r=D.ranks[k],op=[...D.buildings,...all].filter(x=>x.r==k+1&&x.price!=null).map(x=>x.n);
+$('ri').innerHTML=`<div><span class="big">${r.n}</span><p style="margin:0">${['Первый день. Плот в четыре доски, поломанный переработчик и весло.','Первый остров твой. Есть на что купить пушку и кого поставить к борту.','Торговец привозит катера. Большой рейд уже страшен.','Свой флот, магма-пушки и казарма. Острова держат гарнизоны.','Флагман под твоим флагом. Впереди Цитадель.'][k]}</p></div><div><h3>Чтобы получить</h3>${k?`<ul><li>Держать островов: ${r.isl}</li><li>Бойцов: ${r.men}</li>${r.boats?`<li>Катеров: ${r.boats}</li>`:''}<li>Уют: ${r.cozy}</li><li>Пережить ночь ${r.night}</li></ul>`:'<p style="margin:0">Есть у каждого с начала.</p>'}</div><div><h3>Открывается</h3><p style="margin:0">${op.join(', ')}.</p></div>`};
+$('rp').innerHTML=RN.map(n=>`<button>${n}</button>`).join('');[...$('rp').children].forEach((b,i)=>b.onclick=()=>showR(i));showR(2);
+// сейчас
+const bar=(a,mx,bad)=>a.map(x=>`<div class="hb ${bad&&bad(x)?'bad':''}"><span>${x[0]}</span><i style="width:${Math.max(.4,x[1]/mx*100)}%"></i><b>${m(x[1])}</b></div>`).join('');
+$('nowb').innerHTML=bar([['Рыбак на рыбацком месте',S.now.fish],['Нефтевышка',176],['Ферма овец, уровень 0',S.now.farm0],['Ферма овец, уровень 3',S.now.farm3]],S.now.farm3,x=>x[1]>1000);
+rows('gaps',[
+['Монеты за захват','Лодочник бесплатно привозит только ресурсы. Монеты лежат в платной части за Robux, а на острове фермеров ещё в сундуках','Главное действие игры не кормит','Награда сразу и дань каждый день'],
+['Торговец','После рыбацкого места, фермы и таверны больше не приплывает. Готовый список из 14 товаров игрок не видит никогда','Монеты в океане почти не на что тратить','Визит через день, полки по званию и три находки'],
+['Рыбак','Улучшение за 500 прибавляет около 12 монет в день','Окупается за 40 дней, обещали 2–4','Поднять цену улова, цены улучшений 400, 700 и 1 600'],
+['Ферма овец','Доход считается за час, а не за день','За месяц игры покупается вообще всё','20 монет с овцы за день'],
+['Ночи','Волны только с 5-й по 9-ю','С десятого дня оборона не нужна','Пятидневный ритм с потолком по званию'],
+['Бойцы','Стрелков даёт один остров, Логово повстанцев, и не больше трёх. Остальные острова дают число «жители +5»','Захват не меняет плот','2–5 живых бойцов с каждого острова'],
+['Жильё на плоту','Дом ставится только на остров','Бойцам негде жить','Гамак, домик, общежитие, казарма'],
+['Одежда и броня','Четыре слота, а вещь одна: маска для ныряния','Не на что копить себе','Четыре комплекта'],
+['Пушки','Только из ночной рулетки','Не повезло, значит, нечем отбиваться','Продавать, рулетку оставить сюрпризом'],
+['Флот, барак, еда команды, маяк','Есть на доске, в коде нет','Не хватает середины игры','Делать по порядку работ ниже'],
+['Уют','14 вещей декора ни на что не влияют','Украшает только тот, кому и так нравится','Уют в условиях звания']].map(r=>[B(r[0]),...r.slice(1)]));
+rows('extra',[
+['Счётчик «жители»','Второе население рядом с командой. На старте выдают 20, тратится только на причал и дом','Заменить живыми бойцами'],
+['Капсулы крови, исследование ДНК, мини-игра вербовки','Вербовка выключена, ДНК без неё не нужна, тема далека от плота','Убрать из меню телефона'],
+['Водолаз, монолит, класс «Дайвер»','Уже решено заменить переработчиком','Убрать, код моделей пустить на рабочего'],
+['Профессии в домах на острове','Спорят с назначением людей в здания','Убрать, как решено на доске'],
+['Подбор своей пушки за монеты: 10, 30, 50 и дальше','Наказывает за перестановку плота','Сделать бесплатным'],
+['Капитан Роза из таверны','Она награда второго дня входа, а таверна раздаёт её всем','Убрать из таверны, как решено 08.11'],
+['Стартовый набор: 120 брёвен и другое','Включён для разработки, ломает первые дни','Выключить перед релизом']].map(r=>[B(r[0]),r[1],r[2]]));
+rows('rt',D.ranks.map((r,i)=>[B(r.n),r.isl||'Нет',r.men||'Нет',r.boats||'Нет',r.cozy||'Нет',r.night||'Нет',i?dh(U.ranks[r.n]):'сразу']));
+// магазин
+const C=['Всё','Капитан','Бойцы','Пушки','Катера','Койки'];let cat=0;
+const shop=()=>{const R=+$('sr').value+1,L=all.filter(x=>x.r<=R&&(!cat||x.c==C[cat])).sort((a,b)=>a.r-b.r||a.price-b.price);[...$('sc').children].forEach((b,i)=>b.setAttribute('aria-pressed',i==cat));
+rows('st',L.map(x=>[B(x.n),RN[x.r-1],pr(x.price),x.text,st(x.state)]));lab();$('sn').innerHTML=`<small>Показано ${L.length} из ${all.length}. Всё вместе стоит ${m(L.reduce((a,x)=>a+x.price,0))} монет.</small>`};
+const lab=()=>document.querySelectorAll('.stack').forEach(t=>{const H=[...t.rows[0].cells].map(c=>c.textContent);[...t.tBodies[0].rows].forEach(r=>[...r.cells].forEach((c,i)=>c.dataset.l=H[i]))});
+opt('sr',RN,4);$('sc').innerHTML=C.map(c=>`<button>${c}</button>`).join('');[...$('sc').children].forEach((b,i)=>b.onclick=()=>{cat=i;shop()});$('sr').onchange=shop;
+rows('it',D.islands.map((x,i)=>[B(x.t),pr(x.reward),pr(x.tribute),x.men,x.guard,x.men-x.guard,RN[i]]));
+rows('bt',D.beds.map(x=>[B(x.n),RN[x.r-1],x.places,pr(x.price),Math.round(x.price/x.places)]));
+rows('dt',D.decor.map(x=>[B(x.n),RN[x.r-1],x.items,x.cozy.join('–'),x.price[1]?`<span class="n">${m(x.price[0])}–${m(x.price[1])}</span>`:x.n=='Трофеи'?'Добыть':'Ресурсы',x.text,st(x.state)]));
+// рейды
+const CY=[.7,.9,0,1,1.5],base=n=>9+2.8*(n-5)+.06*(n-5)**2,rankAt=n=>D.ranks.reduce((a,r,i)=>i&&U.ranks[r.n]<=n?i:a,0),raid=n=>n<5?0:Math.min(base(n),D.raidCap[rankAt(n)])*CY[(n-5)%5];
+{const N=Array.from({length:20},(_,i)=>i+5),mx=Math.max(...N.map(raid));$('rb').innerHTML=N.map(n=>{const v=Math.round(raid(n));return`<div class="${n%5==4?'bigr':''}"><span>${v||''}</span><i style="height:${v/mx*84}%"></i><span class="d">${n}</span></div>`}).join('')}
+const NT=Array.from({length:36},(_,i)=>i+5),kit=[['Мачете',12],['Кожа, сабля и револьвер',26],['Моряцкий комплект, тесак и ручная пушка',40],['Офицерский комплект, тесак и мушкет',51],['Адмиральский комплект, клинок и мушкет',68]],mn=[0,1,2,3,4,6,8,10,14,18],gk=['Без снаряжения',...D.men.map(x=>x.n)],mul=[1,...D.men.map(x=>x.mul)],G=[['Нет',0],['Одна пушка',9],['Пушка и пулемёт',27],['Пушка, пулемёт, ПВО',40],['Ещё магма-пушка',70],['Ещё пулемёт II',108],['Все шесть',172]],BT=[['Нет',0],['Сторожевой',16],['Сторожевой и перехватчик',42],['Ещё канонерка',88],['Ещё флагман',198]];
+opt('q-n',NT.map(n=>`${n}: ${['разведка','разведка','тихая','рейд','большой рейд'][(n-5)%5]}`),9);opt('q-h',kit.map(x=>x[0]),1);opt('q-m',mn,3);opt('q-g',gk,1);opt('q-c',G.map(x=>x[0]),1);opt('q-b',BT.map(x=>x[0]),0);
+const chk=()=>{const v=i=>+$(i).value,n=NT[v('q-n')],p=raid(n),d=kit[v('q-h')][1]+mn[v('q-m')]*3*mul[v('q-g')]+G[v('q-c')][1]+BT[v('q-b')][1];
+if(!p){$('res').innerHTML='Тихая ночь. Можно чинить и украшать';$('resb').innerHTML='';return}
+const q=Math.round(100/(1+Math.exp(-7*(d/p-.92))));$('res').innerHTML=q>=75?`<span class="yes">Отобьёшься.</span> Шанс ${q}%`:q>=40?`Как повезёт. Шанс ${q}%`:`<span class="no">Ограбят.</span> Шанс отбиться ${q}%`;$('resb').innerHTML=bar([['Сила обороны',d],['Сила рейда',p]],Math.max(d,p),x=>x[0]=='Сила рейда')};
+['q-n','q-h','q-m','q-g','q-c','q-b'].forEach(i=>$(i).onchange=chk);chk();
+// монеты
+{const A=U.days.filter(d=>[5,10,20,30,40].includes(d.day)),mx=Math.max(...A.map(d=>d.inc));$('inc').innerHTML=A.map(d=>`<div class="hb"><span>День ${d.day}, из них дань ${m(d.t)}</span><span style="display:flex;grid-column:auto"><i style="width:${(d.inc-d.t)/mx*100}%"></i><i style="width:${d.t/mx*100}%;background:var(--red)"></i></span><b>${m(d.inc)}</b></div>`).join('')+'<small>Бирюзовым отмечен доход зданий, красным дань островов. Добыча рейдов и награды за захват сюда не входят.</small>';
+const s=Object.entries(U.spent).sort((a,b)=>b[1]-a[1]),t={'оборона':'Пушки','здания':'Здания','еда':'Огород и мясо','снаряжение':'Снаряжение капитана','бойцы':'Бойцы: наём и снаряжение','флот':'Катера','жильё':'Койки','уют':'Декор'};$('sp').innerHTML=bar(s.map(x=>[t[x[0]],x[1]]),s[0][1])}
+rows('bl',D.buildings.map(x=>[B(x.n),RN[x.r-1],x.price?pr(x.price):'Бесплатно',x.inc?D.mult.map(k=>x.inc*k).join(' / '):'Не продаёт',x.food||'Нет',x.note,st(x.state)]));
+rows('pt',Object.entries(S.prof).map(([n,p])=>[B(n),...RN.slice(1).map(r=>dh(p.ranks[r])),Math.round(p.lost*100)+'%']));
+rows('vt',S.variants.map((v,i)=>[B(v.n),...RN.slice(2).map(r=>dh(v.ranks[r])),['<span class="yes">Берём.</span> Каждая часть нужна','<span class="no">Нет.</span> Захватывать незачем, игра встаёт на коммодоре','<span class="no">Нет.</span> Быстрее, но бойцов некуда девать: выбора между плотом и островом нет'][i]]));
+$('tot').textContent=`Всё снаряжение, пушки, катера и здания с улучшениями по одной штуке стоят ${m(S.shopTotal)} монет. При нынешней ферме третьего уровня это ${Math.round(S.shopTotal/S.now.farm3)} игровых дней, меньше полутора часов.`;
+$('td').innerHTML=[['Починить числа','Доход фермы и рыбака, цены улучшений, стартовый набор. Это правки в настройках, без новых механик.'],['Монеты за острова','Награда за захват, дань раз в день, полоска порядка на карте.'],['Торговец каждые два дня','Полки по званию, готовый список товаров и шесть готовых пушек на продажу.'],['Бойцы и койки','Стрелки Логова повстанцев уже умеют стоять на плоту. Дать таких же всем островам и поставить гамак с домиком.'],['Ночи без конца','Пятидневный ритм, потолок по званию, экран итогов на рассвете.'],['Звания и уют','Журнал капитана, очки уюта у готовых 14 вещей, затем «Тропики» и «Пиратская бухта».'],['Броня и снаряжение бойцов','Четыре слота уже есть, нужны модели.'],['Еда и барак','Огород, запас еды, лечение.'],['Верфь и флот','Самое дорогое в работе: катера, экипаж, поведение в бою. Поэтому последним.'],['Цитадель','Финальный остров и флагман.']].map(x=>`<li>${B(x[0]+'.')} ${x[1]}</li>`).join('');
+shop();
+}</script></body></html>

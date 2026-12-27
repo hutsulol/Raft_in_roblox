@@ -1,0 +1,17 @@
+return {
+  Surf="rbxassetid://95054513954881",
+  Lookout="rbxassetid://100962749950700",
+  Shot5="rbxassetid://75370729969580",
+  Shot3="rbxassetid://132367298512072",
+  Landing="rbxassetid://138921972289419",
+  Shot4="rbxassetid://132248888346056",
+  Cloth="rbxassetid://86014306657069",
+  Clink="rbxassetid://110862421803365",
+  Step="rbxassetid://82909442071672",
+  Shot2="rbxassetid://91449764221254",
+  Bell="rbxassetid://117870656057087",
+  Down1="rbxassetid://121051603100238",
+  Shot1="rbxassetid://134012836517663",
+  Down2="rbxassetid://129648188819468",
+  Shot6="rbxassetid://103934826033859",
+}

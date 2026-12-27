@@ -1,0 +1,146 @@
+-- The save format is seconds since sunrise. The server owns time for all gameplay.
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
+if require(ReplicatedStorage:WaitForChild("BuildInfo")).isLobby() then return end
+local clock = require(ReplicatedStorage:WaitForChild("OceanClock"))
+local palette = require(ReplicatedStorage:WaitForChild("OceanSkyPalette"))
+
+local DISABLE_NIGHT = false
+local SLEEP_SPEED_MULT = 20
+local SUN_STEP = 0.25
+
+palette.installDefaultFog(Lighting)
+
+local dayCount = Instance.new("IntValue")
+dayCount.Name = "DayCount"
+dayCount.Value = 1
+dayCount.Parent = ReplicatedStorage
+
+local sleepingCount = Instance.new("IntValue")
+sleepingCount.Name = "SleepingPlayers"
+sleepingCount.Parent = ReplicatedStorage
+
+local request = Instance.new("RemoteEvent")
+request.Name = "OceanTimeControl"
+request.Parent = ReplicatedStorage
+
+local cycleTime, elapsed = 0, 0
+local holder, gesture, previewMinute
+local lastContact, lastPreview = 0, 0
+local lastBegin = {}
+
+local function speed()
+    if holder then return 0 end
+    return if cycleTime >= clock.day and sleepingCount.Value > 0 then SLEEP_SPEED_MULT else 1
+end
+
+local function publish()
+    local hour = clock.hourAt(cycleTime)
+    local now, rate = workspace:GetServerTimeNow(), speed()
+    Lighting.ClockTime = hour
+    Lighting:SetAttribute("CycleTime", cycleTime)
+    Lighting:SetAttribute("CycleRate", rate)
+    Lighting:SetAttribute("CycleAt", now)
+    -- Clients receive the timestamp, time and sleep rate as one sample.
+    Lighting:SetAttribute("OceanClockSample", HttpService:JSONEncode({now, cycleTime, rate}))
+end
+
+local function finish(commit)
+    if not holder then return end
+    local author, id = holder, gesture
+    if commit then
+        cycleTime = clock.secondsAt(previewMinute / 60)
+        dayCount:SetAttribute("Skipped", true)
+    end
+    holder, gesture, previewMinute = nil, nil, nil
+    publish()
+    Lighting:SetAttribute("ScrubMinute", nil)
+    Lighting:SetAttribute("ScrubHolder", nil)
+    if author.Parent == Players then
+        request:FireClient(author, "finished", id, Lighting:GetAttribute("CycleAt"))
+    end
+end
+
+request.OnServerEvent:Connect(function(player, action, id, minute)
+    if player:GetAttribute("CanSetDayTime") ~= true then return end
+    if typeof(id) ~= "number" or id % 1 ~= 0 or id < 1 or id > 2147483647 then return end
+    if typeof(minute) ~= "number" or minute % 1 ~= 0 or minute < 0 or minute > 1439 then return end
+    if DISABLE_NIGHT and (minute < 360 or minute >= 1080) then
+        request:FireClient(player, "denied", id)
+        return
+    end
+    local now = workspace:GetServerTimeNow()
+    if action == "begin" then
+        if holder or now - (lastBegin[player] or 0) < .07 then
+            request:FireClient(player, "denied", id)
+            return
+        end
+        lastBegin[player], lastContact, lastPreview = now, now, now
+        holder, gesture, previewMinute = player, id, minute
+        Lighting:SetAttribute("ScrubHolder", player.UserId)
+        Lighting:SetAttribute("ScrubMinute", minute)
+        publish()
+    elseif player == holder and id == gesture then
+        if action == "update" then
+            lastContact, previewMinute = now, minute
+            if now - lastPreview >= .055 then
+                Lighting:SetAttribute("ScrubMinute", minute)
+                lastPreview = now
+            end
+        elseif action == "end" then
+            previewMinute = minute
+            finish(true)
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(player)
+    lastBegin[player] = nil
+    if holder == player then finish(true) end
+end)
+
+_G.StartNightNow = function()
+    if DISABLE_NIGHT then return false, "ночи выключены (DISABLE_NIGHT)" end
+    if cycleTime >= clock.day then return false, "уже ночь" end
+    finish(false)
+    cycleTime = clock.day
+    dayCount:SetAttribute("Skipped", true)
+    publish()
+    return true
+end
+
+_G.GetDayClock = function() return cycleTime end
+_G.GetDayCount = function() return dayCount.Value end
+_G.SetDayCount = function(n)
+    n = math.floor(tonumber(n) or 0)
+    if n >= 1 then dayCount.Value = n end
+end
+_G.SetDayClock = function(t)
+    t = tonumber(t)
+    if not t or t ~= t then return end
+    finish(false)
+    cycleTime = math.clamp(t, 0, clock.duration - .01)
+    publish()
+end
+
+publish()
+RunService.Heartbeat:Connect(function(dt)
+    if holder then
+        if workspace:GetServerTimeNow() - lastContact > 5 then finish(true) end
+        return
+    end
+    cycleTime = clock.advance(cycleTime, dt, speed())
+    local length = if DISABLE_NIGHT then clock.day else clock.duration
+    if cycleTime >= length then
+        dayCount.Value += math.floor(cycleTime / length)
+        cycleTime %= length
+    end
+    elapsed += dt
+    if elapsed >= SUN_STEP then
+        elapsed %= SUN_STEP
+        publish()
+    end
+end)

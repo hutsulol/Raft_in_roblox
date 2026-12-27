@@ -1,0 +1,21 @@
+{
+  "className": "Model",
+  "ignoreUnknownInstances": true,
+  "properties": {
+    "ModelStreamingMode": "Persistent"
+  },
+  "attributes": {
+    "BulkScene": true,
+    "AuthoredWaterY": 0,
+    "BeachFacesRaft": true,
+    "SealedSeams": true,
+    "FoundationVersion": 5,
+    "VegetationVersion": 2,
+    "SandSurfaceVersion": 2,
+    "PalmCount": 8,
+    "Design": "Tideglass – poison cove",
+    "FoundationPartCount": 3212,
+    "PartCount": 4506,
+    "SandCollisionPartCount": 1416
+  }
+}

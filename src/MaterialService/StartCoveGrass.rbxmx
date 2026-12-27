@@ -1,0 +1,19 @@
+<roblox version="4">
+  <Item class="MaterialVariant" referent="0">
+    <Properties>
+      <string name="Name">StartCoveGrass</string>
+      <token name="BaseMaterial">1280</token>
+      <Content name="ColorMapContent">
+        <uri>rbxassetid://9920551868</uri>
+      </Content>
+      <token name="MaterialPattern">0</token>
+      <Content name="NormalMapContent">
+        <uri>rbxassetid://9438955773</uri>
+      </Content>
+      <Content name="RoughnessMapContent">
+        <uri>rbxassetid://9438955997</uri>
+      </Content>
+      <float name="StudsPerTile">12</float>
+    </Properties>
+  </Item>
+</roblox>

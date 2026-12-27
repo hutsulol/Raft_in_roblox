@@ -1,0 +1,1 @@
+return {Plume="rbxassetid://95743066728970", RippleRing="rbxassetid://107445176853845", Ripple="rbxassetid://115060973370375", Foam="rbxassetid://133656652726496", Rain="rbxassetid://97747454396412", Spray="rbxassetid://132619041056954"}

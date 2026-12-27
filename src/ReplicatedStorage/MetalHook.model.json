@@ -1,0 +1,9 @@
+{
+  "className": "Tool",
+  "properties": {
+    "RequiresHandle": false,
+    "CanBeDropped": false,
+    "ManualActivationOnly": true,
+    "ToolTip": "Металлический крюк"
+  }
+}
