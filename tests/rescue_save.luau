@@ -29,7 +29,9 @@ local pending, heartbeat
 player.Character, player.Parent = char, true
 char.Parent = true
 function char:GetAttribute(k) return k == "RescueOn" end
-local hum = {}
+local hum = { GetAttribute = function(_, k) return k == "DeathSource" and "пиратский катер" or nil end }
+function char:FindFirstChildOfClass(k) return k == "Humanoid" and hum or nil end
+local function other() return { FindFirstChildOfClass = function() return nil end } end
 local body = { player = player, char = char, hum = hum, root = {}, state = "land" }
 env.downed, env.final = { [player] = body }, {}
 env.Run = { Heartbeat = { Connect = function(_, fn) heartbeat = fn end } }
@@ -49,7 +51,8 @@ for _ = 1, 4 do heartbeat(1) end
 assert(pending)
 die(player, char) -- запоздалый Died
 assert(flags.TeamLivesSpent == 1 and flags.TeamLives == 3 and #events == 1)
-die(player, {})
+assert(events[1].source == "пиратский катер")
+die(player, other())
 assert(flags.TeamLivesSpent == 2 and #events == 2)
 local fallback = pending
 env.task.delay = function() end
@@ -59,7 +62,7 @@ assert(flags.TeamLives == 1 and #events == 2)
 flags.TeamLivesBonus = 0
 globals.TeamLivesRestored()
 globals.TeamLivesRestored()
-die(player, {})
+die(player, other())
 assert(flags.TeamLivesSpent == 4 and flags.TeamLives == 0 and #events == 3)
 assert(events[3].generation == 1 and events[3].deadline == 130)
 
