@@ -84,6 +84,12 @@ local current = nil   -- Tool в руках со стрелковым китом
 local function reloadNow()
 	local tool = current
 	if not (tool and tool.Parent) then return end
+	local epoch = tool:GetAttribute("ArmEpoch")
+	local arms = epoch and ReplicatedStorage:FindFirstChild("ArmCommand")
+	if arms then
+		arms:FireServer(tool, epoch, tool:GetAttribute("ArmReload") and "cancel" or "reload")
+		return
+	end
 	if tool.Name:match("^Revolver") then
 		revolverReload = revolverReload or ReplicatedStorage:FindFirstChild("RevolverReload")
 		if revolverReload then revolverReload:FireServer() end
