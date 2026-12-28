@@ -34,13 +34,14 @@ for id, d in serde.decode("json",fs.readFile("out/assembly.json")) do
 	end
 	local visual = new("Folder","Visual",m)
 	for _,a in d.parts do
-		local cf = C.new(xyz(a,4))*basis*C.new(0,0,0,table.unpack(a,10))
+		local cf = C.new(xyz(a,4))*basis*C.new(0,0,0,table.unpack(a,10,18))
 		local p = part(visual,a[1],cf,V.new(a[7],a[8],a[9]))
 		if a[3] > 0 then
 			p.Shape = r.Enum.PartType.Cylinder
 			p.Size, p.CFrame = V.new(a[9],a[8],a[7]), cf*C.Angles(0,-math.pi/2,0)
 		end
-		p.Transparency,p.Color,p.Material = 0,r.Color3.fromHex(a[2]),r.Enum.Material.SmoothPlastic
+		p.Transparency,p.Color = a[1]=="Glass" and .43 or 0,r.Color3.fromHex(a[2])
+		p.Material = r.Enum.Material[a[19]]
 		p:SetAttribute("Group",a[1])
 	end
 	for key,a in d.mesh do
