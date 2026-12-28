@@ -80,7 +80,7 @@ function Cards.draw(ui, data, selected, choose, assign, back)
 		local job, extra = byId[w.site],w.rates[w.site]
 		text(r,94,8,253,26,w.name.." · "..w.title,17)
 		text(r,94,37,248,20,job and job.display or "Свободен",14,C.caption)
-		text(r,94,66,249,30,extra and ("+"..income(extra.coins,extra.oil).."/ч") or "Выбрать остров",14,C.value)
+		text(r,94,66,249,30,job and job.kind=="business" and "Расчёт при продаже" or extra and ("+"..income(extra.coins,extra.oil).."/ч") or "Выбрать остров",14,C.value)
 		local hit = new("TextButton",{Size=UDim2.fromScale(1,1),Text="",BackgroundTransparency=1,ZIndex=4},r)
 		hit.Activated:Connect(function() choose(w.uid) end)
 		if member==w then workers.CanvasPosition=Vector2.new(0,math.max(0,(i-3)*119)) end
@@ -91,11 +91,11 @@ function Cards.draw(ui, data, selected, choose, assign, back)
 		local r = row(sites,140,here,i)
 		text(r,14,7,310,25,b.display,17)
 		text(r,327,7,70,25,("%d / %d"):format(b.used,b.cap),16,C.value)
-		text(r,14,36,388,22,"Без рабочих   "..income(b.base,b.oil),15,C.caption)
+		text(r,14,36,388,22,b.kind=="business" and "Скупщик приходит в полдень" or "Без рабочих   "..income(b.base,b.oil),15,C.caption)
 		text(r,14,60,388,22,b.reason or ("Сейчас   "..income(b.coinsNow,b.oilNow)),15,C.white)
 		if not member then continue end
 		local extra = member.rates[b.id]
-		text(r,14,93,238,30,member.name.."  +"..income(extra.coins,extra.oil),13,C.value)
+		text(r,14,93,238,30,b.kind=="business" and member.name or member.name.."  +"..income(extra.coins,extra.oil),13,C.value)
 		if here or b.used<b.cap then
 			button(r,256,89,136,38,here and "Отозвать" or member.site and "Перевести" or "Назначить",function()
 				assign(member.uid,if here then nil else b.id)

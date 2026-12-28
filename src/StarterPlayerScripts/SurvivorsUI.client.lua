@@ -955,6 +955,9 @@ local function buildList()
 		b.Activated:Connect(function() filter = "Коллекция"; render() end)
 	end
 
+	local business = new("TextButton", { Size = UDim2.new(1,0,0,44), LayoutOrder = 7, BackgroundColor3 = C.idle }, side)
+	corner(business,12); stroke(business,C.idleEdge,3); caption(business,"Дела",16,C.idleText)
+	business.Activated:Connect(function() if _G.OpenBusinesses then _G.OpenBusinesses() end end)
 	local main = window(root, W2, H, W1 + GAP)
 	label(main, { Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -220, 0, 34), Text = filter == "Коллекция" and filter or "Выжившие", TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left })

@@ -2,13 +2,16 @@ local Http = game:GetService("HttpService")
 local Rules = require(script.Parent.WorkerRules)
 local Sites = {all = {}}
 
-function Sites.register(model, island, kind, owner, savedId, rate)
+function Sites.register(model, island, kind, owner, savedId, rate, post)
 	if not island then return end
 	local id = type(savedId) == "string" and #savedId <= 64 and savedId:match("^[%w%-]+$") or nil
 	if not id or Sites.all[id] then id = Http:GenerateGUID(false) end
-	model:SetAttribute("WorkerSite", id)
-	model:SetAttribute("WorkerOwner", owner)
-	local site = {id = id, kind = kind, model = model, island = island, owner = owner, rate = rate, jobs = {}}
+	if not post then
+		model:SetAttribute("WorkerSite", id)
+		model:SetAttribute("WorkerOwner", owner)
+	end
+	local site = {id = id, kind = kind, model = model, island = island, owner = owner, rate = rate, jobs = {},
+		post = post, cap = post and 1 or nil}
 	Sites.all[id] = site
 	local function remove()
 		if Sites.all[id] == site then Sites.all[id] = nil end

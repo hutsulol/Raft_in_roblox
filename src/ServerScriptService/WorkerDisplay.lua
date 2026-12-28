@@ -51,7 +51,7 @@ function Display.sync(sites)
 	local folder = RS:FindFirstChild("MarineModels")
 	if not folder or not Civilian.islandRig then return end
 	for _, site in sites do
-		if #site.jobs == 0 then continue end
+		if site.post or #site.jobs == 0 then continue end
 		local building = site.kind == "light" and site.island:FindFirstChild("Lighthouse") or site.model
 		if not building or not building:IsA("Model") or not near(building:GetPivot().Position) then continue end
 		for slot, job in ipairs(site.jobs) do

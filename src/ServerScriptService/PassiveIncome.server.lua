@@ -86,6 +86,10 @@ end
 Players.PlayerRemoving:Connect(function(player) pending[player] = nil end)
 
 local function payHour(quiet)
+	if not quiet and _G.BusinessNoon and math.floor(Lighting.ClockTime) == 12 then
+		local ok, err = pcall(_G.BusinessNoon)
+		if not ok then warn("[Промыслы] " .. tostring(err)) end
+	end
 	-- A shared lighthouse pays once on the same clock boundary as the farm and rig.
 	local cape = Workspace:FindFirstChild("LightkeepIsle_SCENE")
 	local rate = cape and cape:GetAttribute("BeaconIncome")

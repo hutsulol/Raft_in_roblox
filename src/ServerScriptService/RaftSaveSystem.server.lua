@@ -489,6 +489,7 @@ local function collectWorldData(player)
 			prisonersFreed = m:GetAttribute("PrisonersFreed") == true or nil,
 			lightkeep = m:GetAttribute("LightkeepStage"), workerSite = m:GetAttribute("WorkerSite"),
 			keep = m:GetAttribute("KeepAlive") == true or nil,
+			business = _G.BusinessExport and _G.BusinessExport(m) or nil,
 			-- высота центра суши: пивот модели после клона может встать иначе, а суша
 			-- обязана лечь на ту же высоту к воде
 			ly = typeof(m:GetAttribute("LandCenter")) == "Vector3" and m:GetAttribute("LandCenter").Y or nil,
@@ -596,6 +597,9 @@ local function restoreWorldData(player, world, flags)
 				if typeof(c) ~= "Vector3" then c = island:GetPivot().Position end
 				print(("[RaftSave/мир] остров %s: центр %.0f %.0f %.0f, до плота %.0f, зачищен=%s, keep=%s"):format(
 					tostring(rec.name), c.X, c.Y, c.Z, (c - rp).Magnitude, tostring(rec.cleared == true), tostring(rec.keep == true)))
+				if rec.business then
+					assert(_G.BusinessRestore and _G.BusinessRestore(island, rec.business), "Не удалось восстановить промысел "..rec.name)
+				end
 				if rec.cleared and typeof(_G.OnIslandCleared) == "function" then
 					restoreInBackground(player, function()
 						task.wait(2)
@@ -603,6 +607,7 @@ local function restoreWorldData(player, world, flags)
 					end, session)
 				end
 			else
+				if rec.business then error("Не удалось поднять остров с промыслом "..tostring(rec.name).." — "..tostring(why)) end
 				warn(("[RaftSave/мир] остров %s не поднят: %s"):format(tostring(rec.name), tostring(why)))
 			end
 		end

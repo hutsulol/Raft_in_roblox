@@ -10,7 +10,7 @@ function Team.start(crews, changed, unlocked)
 		for _, player in Players:GetPlayers() do
 			local crew = crews[player]
 			if crew and crew.workers then
-				table.insert(teams, {owner = player.UserId, player = player, list = crew.workers})
+				table.insert(teams, {owner = player.UserId, player = player, list = crew.workers, residents = crew.list})
 			end
 		end
 		for id, site in Sites.all do if not Sites.live(site) then Sites.all[id] = nil end end
@@ -40,10 +40,12 @@ function Team.start(crews, changed, unlocked)
 		return true
 	end
 
-	function Team.assign(player, uid, id)
+	Team.refresh = refresh
+	function Team.assign(player, uid, id, resident)
 		if not crews[player] or (id ~= nil and type(id) ~= "string") then return {ok = false, why = "Неверное назначение"} end
 		refresh()
-		local ok, why = Rules.assign(crews[player].workers, player.UserId, Sites.all, uid, id)
+		local list = resident and crews[player].list or crews[player].workers
+		local ok, why = Rules.assign(list, player.UserId, Sites.all, uid, id)
 		if ok then
 			refresh()
 			for _, other in Players:GetPlayers() do if other ~= player then changed:FireClient(other) end end
@@ -59,8 +61,8 @@ function Team.start(crews, changed, unlocked)
 			local base, oil, reason = site.rate()
 			local c, o = Rules.bonus(site, player.UserId)
 			local name = site.island:GetAttribute("MapName") or "Остров"
-			table.insert(buildings, {id = site.id, name = name .. " · " .. labels[site.kind], kind = site.kind,
-				used = #site.jobs, cap = Rules.places, base = base, oil = oil, reason = reason,
+			table.insert(buildings, {id = site.id, name = site.post or name .. " · " .. labels[site.kind], kind = site.kind,
+				used = #site.jobs, cap = site.cap or Rules.places, base = base, oil = oil, reason = reason,
 				coinsNow = base * (1 + c / 100), oilNow = oil * (1 + o / 100)})
 		end
 		table.sort(buildings, function(a, b) return a.id < b.id end)

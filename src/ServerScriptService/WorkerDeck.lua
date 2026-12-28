@@ -105,6 +105,7 @@ function Deck.envelope(rig, narrow)
 		bounds[name] = {lo,hi,samples}
 	end
 	for name, clip in Motion.clips do
+		if clip.business then continue end
 		if rig.model.Name == "Crew_mechanic" and (name == "Lift" or name == "Lower" or name == "Carry") then continue end
 		for i = 0, math.ceil(clip.length*12) do
 			Deck.boxes(rig,Motion.pose(name,i/12,narrow),include)
