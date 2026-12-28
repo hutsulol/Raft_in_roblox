@@ -104,6 +104,7 @@ local function green(o, t)
 	return fill, line
 end
 
+local HERO_CELL = 256   -- кадр бойца на листе 4×4
 -- До загрузки иллюстраций силуэты собираются из цветных деталей.
 local function art(parent, key, z)
 	local root = make("Frame", parent, key, z)
@@ -144,6 +145,7 @@ local function art(parent, key, z)
 		local img = make("ImageLabel", root, "Art", 2)
 		img.ScaleType = Enum.ScaleType.Fit
 		img:GetPropertyChangedSignal("IsLoaded"):Connect(function() shapes.Visible = not img.IsLoaded end)
+		if key == "Hero" then img.ImageRectSize = Vector2.new(HERO_CELL, HERO_CELL) end
 		img.Image = "rbxassetid://" .. id
 		shapes.Visible = not img.IsLoaded
 	end
@@ -182,9 +184,8 @@ local function triangle(parent, name, z)
 end
 
 local SHORT = {"РЮКЗАК", "ПП", "ПУШКА"}
--- ПП на баннере держит боец; дуло — доли его картинки
+-- ПП на баннере держит боец: кадры листа переключает paint
 local PICTURE = {"Backpack", "Hero", Config.Building}
-local MUZZLE = {[2] = Vector2.new(.133,.051)}
 local BIT = {shell = {"f0b64a", .42, false}, tracer = {"fff2a8", .14, true}}   -- цвет, вытянутость, круглая ли
 
 local function banner(root, t)
@@ -207,9 +208,9 @@ local function banner(root, t)
 		local node = make("Frame", stage, item[1], 5)
 		node.AnchorPoint = Vector2.new(.5,.5)
 		art(node, PICTURE[i], 5)
-		if MUZZLE[i] then
+		if PICTURE[i] == "Hero" then
 			local f = make("Frame", node, "Flash", 7)
-			f.AnchorPoint, f.Position = Vector2.new(.5,.5), scale(MUZZLE[i].X, MUZZLE[i].Y)
+			f.AnchorPoint = Vector2.new(.5,.5)
 			for ray = 0, 3 do
 				local r = make("Frame", f, "Ray", 7)
 				r.AnchorPoint, r.Position, r.Size, r.Rotation = Vector2.new(.5,.5), scale(.5,.5), scale(ray%2 == 0 and 1.25 or .8,.1), ray*45
@@ -264,15 +265,20 @@ local function banner(root, t)
 		glow.Size = scale(1.15 + .06 * pulse, 1 + .06 * pulse)
 		for _, tri in {rim, body} do tri.Rotation = still and 0 or 2.5 * math.sin(time * 1.2) end
 		local node = nodes[shown]
-		local size = ({.6, .92, .74})[shown] * s.scale
+		local size = ({.6, Rules.HERO_SIZE, .74})[shown] * s.scale
 		node.Size = scale(size, size)
-		node.Position, node.Rotation = scale(.5 + s.x, .42 + s.y), s.rot
+		node.Position = scale(PICTURE[shown] == "Hero" and Rules.HERO_X or .5, .42)
 		grow.Scale = math.max(.01, s.scale)
 		local f = flashes[shown]
 		if f then
 			f.Visible = s.flash > 0
 			local w = .24 * (.6 + .4 * s.flash)
-			f.Size, f.Rotation = scale(w, w), s.turn
+			f.Position, f.Size, f.Rotation = scale(s.mx, s.my), scale(w, w), s.turn
+			local pic = node[PICTURE[shown]]:FindFirstChild("Art")
+			if pic then
+				local n = s.frame - 1
+				pic.ImageRectOffset = Vector2.new(n % 4, math.floor(n / 4)) * HERO_CELL
+			end
 		end
 		for i, p in pool do
 			local bit, frame = s.bits[i], p[1]
