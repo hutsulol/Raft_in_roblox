@@ -404,7 +404,7 @@ local function stackCeiling()
 	end
 	local bar = guiPart("HotbarGui", "Hotbar")
 	if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.Y > 0 then
-		return bar.AbsolutePosition.Y
+		return bar.AbsolutePosition.Y - (bar:GetAttribute("StatusHeight") or 0)
 	end
 	return nil
 end

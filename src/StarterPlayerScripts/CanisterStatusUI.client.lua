@@ -40,6 +40,9 @@ row.Position = UDim2.new(0.5, 0, 1, -76)   -- тот же уровень, что
 row.Size = UDim2.fromOffset(420, 26)
 row.BackgroundTransparency = 1
 row.Parent = gui
+if require(ReplicatedStorage:WaitForChild("HudConfig")).HudTop then
+	require(ReplicatedStorage:WaitForChild("HudDock")).keepAbove(row, 8)
+end
 
 local layout = Instance.new("UIListLayout")
 layout.FillDirection = Enum.FillDirection.Horizontal

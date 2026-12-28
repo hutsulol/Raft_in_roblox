@@ -116,7 +116,7 @@ local function hotbarTop()
 	local hg = pg and pg:FindFirstChild("HotbarGui")
 	local bar = hg and hg:FindFirstChild("Hotbar")
 	if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.Y > 0 then
-		return bar.AbsolutePosition.Y
+		return bar.AbsolutePosition.Y - (bar:GetAttribute("StatusHeight") or 0)
 	end
 	return nil
 end

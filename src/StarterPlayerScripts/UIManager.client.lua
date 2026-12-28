@@ -172,6 +172,7 @@ local hudScale = new("UIScale", { Scale = 1 }, root)
      молча не случался бы: колонка перестала бы расходиться с хотбаром при
      изменении размера окна, и понять это по коду было бы нечем. ]]
 local relayoutColumn
+local statusStrip
 local layoutBalance
 --[[ Множитель «сколько влезает в окно» без учёта хотбара. Итоговый Scale
      колонки считает relayoutColumn: он может ужать её ещё немного. ]]
@@ -230,6 +231,7 @@ local function hotbarEdge()
 end
 
 function relayoutColumn()
+	if statusStrip then return end
 	local left = hotbarEdge()
 	local scale = baseScale
 
@@ -690,6 +692,37 @@ task.spawn(function()
 	max:GetPropertyChangedSignal("Value"):Connect(refresh)
 	refresh()
 end)
+
+-- На сенсорном экране над слотами остаётся одна строка. У краёв
+-- остаются свободные зоны для джойстика и прыжка.
+if Hud.topLayout and (game:GetService("UserInputService").TouchEnabled or Hud.isPhone()) then
+	screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local list = root:FindFirstChildOfClass("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Horizontal
+	list.VerticalAlignment = Enum.VerticalAlignment.Center
+	root.AnchorPoint = Vector2.new(.5, 1)
+	root.AutomaticSize = Enum.AutomaticSize.None
+	hudScale.Scale = 1
+	airRow.Parent = screenGui
+	airRow.AnchorPoint = Vector2.new(.5, 1)
+	airRow.Size = UDim2.fromOffset(210, BADGE_SMALL + SHADOW_DROP)
+	tipHolder.AnchorPoint = Vector2.new(1, 1)
+	tipHolder.Position = UDim2.new(1, 0, 0, -6)
+	statusStrip = function()
+		local view = screenGui.AbsoluteSize
+		local b = Hud.topLayout.bottom(view.X, view.Y)
+		root.Position = UDim2.new(.5, 0, 1, -b.statusBottom)
+		root.Size = UDim2.fromOffset(b.strip, BADGE_BIG + SHADOW_DROP)
+		airRow.Position = UDim2.new(0, b.airCenter, 1, -b.clearance - 4)
+		layoutBalance(1)
+		balanceRow.Size = UDim2.fromOffset(122, 36)
+		local pairWidth = math.floor((b.strip - 122 - ROW_GAP * 2) * .53)
+		pairRow.Size = UDim2.fromOffset(pairWidth, BADGE_SMALL + SHADOW_DROP)
+		healthRow.Size = UDim2.fromOffset(b.strip - pairWidth - 122 - ROW_GAP * 2, BADGE_BIG + SHADOW_DROP)
+	end
+	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
+	statusStrip()
+end
 
 local function refreshAirVisible()
 	airRow.Visible = player:GetAttribute("DiverAirActive") == true

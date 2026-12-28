@@ -412,6 +412,11 @@ function HudScale.fitCenterBanner(label, topY)
 		-- верха отчитывается как y = −2. Поэтому сравниваем их напрямую и
 		-- сдвигаем на разницу — без пересчёта «в экран».
 		local rowBottom = row.AbsolutePosition.Y + row.AbsoluteSize.Y
+		if HudScale.topLayout then
+			local hp = pg:FindFirstChild("RaftHealthHUD")
+			local panel = hp and hp.Enabled and hp:FindFirstChildOfClass("Frame")
+			if panel and panel.Visible then rowBottom = math.max(rowBottom, panel.AbsolutePosition.Y + panel.AbsoluteSize.Y) end
+		end
 		local top = label.AbsolutePosition.Y
 		if top < rowBottom + 4 then
 			local p = label.Position
@@ -520,6 +525,10 @@ local DOCK_GRID_MAX = 72       -- иконка в сетке не крупнее
 local DOCK_GRID_MIN = 44       -- и не мельче пальца
 local DOCK_GRID_LABEL = 8      -- место под подпись под иконкой
 local DOCK_GRID_GAP = 6
+local topLayout = require(script.Parent:WaitForChild("HudConfig")).HudTop
+	and require(script.Parent:WaitForChild("HudTopLayout"))
+HudScale.topLayout = topLayout
+
 local dockEntries = {}
 local dockK = 1
 -- Layout still owns the home positions during a backpack transition. In
@@ -550,12 +559,13 @@ function HudScale.slideDock(progress)
 	elseif progress == 1 then
 		-- While hidden, new buttons and changes to the mobile grid must also
 		-- stay offscreen, even if the screen is rotated.
-		dockShift = UDim2.new(1,64,0,0)
+		dockShift = UDim2.new(if topLayout then 2 else 1,64,0,0)
 	else
 		local width = 0
 		for root,entry in pairs(dockHomes) do
 			if root.Parent then
-				width = math.max(width, entry.home.X.Offset + root.AbsoluteSize.X)
+				local origin = if topLayout then root.Parent.AbsolutePosition.X else 0
+				width = math.max(width, origin + entry.home.X.Offset + root.AbsoluteSize.X)
 			end
 		end
 		dockShift = UDim2.fromOffset(math.round((width + 54) * progress),0)
@@ -598,6 +608,34 @@ local function dockBand(pg, hExcl)
 	return top, bottom
 end
 
+-- Сохраняем авторские кнопки, подписи, события и анимацию рюкзака.
+-- Порядок задаётся именем слоя, а не порядком запуска LocalScript.
+local function topRelayout(pg)
+	local count = pg.Parent:GetAttribute("HasBackpack") == true and 6 or 5
+	local slots
+	for i = #dockEntries, 1, -1 do
+		local e = dockEntries[i]
+		local gui = dockGuiOf(e.root)
+		if not gui then
+			table.remove(dockEntries, i)
+			continue
+		end
+		local index = topLayout.order[gui.Name]
+		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
+		slots = slots or topLayout.menu(gui.AbsoluteSize.X, count)
+		local slot = slots[index]
+		local icon = e.icon and e.icon() or e.root.Size.X.Offset
+		local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
+		local scale = slot.w / icon
+		local x = slot.x + slot.w / 2 - off.X * scale
+		local y = slot.y + slot.h / 2 - off.Y * scale
+		HudScale.placeDock(e.root, UDim2.fromOffset(math.round(x), math.round(y)))
+		e.k = scale / (e.base and e.base() or 1)
+		if e.tween and e.tween.PlaybackState ~= Enum.PlaybackState.Playing then e.tween = nil end
+		if e.scale and not e.tween then e.scale.Scale = scale * e.hover end
+	end
+end
+
 local function dockRelayout()
 	local cam = workspace.CurrentCamera
 	if not cam or #dockEntries == 0 then return end
@@ -606,6 +644,10 @@ local function dockRelayout()
 	local hExcl = vp.Y - inset
 	local lp = game:GetService("Players").LocalPlayer
 	local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if topLayout and pg then
+		topRelayout(pg)
+		return
+	end
 	pcall(hotbarAvoid, pg, vp.X)
 
 	-- авторская раскладка в общей системе отсчёта (под топбаром, как AbsolutePosition)
@@ -758,6 +800,9 @@ local dockStarted = false
 local function dockStart()
 	if dockStarted then return end
 	dockStarted = true
+	if topLayout then
+		game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("HasBackpack"):Connect(dockRelayout)
+	end
 	local function hookCam(cam)
 		if cam then cam:GetPropertyChangedSignal("ViewportSize"):Connect(dockRelayout) end
 	end
@@ -781,6 +826,11 @@ end
 function HudScale.dock(root, opts)
 	if not root then return end
 	opts = opts or {}
+	if topLayout then
+		local gui = dockGuiOf(root)
+		gui.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(dockRelayout)
+	end
 	table.insert(dockEntries, { root = root, scale = opts.scale, base = opts.base,
 		natural = opts.natural, pos0 = root.Position, hover = 1, k = 1,
 		-- для сетки: размер самой иконки и её центр относительно якоря (0, 0.5)
@@ -794,7 +844,7 @@ end
 function HudScale.dockHover(root, mult, seconds)
 	for _, e in ipairs(dockEntries) do
 		if e.root == root then
-			e.hover = mult or 1
+			e.hover = topLayout and math.max(1, mult or 1) or mult or 1
 			if e.scale then
 				local want = (e.base and e.base() or 1) * (e.k or 1) * e.hover
 				if e.tween then e.tween:Cancel() end
@@ -853,6 +903,10 @@ function HudScale.actionSlotRect()
 		local J = jump.AbsoluteSize.X
 		local s = math.floor(math.clamp(J * 1.1, ACTION_MIN, ACTION_MAX))
 		local top = jump.AbsolutePosition.Y + screenInset(touchGui)
+		if topLayout then
+			top = jump.AbsolutePosition.Y + GuiService:GetGuiInset().Y
+			s = topLayout.actionSize(jump.AbsolutePosition.Y - ACTION_GAP, s)
+		end
 		local cx = jump.AbsolutePosition.X + J / 2
 		cx = math.min(cx, vp.X - s / 2 - 8)
 		return Vector2.new(cx, top - ACTION_GAP - s / 2), s
@@ -888,6 +942,7 @@ local function actionPlace(e)
 	local rootGui = obj:FindFirstAncestorOfClass("ScreenGui")
 	local origin = parent:IsA("ScreenGui") and Vector2.new(0, screenInset(parent))
 		or (parent.AbsolutePosition + Vector2.new(0, screenInset(rootGui)))
+	if topLayout then origin = parent.AbsolutePosition + Vector2.new(0, GuiService:GetGuiInset().Y) end
 	local loc = (center - origin) / k
 	local sz = math.floor(size / k + 0.5)
 	obj.AnchorPoint = Vector2.new(0.5, 0.5)

@@ -2688,7 +2688,9 @@ local function buildHotbar()
 	hotbarGui.IgnoreGuiInset = true -- единая система координат с инвентарём
 	hotbarGui.DisplayOrder = 5
 	hotbarGui.Parent = playerGui
-	attachResponsiveScale(hotbarGui)
+	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+	local top = hud.topLayout and (UserInputService.TouchEnabled or hud.isPhone()) and hud.topLayout
+	if not top then attachResponsiveScale(hotbarGui) end
 	--[[ ⚠️ ХОТБАР ПОГАСИЛИ (молоток: стройка гасит весь HUD) — КАДРЫ-МОДЕЛИ НА ПОЛКУ.
 	     Выключенный ViewportFrame не рисуется, а после включения строит модель
 	     заново: иконки фермы и дома фермера первые секунды стояли пустыми. Пока
@@ -2718,8 +2720,19 @@ local function buildHotbar()
 	edge.Color,edge.Thickness = Color3.fromHex("123764"),3
 	bar.Parent = hotbarGui
 	local fit = Instance.new("UIScale",bar)
+	if top then
+		hotbarGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	end
 	local function layout()
 		local view = hotbarGui.AbsoluteSize
+		if top then
+			local b = top.bottom(view.X, view.Y)
+			fit.Scale = b.scale
+			bar.Position = UDim2.new(.5,0,1,-b.bottom)
+			bar:SetAttribute("StatusHeight", b.clearance - b.bottom - b.barH)
+			return
+		end
 		local scale = math.min(view.X/850,view.Y/710,1)
 		fit.Scale = math.max(.1,scale)
 		bar.Position = UDim2.new(.5,0,1,-math.round(HOTBAR_BOTTOM*scale))
