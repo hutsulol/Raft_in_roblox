@@ -11,7 +11,7 @@ end
 local world, storage, rs = I.new("Workspace"), I.new("Folder"), I.new("Folder")
 local raft = child("Model","Raft",world)
 raft.PrimaryPart = child("Part","Raft_part",raft,C.identity)
-local path = "E:/Roblox-output/Astra-night-20261227/live/CombatBoats.rbxm"
+local path = ... or "E:/Roblox-output/Astra-night-20261227/live/CombatBoats.rbxm"
 local models = fs.isFile(path) and r.deserializeModel(fs.readFile(path))[1] or child("Folder","PirateCombatBoats")
 local function fixture(level)
 	local m = child("Model","PirateCombatBoat_Level"..level,models)
@@ -80,6 +80,7 @@ local services = {Workspace=world, ReplicatedStorage=rs, ServerStorage=storage,
 	Players={GetPlayerByUserId=function() end,GetPlayers=function() return {{Character=player}} end}}
 local env = table.clone(r)
 local modules = {
+	RaidRules=table.clone(require("../src/ServerScriptService/RaidRules")),
 	RaiderCombat={register=noop, registerHull=function(b) b.hullOnly=true end, flood=function() return 0,0,0,1 end},
 	BoatWreck={explode=function() blasts+=1 end}, DamageWithSource=function(_,amount) damage+=amount end,
 	MarineCrew={pick=function(rank) return marines["Marine_"..(type(rank)=="table" and rank[1] or rank).."_1"] end,
@@ -117,6 +118,8 @@ local function remove(b)
 	assert(not b.folder.Parent)
 	table.remove(boats,table.find(boats,b))
 end
+-- Контракт прыжков и замедления при высадке сохраняется в старом режиме.
+modules.RaidRules.BOARDING = true
 math.randomseed(304)
 for level=1,3 do
 	local b, launch = spawn(level,true)

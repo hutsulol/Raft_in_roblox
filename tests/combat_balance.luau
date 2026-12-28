@@ -8,9 +8,12 @@ local function load(code, extra)
 	env.script = {Parent={FindFirstChild=function() end}}
 	return luau.load(code,{environment=env,injectGlobals=true})()
 end
+-- Историческая сверка двух версий с высадкой, включая допуск ±10%.
+local rules = table.clone(require("../src/ServerScriptService/RaidRules"))
+rules.BOARDING = true
 local w = read("WaveDirector.server")
 local waveFor, step, raidPlan = load(w:sub(w:find("local WAVES =",1,true),w:find("local SPAWN_GAP",1,true)-1)
-	.."return waveFor, RAID_DMG_PER_NIGHT, raidPlan",{_G={}})
+	.."return waveFor, RAID_DMG_PER_NIGHT, raidPlan",{_G={},RaidRules=rules})
 local L, B, Combat = load(read("PatrolLogic")), load(read("BoarderBrain")), load(read("CombatBoat"))
 local Fire = load(read("MarineFire"))
 local boat, swimmer = read("PiratePatrolBoat.server"), read("SwimmingPirate.server")

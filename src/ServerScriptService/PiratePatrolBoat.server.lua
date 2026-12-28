@@ -65,6 +65,7 @@ local Workspace         = game:GetService("Workspace")
 
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
+local RaidRules = require(script.Parent:WaitForChild("RaidRules"))
 local Combat = require(script.Parent:WaitForChild("CombatBoat"))
 local Civilian = require(script.Parent:WaitForChild("BoatCivilian"))
 local Fire = require(script.Parent:WaitForChild("MarineFire"))
@@ -1439,7 +1440,9 @@ function Boat.new(spec, spawnPos, waterY, heading, raid)
 	local self = setmetatable({}, Boat)
 	self.spec = spec
 	self.storm = _G.RebirthEnemy and _G.RebirthEnemy() or 1
-	self.crewHP = (spec.level and raid.profile.crewHP or spec.hp) * self.storm
+	local profile = raid and raid.profile
+	self.warning = profile and profile.warningDistance and profile
+	self.crewHP = ((spec.level or self.warning) and profile.crewHP or spec.hp) * self.storm
 
 	local folder = Instance.new("Model")
 	if raid and raid.carrier == false then folder:SetAttribute("CrateGiven", true) end
@@ -1675,7 +1678,7 @@ function Boat.new(spec, spawnPos, waterY, heading, raid)
 		RaiderCombat.register(self)
 	elseif HULL_HP[spec.id] then
 		-- прочность корпуса: катер можно подбить пушкой, ручной пушкой или револьвером
-		self.hullHP = HULL_HP[spec.id] * self.storm
+		self.hullHP = HULL_HP[spec.id] * self.storm * (profile and profile.hullScale or 1)
 		self.hullMax = self.hullHP
 		folder:SetAttribute("HullHP", self.hullHP)
 		folder:SetAttribute("HullMaxHP", self.hullHP)
@@ -1824,12 +1827,7 @@ function Boat:wreck(pos)
 	end
 	if self.civilian then self.civilian.hum.Health = 0 end
 
-	-- ящик с наградой — как у брошенного катера, один на катер
-	if _G.EjectRewardCrate and not self.folder:GetAttribute("CrateGiven") then
-		self.folder:SetAttribute("CrateGiven", true)
-		local dc = ReplicatedStorage:FindFirstChild("DayCount")
-		pcall(_G.EjectRewardCrate, o.Position, (dc and dc.Value) or 1, nil)
-	end
+	self:dropCrate()
 end
 
 function Boat:place(dt)
@@ -1872,6 +1870,11 @@ function Boat:abandoned()
 end
 
 function Boat:dropCrate()
+	-- Один бросок на волну. Подбитый катер могут добить уже после отхода.
+	if self.raid and self.raid.ammo and _G.SpawnAmmoCase then
+		self.raid.ammo = false
+		pcall(_G.SpawnAmmoCase, self.originCF.Position + Vector3.yAxis, "sea")
+	end
 	-- ⚠️ ЯЩИК С ОРУЖИЕМ ВЫПАДАЕТ И С КАТЕРА, А НЕ ТОЛЬКО С НОЧНОГО КОРАБЛЯ.
 	-- Ночной ящик рождается из УНИЧТОЖЕННОГО корабля волны, а корабли идут
 	-- лишь с третьей волновой ночи — до неё игроку не с чего получить пушки
@@ -1916,8 +1919,7 @@ function Boat:aimTurret(dt, raft)
 	if self.age >= (t.scanAt or 0) and (p.burstLeft or 0) == 0 then
 		t.scanAt = self.age + .2
 		p.target = nil
-		-- Каждая четвёртая очередь по плоту, даже если на палубе есть цель.
-		if (p.volley or 0) % 4 ~= 3 then
+		if not Combat.targetsRaft(p, self.raid.profile) then
 			local best, now = math.huge, os.clock()
 			self.aimedAt = self.aimedAt or setmetatable({}, {__mode="k"})
 			for _, hrp in p:targets() do
@@ -1983,6 +1985,40 @@ function Boat:fireTurret(raft)
 	end)
 end
 
+-- Мирный уход не выдаёт груз. С этого момента катер не возвращается в бой.
+function Boat:dismiss(center)
+	self.raid, self.aggro, self.phase = nil, false, "LEAVE"
+	self.raidOver, self.retreating = true, true
+	self.folder:SetAttribute("NightRaid", nil)
+	for _, p in self.crew do p:hideAim() end
+	self.folder:SetAttribute("RaidOver", true)
+	local away = center and flat(self.originCF.Position - center)
+	self.leaveDir = away and away.Magnitude > 1 and away.Unit or nil
+end
+
+-- Учебный проход. Стреляем поверх воды, без луча урона и захвата игрока.
+function Boat:warningPass(dt, center, dist)
+	if self.phase ~= "ESCORT" then return end
+	local profile, p, t = self.warning, self.gunner, self.turret
+	if self.age >= profile.timeout or (self.departAt and self.age >= self.departAt) then self:dismiss(center) return end
+	if self.departAt or dist > self:passOffset() + 10 or not p or p.dead or p.changingPost
+		or p.model:GetAttribute("OnFire") then return end
+	local origin = t and self.originCF:PointToWorldSpace(t.axle) or p:worldCF().Position
+	local point = Vector3.new(center.X, origin.Y + 6, center.Z)
+	if t and not Combat.turn(t, dt, self.originCF:PointToObjectSpace(point)) then return end
+	if self.age < (self.nextWarning or 0) then return end
+	self.nextWarning = self.age + profile.interval
+	self.warnings = (self.warnings or 0) + 1
+	if self.warnings >= profile.rounds then self.departAt = self.age + profile.departDelay end
+	p.lastShotAt = os.clock()
+	p.model:SetAttribute("ShotsFired", self.warnings)
+	if t then origin = self.originCF:PointToWorldSpace(t.muzzle) end
+	pcall(function()
+		require(ReplicatedStorage.MuzzleFX).burst(origin, (point-origin).Unit, {scale=.5, smoke=false})
+		require(ReplicatedStorage.CombatSounds).play("mgShot", origin)
+	end)
+end
+
 function Boat:update(dt)
 	self.age += dt
 	self.t += dt
@@ -2007,7 +2043,9 @@ function Boat:update(dt)
 	local speed = self:course(dt, center, raftFront(raft), raftRad, _G.IslandPositions, hull and hull.Position)
 
 	-- ═══ НАЛЁТ: ОГОНЬ ПО ПЛОТУ ═══
-	if self.raid and self.phase == "ESCORT" and dist < self:passOffset() + RAID_FIRE_GAP then
+	if self.warning then
+		self:warningPass(dt, center, dist)
+	elseif self.raid and self.phase == "ESCORT" and dist < self:passOffset() + RAID_FIRE_GAP then
 		local aimRadius = (radius or 14) * 0.6
 		for _, p in ipairs(self.crew) do
 			if not p.post.fixed and not p.dead and not p.fall and not p.aiming and not p.model:GetAttribute("OnFire")
@@ -2067,9 +2105,9 @@ function Boat:update(dt)
 		return false
 	end
 
-	if self.turret then self:aimTurret(dt, raft) end
+	if self.turret and not self.warning then self:aimTurret(dt, raft) end
 	self:place(dt)
-	if self.turret then self:fireTurret(raft) end
+	if self.turret and not self.warning then self:fireTurret(raft) end
 	for _, pirate in ipairs(self.crew) do
 		pirate:update(dt)
 	end
@@ -2216,7 +2254,7 @@ _G.SpawnPatrolBoat = function(opts)
 	return boat ~= nil, why
 end
 -- боевой катер ночной волны: возвращает модель, WaveDirector ведёт по ней счёт врагов
-_G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder, level, profile, carrier)
+_G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder, level, profile, carrier, ammo)
 	local active = 0
 	for _, other in activeBoats do
 		if other.raid and not other.folder:GetAttribute("RaidOver") then active += 1 end
@@ -2229,8 +2267,10 @@ _G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder, level, profile, car
 	end
 	if spec and not profile then profile = {crewHP=40, rounds=4, pause=2, damage=3} end
 	local boat, why = spawnBoat(spec or patrolSpec(), { raid = { dir = dir, hpMult = hpMult,
-		dmgMult = dmgMult, onBoarder = onBoarder, profile = profile, carrier = carrier } })
+		dmgMult = dmgMult, onBoarder = RaidRules.BOARDING and onBoarder or nil,
+		profile = profile, carrier = carrier, ammo = ammo } })
 	if not boat then return nil, why end
+	if not RaidRules.BOARDING then return boat.folder end
 	return boat.folder, nil, function()
 		local center = boat:center()
 		if center then return Combat.launch(boat, center) end
@@ -2241,14 +2281,7 @@ _G.DismissRaidBoats = function()
 	local raft = raftModel()
 	for _, b in ipairs(activeBoats) do
 		if b.raid and b.phase ~= "DERELICT" and b.phase ~= "WRECK" then
-			b.raid, b.aggro, b.phase = nil, false, "LEAVE"
-			b.raidOver = true
-			b.retreating = true
-			b.folder:SetAttribute("NightRaid", nil)
-			for _, p in b.crew do p:hideAim() end
-			b.folder:SetAttribute("RaidOver", true)
-			local away = raft and flat(b.originCF.Position - raftCenter(raft))
-			b.leaveDir = away and away.Magnitude > 1 and away.Unit or nil
+			b:dismiss(raft and raftCenter(raft))
 		end
 	end
 end
@@ -2361,6 +2394,7 @@ end
 -- продолжит ставить модель на палубу каждый кадр), отдаём тело физике и толкаем
 -- по дуге в сторону от борта. Дальше им занимается SwimmingPirate.
 _G.PirateBoatOverboard = function(model)
+	if not RaidRules.BOARDING then return false end
 	if typeof(model) ~= "Instance" then return false end
 	for _, boat in ipairs(activeBoats) do
 		for i, pirate in ipairs(boat.crew or {}) do
