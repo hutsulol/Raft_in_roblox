@@ -69,11 +69,16 @@ local function phone(case, count, system, busy, slots, area)
 	add("Roblox", box(0, -58, system, 58))
 	local top = layout.phoneTop(w - system, count, height)
 	for i, r in ipairs(top.menu) do add("menu" .. i, box(system + r.x, r.y - 58, r.w, r.h), true, true) end
-	for _, key in ipairs({ "money", "day", "time" }) do
+	for _, key in ipairs({ "money", "pill" }) do
 		local r = top[key]
-		if r then add(key, box(system + r.x, r.y - 58, r.w, r.h)) covered += r.w * 22 end
+		if r then add(key, box(system + r.x, r.y - 58, r.w, r.h), false, true) end
 	end
-	assert(top.money)
+	assert(top.money and (top.pill ~= nil) == (top.day ~= nil))
+	for _, key in ipairs({ "day", "time" }) do
+		local r, pill = top[key], top.pill
+		assert(not r or r.x >= pill.x and r.x + r.w <= pill.x + pill.w, key .. " вне капсулы")
+	end
+	if top.time then assert(top.day.x + top.day.w <= top.time.x) end
 	local p = layout.phone(w, h)
 	add("vitals", p.vitals, false, true)
 	local q = p.quest
@@ -101,6 +106,11 @@ local function phone(case, count, system, busy, slots, area)
 		local bottom = jump.y - 14
 		local size = layout.actionSize(bottom, math.clamp(jump.w * 1.1, 64, 120))
 		add("action", box(jump.x + jump.w / 2 - size / 2, bottom - size, size, size), true, true)
+		local arm = layout.arm({ x = jump.x + jump.w / 2, y = bottom - size / 2, X = jump.x + jump.w / 2, Y = bottom - size / 2 }, size)
+		for _, key in ipairs({ "aim", "reload" }) do
+			local r = arm[key]
+			add(key, box(r.x - r.size / 2, r.y - r.size / 2, r.size, r.size), true, true)
+		end
 		add("ammo", box(jump.x + jump.w / 2 - 35, bottom - size - 30, 70, 26), false, true)
 	end
 	return covered / (width * height)

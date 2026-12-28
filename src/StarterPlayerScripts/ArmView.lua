@@ -10,6 +10,7 @@ local Motion = require(RS:WaitForChild("ArmMotion"))
 local R15 = require(RS:WaitForChild("ArmR15"))
 local Cues = require(RS:WaitForChild("ArmCues"))
 local FX = require(script.Parent:WaitForChild("ArmFX"))
+local Pad = require(script.Parent:WaitForChild("ArmPad"))
 local remote = RS:WaitForChild("ArmCommand")
 local mouse = game:GetService("Players").LocalPlayer:GetMouse()
 local View = {}
@@ -120,7 +121,7 @@ end
 local function send(self, action)
 	local dir
 	if action == "aim" or action == "fire" then
-		local delta = mouse.Hit.Position - self.root.CFrame * V(0,1.35*self.k,0)
+		local delta = (self.pad and self.pad:point(self.char) or mouse.Hit.Position) - self.root.CFrame * V(0,1.35*self.k,0)
 		if delta.Magnitude < .001 then return end
 		dir = delta.Unit
 	end
@@ -129,11 +130,25 @@ end
 
 local function input(self)
 	local function bind(signal,fn) table.insert(self.conns,signal:Connect(fn)) end
-	bind(self.tool.Activated,function()
+	local function press()
 		send(self,"fire")
 		if self.d.auto then self.repeatAt = os.clock() + 1/self.d.rate end
-	end)
-	bind(self.tool.Deactivated,function() self.repeatAt = nil end)
+	end
+	local function release() self.repeatAt = nil end
+	-- Палец: огонь, прицел и перезарядка кнопками. Касание экрана поворачивает
+	-- камеру и стрелять не должно.
+	self.pad = Pad.new({
+		press = press, release = release,
+		aim = function(on)
+			self.aimAt = on and 0 or nil
+			if not on then send(self,"lower") end
+		end,
+		reload = function() send(self,self.tool:GetAttribute("ArmReload") and "cancel" or "reload") end,
+	})
+	if not self.pad then
+		bind(self.tool.Activated,press)
+		bind(self.tool.Deactivated,release)
+	end
 	local function aimKey(key)
 		return key.UserInputType == Enum.UserInputType.MouseButton2 or key.KeyCode == Enum.KeyCode.ButtonL2
 	end
@@ -150,6 +165,7 @@ local function input(self)
 	end)
 	bind(Input.WindowFocusReleased,function()
 		self.repeatAt, self.aimAt = nil, nil
+		if self.pad then self.pad:reset() end
 		send(self,"lower")
 	end)
 end
@@ -184,6 +200,7 @@ function View:detach()
 	views[self.tool] = nil
 	for _, c in self.conns do c:Disconnect() end
 	self.repeatAt,self.aimAt=nil,nil
+	if self.pad then self.pad:destroy() self.pad=nil end
 end
 
 function View:destroy()

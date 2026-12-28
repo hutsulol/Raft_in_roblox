@@ -532,6 +532,7 @@ HudScale.topLayout = topLayout
 -- там остаётся обычная.
 HudScale.phoneLayout = topLayout and HudScale.isPhone() and topLayout or nil
 -- Подписи под кнопками на телефоне убраны: рисунки говорят сами.
+local Glyph = topLayout and require(script.Parent:WaitForChild("HudGlyph"))
 local CAPTIONS = { ["Квесты"] = true, ["Магазин"] = true, ["Карта"] = true,
 	["Настройки"] = true, ["Команда"] = true, ["Инвентарь"] = true }
 
@@ -636,6 +637,7 @@ local function topRelayout(pg)
 				if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
 			end
 		end
+		Glyph.dress(gui.Name, e.root)
 		local slot = slots[index]
 		local icon = e.icon and e.icon() or e.root.Size.X.Offset
 		local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
@@ -936,6 +938,7 @@ local function actionPlace(e)
 	center = center - Vector2.new((e.side or 0) * (s + ACTION_GAP), 0)
 	-- up — сколько «мест» выше главной кнопки (своя кнопка над ней, а не на ней)
 	if e.up then center = center - Vector2.new(0, e.up * (s / 2 + ACTION_GAP) + size / 2) end
+	if e.rect then center, size = e.rect(center, s) end
 	-- переводим в систему родителя: его угол и все UIScale по дороге вверх
 	local parent = obj.Parent
 	local k = 1
@@ -969,7 +972,7 @@ local actionLoop = false
 function HudScale.actionSlot(obj, opts)
 	if not obj then return end
 	opts = opts or {}
-	local e = { obj = obj, side = opts.side, size = opts.size, up = opts.up }
+	local e = { obj = obj, side = opts.side, size = opts.size, up = opts.up, rect = opts.rect }
 	table.insert(actionEntries, e)
 	pcall(actionPlace, e)
 	if actionLoop then return end

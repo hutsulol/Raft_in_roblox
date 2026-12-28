@@ -55,28 +55,48 @@ end
      места. Вода, еда и здоровье — три тонкие полоски слева сверху под кнопками
      Roblox, под ними задание одной строкой, новые предметы — вверху правее
      центра, снизу только занятые слоты. ]]
--- Верхняя полоса, область TopbarSafeInsets: слева деньги, день и часы,
--- справа кнопки. Не хватает ширины — прячутся часы, потом день.
+-- Верхняя полоса, область TopbarSafeInsets: слева две капсулы
+-- (деньги; день и часы), справа круглые кнопки вплотную. Не хватает ширины —
+-- прячутся часы, потом день. pill — тёмная подложка, цифры лежат внутри неё.
 function Layout.phoneTop(width, count, height)
 	local k = Layout.phoneScale(height)
 	local size = 44
-	local pitch = math.min(48, math.floor((width - 86) / count))
+	local pitch = 44
 	local menu = {}
 	for i = 1, count do
 		menu[i] = { x = width - (count - i + 1) * pitch, y = 7, w = size, h = size }
 	end
 	local free = width - count * pitch
-	k = math.clamp(math.min(k, free / 198), 1, 1.3)
+	k = math.clamp(math.min(k, free / 228), 1, 1.3)
 	local function box(x, w) return { x = math.round(x * k), y = 7, w = math.round(w * k), h = 44 } end
+	local hours, day = free >= 228, free >= 178
+	local function pill(x, w)
+		local r = box(x, w)
+		r.h = math.round(30 * k)
+		r.y = 29 - math.round(r.h / 2)
+		return r
+	end
 	return {
-		menu = menu, k = k, money = box(6, 74),
-		day = free >= 154 and box(82, 70) or nil,
-		time = free >= 198 and box(154, 44) or nil,
+		menu = menu, k = k, money = pill(6, 78),
+		pill = day and pill(90, if hours then 134 else 84) or nil,
+		day = day and box(98, 72) or nil,
+		time = hours and box(172, 44) or nil,
 	}
 end
 
 function Layout.phoneScale(height)
 	return if height and height >= 500 then 1.3 else 1
+end
+
+-- Кнопки оружия под большим пальцем: огонь — на месте кнопки действия, слева
+-- столбиком прицел и перезарядка. center — центр огня, size — его сторона.
+function Layout.arm(center, size)
+	local side = math.max(44, math.round(size * .6))
+	local x = -(size / 2 + 10 + side / 2)
+	return {
+		aim = { x = center.X + x, y = center.Y - side / 2 - 4, size = side },
+		reload = { x = center.X + x, y = center.Y + side / 2 + 4, size = side },
+	}
 end
 
 -- Остальное — внутри CoreUISafeInsets.

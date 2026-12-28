@@ -724,6 +724,17 @@ if thin then
 		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
 	}, playerGui)
 	balanceRow.Parent = topGui
+	-- Тёмная капсула вместо жёлтых цифр с толстой обводкой: монета и белое число.
+	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+	balanceRow.AutomaticSize = Enum.AutomaticSize.None
+	balanceRow.BackgroundColor3, balanceRow.BackgroundTransparency = Glyph.DISC, 0.12
+	new("UICorner", { CornerRadius = UDim.new(1, 0) }, balanceRow)
+	coinLbl.TextColor3, coinLbl.Font = Color3.new(1, 1, 1), Enum.Font.GothamBold
+	coinLbl.TextXAlignment = Enum.TextXAlignment.Left
+	if balanceIcon then
+		balanceIcon.Image = ""
+		Glyph.draw(balanceIcon, "coin", math.round(16 * thin.phoneScale(workspace.CurrentCamera.ViewportSize.Y)), Color3.fromRGB(255, 209, 102))
+	end
 	-- Подсказка о болезни справа от полосок: под ними стоит задание.
 	tipHolder.AnchorPoint = Vector2.zero
 	tipHolder.Position = UDim2.new(1, 8, 0, -30)
@@ -748,15 +759,15 @@ if thin then
 		local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
 		local bar = thin.phoneTop(topGui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
 		local m = bar.money
-		local icon = math.round(20 * bar.k)
-		balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, 0), UDim.new(0, 0)
-		balanceLayout.Padding = UDim.new(0, 3)
+		local icon, pad = math.round(16 * bar.k), math.round(8 * bar.k)
+		balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, pad), UDim.new(0, pad)
+		balanceLayout.Padding = UDim.new(0, 5)
 		balanceRow.Position, balanceRow.Size = UDim2.fromOffset(m.x, m.y), UDim2.fromOffset(m.w, m.h)
 		if balanceIcon then balanceIcon.Size = UDim2.fromOffset(icon, icon) end
-		coinLbl.Size = UDim2.fromOffset(m.w - icon - 3, icon)
-		balanceTextSize.MinTextSize, balanceTextSize.MaxTextSize = 9, icon - 3
+		coinLbl.Size = UDim2.fromOffset(m.w - icon - 5 - pad * 2, icon)
+		balanceTextSize.MinTextSize, balanceTextSize.MaxTextSize = 9, icon - 2
 	end
-	coinLbl:FindFirstChildOfClass("UIStroke").Thickness = 2
+	coinLbl:FindFirstChildOfClass("UIStroke").Enabled = false
 	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
 	topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
 	player:GetAttributeChangedSignal("HasBackpack"):Connect(statusStrip)

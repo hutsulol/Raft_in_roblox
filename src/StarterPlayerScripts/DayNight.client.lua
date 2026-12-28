@@ -106,23 +106,48 @@ do
 		timeRow.AnchorPoint = Vector2.zero
 		textLbl.AutomaticSize = Enum.AutomaticSize.None
 		textLbl.TextScaled = true
+		-- Телефон: белые цифры в тёмной капсуле, как кнопки Roblox рядом.
+		local pill, sunMark, moonMark
+		if thin then
+			local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+			pill = new("Frame", { Name = "Pill", BackgroundColor3 = Glyph.DISC, BackgroundTransparency = 0.12,
+				BorderSizePixel = 0, ZIndex = 0 }, gui)
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
+			local size = math.round(16 * thin.phoneScale(workspace.CurrentCamera.ViewportSize.Y))
+			sunLbl.Text, moonLbl.Text = "", ""
+			sunMark = Glyph.draw(sunLbl, "sun", size, Color3.fromRGB(255, 209, 102))
+			moonMark = Glyph.draw(moonLbl, "moon", size, Color3.fromRGB(190, 214, 255))
+			textLbl.Font, timeLbl.Font = Enum.Font.GothamBold, Enum.Font.GothamMedium
+			textLbl.TextXAlignment, timeLbl.TextXAlignment = Enum.TextXAlignment.Left, Enum.TextXAlignment.Left
+			timeLbl.TextColor3 = Color3.fromRGB(200, 206, 216)
+			-- смена дня и ночи возвращает обводку, поэтому красим её под капсулу
+			textLbl.TextStrokeColor3, timeLbl.TextStrokeColor3 = Glyph.DISC, Glyph.DISC
+			local function marks()
+				local dark = Lighting.ClockTime < 6 or Lighting.ClockTime >= 18
+				sunMark.Visible, moonMark.Visible = not dark, dark
+			end
+			Lighting:GetPropertyChangedSignal("ClockTime"):Connect(marks)
+			marks()
+		end
 		new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
 		local function place()
 			if thin then
 				local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
 				local r = thin.phoneTop(gui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
-				root.Visible, timeRow.Visible = r.day ~= nil, r.time ~= nil
-				local icon = math.round(18 * r.k)
+				root.Visible, timeRow.Visible, pill.Visible = r.day ~= nil, r.time ~= nil, r.pill ~= nil
+				if r.pill then
+					pill.Position, pill.Size = UDim2.fromOffset(r.pill.x, r.pill.y), UDim2.fromOffset(r.pill.w, r.pill.h)
+				end
+				local icon = math.round(16 * r.k)
 				iconSlot.Size = UDim2.fromOffset(icon, icon)
-				sunLbl.TextSize, moonLbl.TextSize = icon - 3, icon - 3
-				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 3)
+				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 5)
 				if r.day then
 					root.Position, root.Size = UDim2.fromOffset(r.day.x, r.day.y), UDim2.fromOffset(r.day.w, r.day.h)
 					textLbl.Size = UDim2.fromOffset(r.day.w - icon - 5, icon)
 				end
 				if r.time then
 					timeRow.Position, timeRow.Size = UDim2.fromOffset(r.time.x, r.time.y), UDim2.fromOffset(r.time.w, r.time.h)
-					timeLbl.TextSize = math.round(14 * r.k)
+					timeLbl.TextSize = math.round(13 * r.k)
 				end
 				return
 			end

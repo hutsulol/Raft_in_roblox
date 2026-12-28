@@ -4,7 +4,7 @@ local V, C = rb.Vector3,rb.CFrame
 local defs = require("../src/ReplicatedStorage/ArmDefs")
 local cues = require("../src/ReplicatedStorage/ArmCues")
 local ids = require("../src/ReplicatedStorage/ArmSoundIds")
-local mods = { ArmDefs=defs,ArmCues=cues,ArmModel={},ArmMotion={},ArmSoundIds=ids,
+local mods = { ArmDefs=defs,ArmCues=cues,ArmModel={},ArmMotion={},ArmPad={},ArmSoundIds=ids,
 	WatchSounds=require("../src/ReplicatedStorage/WatchSounds") }
 local function signal()
 	return {Connect=function(self,f) self.fire=f return {Disconnect=function() end} end}

@@ -107,6 +107,7 @@ local function attach(tool)
 		local configs = tool:FindFirstChild("Configs") or tool:WaitForChild("Configs", 4)
 		local ammo = configs and (configs:FindFirstChild("Ammo") or configs:WaitForChild("Ammo", 4))
 		if not ammo or tool.Parent ~= player.Character then return end
+		if tool:GetAttribute("ArmEpoch") then return end   -- у нового оружия свои кнопки (ArmPad)
 		current = tool
 		gui.Enabled = true
 		local uConn
