@@ -77,7 +77,7 @@ local api = {GetRaftRadius=function() return 14 end, EjectRewardCrate=function()
 	DamageRaft=function(d) damage+=d end}
 local services = {Workspace=world, ReplicatedStorage=rs, ServerStorage=storage,
 	RunService={Heartbeat={Connect=noop}}, Debris={AddItem=noop}, Lighting={ClockTime=20},
-	Players={GetPlayers=function() return {{Character=player}} end}}
+	Players={GetPlayerByUserId=function() end,GetPlayers=function() return {{Character=player}} end}}
 local env = table.clone(r)
 local modules = {
 	RaiderCombat={register=noop, registerHull=function(b) b.hullOnly=true end, flood=function() return 0,0,0,1 end},
