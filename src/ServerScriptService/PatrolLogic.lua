@@ -999,6 +999,8 @@ function Boat:advance(speed, dt)
 	-- Небольшой снос на циркуляции, пока нос доворачивает под огонь.
 	if self.phase == "ESCORT" and self.driftDir and dir:Dot(self.driftDir) > .94 then dir = self.driftDir end
 	local pos = from + dir * (speed * dt)
+	local push = self.folder and self.folder:GetAttribute("GunPush")
+	if push then pos += push * dt end
 	local half = self.halfHull or 16
 	local limit = self.raftRad + half + 1
 	pos = outside(pos, self.lastCtr, limit, -self.heading)

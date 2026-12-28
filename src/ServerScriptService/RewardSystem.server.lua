@@ -10,14 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UpgradeConfig = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 
 -- name → hotbar icon for the granted tool
-local PLACEABLES = {
-	Cannon           = "rbxassetid://118236242385241",
-	Deffender        = "rbxassetid://86928740553428",
-	MagmaCannon      = "rbxassetid://97658619335375",
-	Big_Magma_Cannon = "rbxassetid://90669361199026",
-	Pulemet_lvl_1    = "rbxassetid://106277044945645", -- пулемёт (TurretSystem рерижит его после установки)
-	Pulemet_lvl_2    = "rbxassetid://79105833790080",  -- эпический пулемёт
-}
+local PLACEABLES = UpgradeConfig.Guns.icons
 
 local claimEvent = ReplicatedStorage:FindFirstChild("RewardClaim")
 if not claimEvent then

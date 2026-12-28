@@ -13,6 +13,7 @@ local GamepadInput = require(game:GetService("ReplicatedStorage"):WaitForChild("
 
 local player = Players.LocalPlayer
 local ctrlEvent = ReplicatedStorage:WaitForChild("CannonControl")
+require(script.Parent:WaitForChild("CannonMountView"))
 
 -- ⚠️ СЫРОЙ ВЕКТОР ВВОДА, А НЕ ДВИЖЕНИЕ ПЕРСОНАЖА.
 -- Штатный PlayerModule отдаёт то, что игрок ЗАДАЛ стиком или клавишами, независимо

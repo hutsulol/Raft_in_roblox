@@ -15,6 +15,10 @@ local CombatSounds = {}
 
 -- category → id / volume / pitch / maxDist / length (cleanup) / throttle (min s between plays)
 local SOUNDS = {
+	mortar = { id="rbxasset://sounds/impact_water.mp3", volume=.7, pitch=.62, maxDist=245, length=1.5, throttle=.12 },
+	rocket = { id="rbxasset://sounds/swordlunge.wav", volume=.35, pitch=1.65, pitchVar=.15, maxDist=245, length=.7, throttle=.07 },
+	thunder = { id="rbxasset://sounds/electronicpingshort.wav", volume=.48, pitch=.63, maxDist=250, length=.8, throttle=.06 },
+	intercept = { id="rbxassetid://9114444008", volume=.32, pitch=1.83, maxDist=235, length=.55, throttle=.08 },
 	cannon   = { id = "rbxassetid://3802269741", volume = 0.45, pitch = 1.05, maxDist = 220, length = 3, throttle = 0.06 }, -- player cannon
 	magma    = { id = "rbxassetid://9114444008", volume = 0.55, pitch = 1.00, maxDist = 240, length = 3, throttle = 0.06 }, -- fire cannon / fire ship (fiery torch whoosh)
 	shipFire = { id = "rbxassetid://3802269741", volume = 0.40, pitch = 0.80, maxDist = 320, length = 3, throttle = 0.10 }, -- enemy ship cannon (deeper)

@@ -13,27 +13,12 @@ local RaftShake = require(rs:WaitForChild("RaftShake"))
 
 local cupActionEvent = rs:WaitForChild("CupAction")
 
--- Pulemet_lvl_1 ставится как обычное здание; сразу после парента в Raft его подхватывает
--- TurretSystem (workspace.DescendantAdded по префиксу "Pulemet_") — снимает жёсткие велды
--- отсюда и пересобирает на шарнирах (поворот/наклон/проворот стволов, сиденье).
 local mayDemolish = require(script.Parent.RaftPermission).mayDemolish
-local BUILDINGS = { Cannon = "Cannon", Deffender = "Deffender", MagmaCannon = "MagmaCannon",
-	Big_Magma_Cannon = "Big_Magma_Cannon", Torch = "Torch",
-	Pulemet_lvl_1 = "Pulemet_lvl_1", Pulemet_lvl_2 = "Pulemet_lvl_2" }
-local placedCount = 0
-local torchCount = 0
-
--- ── подбор оружия (пушки/ПВО/пулемёты) обратно в инвентарь за пиратскую валюту ──
--- Цена = 10 + 20 за каждый ПРЕДЫДУЩИЙ подбор (счётчик player.WeaponPickups): 1й=10, 2й=30, 3й=50.
--- ИНВЕНТАРНЫЕ иконки тулов (как в RewardSystem) — их видно в хотбаре после подбора.
-local WEAPON_TOOL_ICONS = {
-	Cannon           = "rbxassetid://118236242385241",
-	Deffender        = "rbxassetid://86928740553428",
-	MagmaCannon      = "rbxassetid://97658619335375",
-	Big_Magma_Cannon = "rbxassetid://90669361199026",
-	Pulemet_lvl_1    = "rbxassetid://106277044945645",
-	Pulemet_lvl_2    = "rbxassetid://79105833790080",
-}
+local Guns = require(rs:WaitForChild("GunDefs"))
+local Mount = require(rs:WaitForChild("GunMount"))
+local Upgrade = require(rs:WaitForChild("WeaponUpgradeConfig"))
+local WEAPON_TOOL_ICONS = Guns.icons
+local placedCount, torchCount = 0, 0
 -- имя модели на плоту → базовый тип оружия (Deffender ставится как "Deffender_placedN")
 local function weaponTypeOf(model)
 	if WEAPON_TOOL_ICONS[model.Name] then return model.Name end
@@ -66,6 +51,7 @@ local function makePlaceableTool(name, icon)
 	if icon then tool.TextureId = icon end
 	local handle = Instance.new("Part")
 	handle.Name = "Handle"; handle.Size = Vector3.new(1, 1, 1); handle.Transparency = 1
+	handle.CanCollide = false
 	handle.Parent = tool
 	return tool
 end
@@ -77,7 +63,7 @@ local function findTemplate(name)
 	return AssetFind.findPrefix(name)
 end
 
-cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, target)
+cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, target, turn)
 	-- ── ПОДБОР поставленного факела: модель исчезает, Tool возвращается в инвентарь ──
 	if action == "pickupTorch" then
 		if not mayDemolish(player) then return end
@@ -119,6 +105,7 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 		-- подстраховка на случай, если корабль когда-нибудь окажется в другой иерархии
 		if underEnemyShip(model) then return end
 
+		if model:GetAttribute("NoSave") or model:GetAttribute("GunBusy") then return end
 		local wtype = weaponTypeOf(model)
 		if not wtype then return end
 		local char = player.Character
@@ -162,7 +149,7 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 
 	if action ~= "placeBuilding" then return end
 	if type(buildingName) ~= "string" then return end
-	local templateName = BUILDINGS[buildingName]
+	local templateName = buildingName == "Torch" and "Torch" or Guns.byId[buildingName]
 	if not templateName then return end
 
 	local char = player.Character
@@ -174,6 +161,27 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 	if not raft or not raft.PrimaryPart then return end
 	if typeof(target) ~= "CFrame" then return end
 
+	if buildingName ~= "Torch" then
+		local hrp = char:FindFirstChild("HumanoidRootPart")
+		if not hrp or type(turn) ~= "number" or turn%1 ~= 0 or math.abs(turn)>4 then return end
+		local cells, flat = Mount.cells(raft)
+		local pos = raft.PrimaryPart.CFrame:PointToWorldSpace(target.Position)
+		if not ((hrp.Position-pos).Magnitude<=80) then return end
+		local world = Mount.snap(cells, flat, pos, turn)
+		if not world or (world.Position-pos).Magnitude > 1 then return end
+		local d = Guns.byId[buildingName]
+		local model = Mount.make(d, Upgrade.starsOf(player, buildingName))
+		model:PivotTo(world)
+		if PlaceCheck.refuseIfBlocked(model, raft, player) then return end
+		if d.effect == "aa" then
+			placedCount += 1
+			model.Name = "Deffender_placed" .. placedCount
+		end
+		tool:Destroy()
+		Mount.attach(model, raft, world)
+		RaftShake.notify()
+		return
+	end
 	local template = findTemplate(templateName)
 	if not template then return end
 
@@ -211,61 +219,46 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 		tool:Destroy() -- факел ТРАТИТСЯ: один тул = один поставленный факел
 		return
 	end
-
-	local model = template:Clone()
-	if buildingName == "Deffender" then
-		placedCount += 1
-		model.Name = "Deffender_placed" .. placedCount
-	else
-		model.Name = buildingName
-	end
-
-	-- ⚠️ PrimaryPart СНИМАЕМ НА ВРЕМЯ ПОСТАНОВКИ.
-	-- У модели с заданным PrimaryPart пивотом становится он, а WorldPivot движок
-	-- игнорирует. У пушек PrimaryPart далеко от центра, и PivotTo ставил в точку
-	-- прицела именно его — модель уезжала в сторону. Ставим по центру габарита, а
-	-- PrimaryPart возвращаем: он нужен системам, которые потом берут пушку.
-	local savedPrimary = model.PrimaryPart
-	if model:IsA("Model") then
-		model.PrimaryPart = nil
-		local bbCF = model:GetBoundingBox()
-		model.WorldPivot = CFrame.new(bbCF.Position)
-	end
-	model:PivotTo(raft.PrimaryPart.CFrame:ToWorldSpace(target))
-	if savedPrimary then model.PrimaryPart = savedPrimary end
-
-	-- ⚠️ СНАЧАЛА ЗАЯКОРИТЬ, ПОТОМ ПРИВАРИТЬ, И ТОЛЬКО ПОТОМ ОТПУСТИТЬ.
-	-- Здесь было наоборот: каждой детали сразу снимался якорь, а сварка создавалась
-	-- следующей строкой. Между этими двумя действиями деталь — свободное тело, и
-	-- стоит она ровно там, где игрок только что целился, то есть у него под ногами.
-	-- Физика разруливала пересечение толчком — игрока подбрасывало и переворачивало.
-	-- Ровно тот же порядок уже принят у печи, костра, гриля и кровати.
-	local parts = {}
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then
-			part.Anchored = true
-			part.Massless = true
-			parts[#parts + 1] = part
-		end
-	end
-	for _, part in ipairs(parts) do
-		local w = Instance.new("WeldConstraint")
-		w.Part0 = raft.PrimaryPart
-		w.Part1 = part
-		w.Parent = part
-	end
-	-- скорость плота снимаем ДО отпускания и возвращаем после: добавление сборки
-	-- отнимает у неё ход на шаг физики (см. RaftShake)
-	local linVel = raft.PrimaryPart.AssemblyLinearVelocity
-	local angVel = raft.PrimaryPart.AssemblyAngularVelocity
-	for _, part in ipairs(parts) do part.Anchored = false end
-	raft.PrimaryPart.AssemblyLinearVelocity = linVel
-	raft.PrimaryPart.AssemblyAngularVelocity = angVel
-	RaftShake.notify()   -- а игрока на палубе удержит его собственный клиент
-
-	model:SetAttribute("RaftLocalCF", target)
-	if buildingName ~= "Deffender" then model:SetAttribute("Loaded", false) end -- all cannons
-	model.Parent = raft
-
-	tool:Destroy()
 end)
+
+-- Пересчитываем только при изменении состава батареи.
+local function refresh(raft)
+	local guns = {}
+	for _, m in raft:GetChildren() do
+		if m:IsA("Model") and m.PrimaryPart and Guns.byId[m:GetAttribute("GunId")] then table.insert(guns,m) end
+	end
+	for _, m in guns do
+		local cf = m.PrimaryPart.CFrame
+		local left, right = false, false
+		for _, other in guns do
+			local rel = cf:ToObjectSpace(other.PrimaryPart.CFrame)
+			if rel.LookVector.Z < -.99 and math.abs(rel.Z)<.6 and math.abs(math.abs(rel.X)-10)<.6 then
+				if rel.X<0 then left=true else right=true end
+			end
+		end
+		Mount.tiers(m, Guns.tier(Guns.byId[m:GetAttribute("GunId")], m:GetAttribute("GunLevel") or 0), left, right)
+	end
+end
+local function watch(raft)
+	if raft.Name ~= "Raft" then return end
+	local queued = false
+	local function changed(child)
+		if queued or not child:GetAttribute("GunId") then return end
+		queued = true
+		task.defer(function() queued = false refresh(raft) end)
+	end
+	raft.ChildAdded:Connect(changed)
+	raft.ChildRemoved:Connect(changed)
+	refresh(raft)
+end
+workspace.ChildAdded:Connect(watch)
+if workspace:FindFirstChild("Raft") then watch(workspace.Raft) end
+
+_G.GiveGun = function(id, player)
+	player = player or game:GetService("Players"):GetPlayers()[1]
+	if not player or not Guns.byId[id] then return false end
+	local tool = makePlaceableTool(id, Guns.icons[id])
+	if _G.GiveToolOrDrop then _G.GiveToolOrDrop(player, tool) else tool.Parent = player.Backpack end
+	if _G.SendInventory then _G.SendInventory(player) end
+	return true
+end

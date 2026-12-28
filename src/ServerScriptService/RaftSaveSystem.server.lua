@@ -332,6 +332,7 @@ local function byPath(root, path)
 end
 
 local function refPartOf(inst)
+	if inst:GetAttribute("GunId") and inst:IsA("Model") and inst.PrimaryPart then return inst.PrimaryPart, -1 end
 	if inst:IsA("BasePart") then return inst, 0 end
 	local storage = inst:FindFirstChild("StoredTools")
 	local frame = inst:GetAttribute("BuildType") == "door" and inst:FindFirstChild("Doorframe")
@@ -1911,6 +1912,39 @@ local function rebuildRaft(player, saveData)
 				if moveFixed(rec) then placedN += 1 else missing[#missing + 1] = tostring(rec.name) .. "(карта)" end
 				continue
 			end
+			-- Старые пушки сохраняли позу произвольной детали. Исправляем её через старый шаблон.
+			if (rec.attrs and rec.attrs.GunId) or rec.name == "Cannon" or rec.name == "MagmaCannon"
+				or rec.name == "Big_Magma_Cannon" or tostring(rec.name):match("^Pulemet_lvl_[12]$")
+				or tostring(rec.name):match("^Deffender_placed%d+$") or rec.name == "Deffender" then
+				local guns = require(rs:WaitForChild("GunDefs"))
+				local d, level = guns.saved(rec.name, rec.attrs)
+				if d then
+					local mount = require(rs:WaitForChild("GunMount"))
+					local world = rest:ToWorldSpace(deserializeCFrame(rec.cf))
+					if not (rec.attrs and rec.attrs.GunId) then
+						level = require(rs.WeaponUpgradeConfig).starsOf(player, d.model)
+						local old = templateFor(rec.name, rec.attrs) or AssetFind.findPrefix(d.model)
+						if old and old:IsA("Model") then
+							local tmp = old:Clone()
+							if not rec.ri or not moveByRef(tmp, rec.ri, world, rec.rp) then tmp:PivotTo(world) end
+							local bb = tmp:GetBoundingBox()
+							local _, yaw = bb:ToEulerAnglesYXZ()
+							local cells, flat = mount.cells(raft)
+							local snap = mount.snap(cells,flat,bb.Position,0)
+							world = snap or CFrame.new(bb.Position-Vector3.yAxis*tmp:GetExtentsSize().Y/2)*CFrame.Angles(0,yaw,0)
+							tmp:Destroy()
+						else
+							local cells, flat = mount.cells(raft)
+							world = mount.snap(cells, flat, world.Position, 0) or CFrame.new(world.Position)*flat.Rotation
+						end
+					end
+					local gun = mount.make(d, level)
+					gun.Name = rec.name
+					mount.attach(gun, raft, world)
+					placedN += 1
+					continue
+				end
+			end
 			local template = type(rec.name) == "string" and templateFor(rec.name, rec.attrs) or nil
 			if not template then
 				if rec.storedTools or rec.name == "SmallContainer" or rec.name == "PlasticContainer" then return false end
@@ -2322,6 +2356,7 @@ local function restoreTools(player, saveData, storage)
 	-- игрока без якорей и сварки — тот самый «пулемёт развалился на старте».
 	-- Пересоздаём пустой размещаемый тул с иконкой (как CanonSystem при подборе).
 	local placeableWeaponIcons = {
+		Ballista = "", Mortar = "", IceCannon = "", FireworkBattery = "", StormBeacon = "",
 		["Cannon"]           = "rbxassetid://118236242385241",
 		["Deffender"]        = "rbxassetid://86928740553428",
 		["MagmaCannon"]      = "rbxassetid://97658619335375",

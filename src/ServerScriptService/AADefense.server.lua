@@ -21,13 +21,14 @@ local UpgradeConfig = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfi
 local AA_PREFIX       = "Deffender_"      -- AA turret models (Deffender_1, Deffender_2, …)
 local BASE_NAME       = "Deffender"       -- the mount part used as the rigid root
 local BARREL_PREFIX   = "Wooden_Snaryad"  -- the 3 loadable shells / barrels
-local MAX_AMMO        = 3
+local AA = require(ReplicatedStorage:WaitForChild("GunDefs")).byId.Deffender
+local MAX_AMMO        = AA.count
 local LOG_ITEM        = "Log"
 local YAW_LIMIT       = math.rad(25)      -- field of view: ±25° (50° forward cone)
 local YAW_SPEED       = math.rad(45)      -- turret turn rate (deg/s) — slow + smooth
-local RANGE           = 120               -- studs the turret watches / can hit within
+local RANGE           = AA.range               -- studs the turret watches / can hit within
 local ACCURACY        = 0.8               -- chance an interception connects (8/10)
-local INTERCEPT_SPEED = 340               -- launched-shell muzzle speed (studs/s)
+local INTERCEPT_SPEED = AA.speed               -- launched-shell muzzle speed (studs/s)
 local KILL_RADIUS     = 22                -- how close the shot must pass the round to kill it
 local SCAN_INTERVAL   = 0.1
 local RANGE_SHOW_TIME = 3
@@ -36,7 +37,7 @@ local SHELL_NAMES     = { ShipShell = true, Magma_ball = true }
 local SHIP_PREFIXES   = { "Ship_enemy", "Magma_Ship" }
 
 local recOf = {}
-local activeShells = {}
+local activeShells = require(script.Parent:WaitForChild("GunShots")).shells
 local activeShips = {}
 
 -- Our cannon shells carry a "creator" ObjectValue (set by CannonControl); enemy ship
@@ -257,7 +258,7 @@ local function engageLoop(rec)
 			for shell in pairs(activeShells) do
 				if not shell.Parent then
 					activeShells[shell] = nil
-				elseif not shell:GetAttribute("AA_engaged") then
+				elseif not shell:GetAttribute("ShowShell") and not shell:GetAttribute("AA_engaged") then
 					local dist = (shell.Position - pivot).Magnitude
 					if dist <= targetD then
 						local yaw = computeYaw(rec, shell.Position)
@@ -476,7 +477,7 @@ local function isEnemyShipName(name)
 	return false
 end
 local function trackShell(d)
-	if d:IsA("BasePart") and SHELL_NAMES[d.Name] and not isFriendlyShell(d) then -- never our own shells
+	if d:IsA("BasePart") and (SHELL_NAMES[d.Name] or d:GetAttribute("IncomingShell")) and not isFriendlyShell(d) then -- never our own shells
 		activeShells[d] = true
 		d.Destroying:Connect(function() activeShells[d] = nil end)
 	end
@@ -487,8 +488,10 @@ local function trackShip(m)
 		m.AncestryChanged:Connect(function() if not m.Parent then activeShips[m] = nil end end)
 	end
 end
+local MountControl = require(script.Parent:WaitForChild("CannonMountControl"))
 local function isAA(inst)
-	return inst:IsA("Model") and inst.Name:sub(1, #AA_PREFIX) == AA_PREFIX
+	if inst:IsA("Model") and inst:GetAttribute("GunId")==AA.model then MountControl.register(inst) return false end
+	return not inst:GetAttribute("GunId") and inst:IsA("Model") and inst.Name:sub(1, #AA_PREFIX) == AA_PREFIX
 end
 
 task.spawn(function()

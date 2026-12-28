@@ -75,6 +75,23 @@ local function hurt(b,p,amount,player)
  p.model:SetAttribute('LastHitBy',if player and player:IsA('Player') then player.UserId else nil)
  p.hum:TakeDamage(amount)
 end
+-- Попадание из гнезда уже проверено сервером. Визуал на клиентах.
+function M.gunHit(b,hit,pos,damage,player)
+ if not b.folder.Parent then return end
+ b:onAttacked(player)
+ local best,dist=nil,math.huge
+ for _,e in ipairs(b.parts) do
+  if e.hp and not e.detached and e.part.Parent then
+   local d=if e.part==hit then 0 else (e.part.Position-pos).Magnitude
+   if d<dist then best,dist=e,d end
+  end
+ end
+ if best then
+  best.hp-=damage
+  best.part:SetAttribute("PartHP",math.max(0,best.hp))
+  if best.hp<=0 then detach(b,best,pos) end
+ end
+end
 function M.impact(b,hit,pos,mult,player)
  if not b.folder.Parent then return end
  mult=math.clamp(mult or 1,.1,10)

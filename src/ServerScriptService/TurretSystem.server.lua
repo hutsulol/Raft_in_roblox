@@ -33,7 +33,7 @@ local Debris            = game:GetService("Debris")
 -- isPlacedTurret ниже.
 for _, d in ipairs(workspace:GetDescendants()) do
 	if d:IsA("Model") and not d:IsA("Tool") and d.Name:sub(1, 8) == "Pulemet_"
-		and not Players:GetPlayerFromCharacter(d.Parent) then
+		and not d:GetAttribute("GunId") and not Players:GetPlayerFromCharacter(d.Parent) then
 		for _, p in ipairs(d:GetDescendants()) do
 			if p:IsA("BasePart") then p.Anchored = true end
 		end
@@ -50,22 +50,14 @@ local FIRE_COOLDOWN = 0.12   -- сек между выстрелами (дефо
 -- Темп НА МОДЕЛЬ: первый уровень стреляет вдвое реже второго.
 -- Переопределяется атрибутом FireCooldown на самой модели; setup копирует итог
 -- в атрибут, откуда его читает клиент (темп клика и скорость проворота стволов).
-local TURRET_COOLDOWN = {
-	Pulemet_lvl_1 = 0.24,
-	Pulemet_lvl_2 = 0.12,
-}
--- Урон на модель (ShipCombat: гуманоиду = 100*DmgMult, кораблю — зонный по тому же множителю).
--- Переопределяется атрибутом DmgMult на самой модели.
-local TURRET_DMG = {
-	Pulemet_lvl_1 = 0.15, -- 15 урона за попадание
-	Pulemet_lvl_2 = 0.35, -- эпический: больше чем вдвое (35 за попадание)
-}
-local DEFAULT_DMG_MULT = 0.15
--- звук выстрела на модель (категория CombatSounds); переопределяется атрибутом FireSound
-local TURRET_SFX = {
-	Pulemet_lvl_1 = "woodShot", -- стреляет деревяшками → деревянный «тук»
-	Pulemet_lvl_2 = "mgShot",   -- эпический: характерная пулемётная очередь
-}
+local Guns = require(ReplicatedStorage:WaitForChild("GunDefs"))
+local TURRET_COOLDOWN, TURRET_DMG, TURRET_SFX = {}, {}, {}
+for id,d in Guns.byId do
+	if d.seat then
+		TURRET_COOLDOWN[id], TURRET_DMG[id], TURRET_SFX[id] = d.reload/d.count, d.damage/100, d.sound
+	end
+end
+local DEFAULT_DMG_MULT = .15
 local DEFAULT_SFX = "woodShot"
 local DEFAULT_SPEED = 200
 local DEFAULT_YAW   = 75     -- град/с поворота (влево-вправо)
@@ -647,7 +639,13 @@ end)
 -- Именно это выглядело как «поставил пулемёт — не могу ходить».
 -- Поэтому берём только то, что действительно СТОИТ в мире: не Tool и не внутри
 -- чьего-то персонажа.
+local MountControl = require(script.Parent:WaitForChild("CannonMountControl"))
 local function isPlacedTurret(d)
+	if d:IsA("Model") and d:GetAttribute("GunId") then
+		local def = Guns.byId[d:GetAttribute("GunId")]
+		if def and def.seat then MountControl.register(d) end
+		return false
+	end
 	if not (d:IsA("Model") and d.Name:sub(1, #TURRET_PREFIX) == TURRET_PREFIX) then
 		return false
 	end

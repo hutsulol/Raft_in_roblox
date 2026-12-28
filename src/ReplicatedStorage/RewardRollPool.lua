@@ -31,6 +31,14 @@ Pool.ITEMS = {
 	{ name = "Pulemet_lvl_2",    label = "Пулемёт II",          img = "rbxassetid://79105833790080",  stars = 3,   chance = 5 },
 }
 
+-- Веса прежних шести призов сохраняются. Дополнительные участвуют только после разблокировки.
+for _, id in UpgradeConfig.Guns.order do
+	local d = UpgradeConfig.Guns.byId[id]
+	if d.extra then
+		table.insert(Pool.ITEMS, {name=id,label=d.title,img=d.icon,stars=d.stars,chance=d.robux and 5 or 9})
+	end
+end
+
 -- что может выпасть в ПЕРВУЮ ночь (поровну между этими)
 Pool.FIRST_NIGHT = { Cannon = true, Pulemet_lvl_1 = true }
 
