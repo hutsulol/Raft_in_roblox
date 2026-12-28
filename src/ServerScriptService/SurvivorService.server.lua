@@ -305,6 +305,17 @@ local function buildingOf(player, uid, buildings)
 	return nil
 end
 
+-- Вахта уступает постоянному назначению и не меняет профессию или зарплату.
+_G.BoatResidents = function(player)
+	local buildings, free = scanBuildings(), {}
+	for _, s in ipairs(crews[player] and crews[player].list or {}) do
+		if not s.site and not buildingOf(player, s.uid, buildings) then
+			table.insert(free, s.def)
+		end
+	end
+	return free
+end
+
 -- снять работника с фермы: атрибуты дома прочь, вернётся обычный фермер
 -- пересобрать работника здания по его атрибутам (ферма или рыбацкое место)
 local function respawnWorker(b)

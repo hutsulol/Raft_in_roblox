@@ -1239,6 +1239,8 @@ local function saveSnapshot(player, forcedSlot, session)
 		guestsCanDemolish = workspace:GetAttribute("GuestsCanDemolish"),
 		world = collectWorldData(player),
 		extra = collectExtras(player, false),
+		OwnedBoats = _G.OwnedBoats or {},
+		BoatWatch = _G.BoatWatch or {},
 		savedAt = os.time(),
 	}
 
@@ -2502,6 +2504,9 @@ local function restoreShared(worldOwner, session, saveData)
 	if saveData and not raftRebuiltFromSave then
 		raftRebuiltFromSave = true
 		worldSession = session
+		-- Общий флот восстанавливается один раз, даже если первым зашёл гость.
+		_G.OwnedBoats = type(saveData.OwnedBoats) == "table" and saveData.OwnedBoats or {}
+		_G.BoatWatch = type(saveData.BoatWatch) == "table" and saveData.BoatWatch or {}
 		HammerTabs.restore(workspace, saveData)
 		if type(saveData.guestsCanDemolish) == "boolean" then
 			workspace:SetAttribute("GuestsCanDemolish", saveData.guestsCanDemolish)

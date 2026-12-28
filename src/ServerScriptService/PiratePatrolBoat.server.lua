@@ -1076,6 +1076,18 @@ function Pirate:shootRaft(point, damage)
 	params.FilterDescendantsInstances = { self.boat.spec.ownHullBlocks and self.model or self.boat.folder }
 	params.IgnoreWater = true
 	local hit = Workspace:Raycast(origin, to, params)
+	local cover = _G.AllyBoatCover and _G.AllyBoatCover(origin, point)
+	if cover then
+		local aim = cover.Position + Vector3.yAxis * 1.5 - origin
+		local shield = Workspace:Raycast(origin, aim, params)
+		if shield and shield.Instance:IsDescendantOf(cover.Parent) then
+			if not self.dead and not self.overboard and self.boat.phase == "ESCORT" then
+				_G.AllyBoatHit(cover, damage)
+				self.lastShotAt = os.clock()
+			end
+			return
+		end
+	end
 	local raft = raftModel()
 	if not raft or (hit and not hit.Instance:IsDescendantOf(raft)) then return end
 	if self.boat.turret and (not hit or not Fire.deckPart(raft, hit.Instance)) then return end
@@ -1783,6 +1795,11 @@ end
 function Boat:hullHit(pos, mult, bullet, player)
 	if self.phase == "WRECK" or not self.hullHP then return end
 	local dmg = (bullet and HULL_BULLET_DMG or HULL_CANNON_DMG) * math.clamp(mult or 1, 0.05, 10)
+	self:takeHullDamage(pos, dmg, player, bullet)
+end
+
+function Boat:takeHullDamage(pos, dmg, player, bullet)
+	if self.phase == "WRECK" or not self.hullHP then return end
 	self.hullHP = math.max(0, self.hullHP - dmg)
 	self.folder:SetAttribute("HullHP", self.hullHP)
 	dbg(("корпус: %s −%.0f → %.0f/%d"):format(bullet and "пуля" or "ядро", dmg, self.hullHP, HULL_HP[self.spec.id] or 0))
@@ -1939,6 +1956,9 @@ function Boat:aimTurret(dt, raft)
 	if p.target and not p.target.Parent then p.target = nil end
 	local point = p.target and p.target.Position or (_G.GetRaftNearestPoint and _G.GetRaftNearestPoint(origin))
 		or raft.PrimaryPart.Position
+	-- Пираты ведут тот же прицельный огонь по катеру прикрытия.
+	t.cover = not p.target and _G.AllyBoatCover and _G.AllyBoatCover(origin, point)
+	if t.cover then point = t.cover.Position + Vector3.yAxis * 1.5 end
 	t.point = point
 	local d = flat(point - origin)
 	if d.Magnitude > 105 or d.Magnitude < 5 then return end
@@ -1960,12 +1980,13 @@ function Boat:fireTurret(raft)
 	local function impact(dir)
 		local hit = Workspace:Raycast(origin, dir * (to.Magnitude + 2))
 		if not hit then return false end
+		if t.cover then return t.cover.Parent and hit.Instance:IsDescendantOf(t.cover.Parent) end
 		if target then return hit.Instance:IsDescendantOf(target.Parent) end
 		return hit.Instance:IsDescendantOf(raft) and Fire.deckPart(raft, hit.Instance) ~= nil
 	end
 	if not impact(to.Unit) then p:cancelAim() return end
 	local profile = self.raid.profile
-	if not Combat.trigger(p, Fire, now, target and target.Parent or raft, not target, profile) then return end
+	if not Combat.trigger(p, Fire, now, t.cover or (target and target.Parent) or raft, not target, profile) then return end
 	if target and self.aimedAt then self.aimedAt[target] = self.age end
 	local spread = math.rad(.55)
 	local dir = (CFrame.lookAt(origin, point) * CFrame.Angles((math.random()*2-1)*spread,
@@ -1978,6 +1999,8 @@ function Boat:fireTurret(raft)
 			if math.random() < Logic.chance(to.Magnitude, speed) then
 				damageWithSource(hum, profile.damage * self.storm, "пиратский катер")
 			end
+		elseif t.cover then
+			_G.AllyBoatHit(t.cover, profile.damage * self.raid.dmgMult)
 		elseif _G.DamageRaft then
 			_G.DamageRaft(RAID_SHOT_DAMAGE * self.raid.dmgMult)
 		end
@@ -2041,6 +2064,9 @@ function Boat:update(dt)
 		table.clear(self.neighbours)
 		for _, other in activeBoats do
 			if other ~= self then table.insert(self.neighbours, other) end
+		end
+		for _, ally in _G.AllyBoatPatrol or {} do
+			if ally.folder.Parent then table.insert(self.neighbours, ally) end
 		end
 	end
 	local speed = self:course(dt, center, raftFront(raft), raftRad, _G.IslandPositions, hull and hull.Position)
@@ -2236,6 +2262,7 @@ local function spawnBoat(spec, opts)
 			boat.folder:SetAttribute("HullHP", boat.hullHP)
 			boat.folder:SetAttribute("HullMaxHP", boat.hullHP)
 		end
+		boat.folder:SetAttribute("RaidGoal", Combat.raidGoal(boat))
 		boat:engage("ночной налёт")
 	end
 	table.insert(activeBoats, boat)

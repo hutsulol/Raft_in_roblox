@@ -32,7 +32,7 @@ local player = Players.LocalPlayer
 -- ⚠️ РЫБАЦКОЙ ЛОДКИ ЗДЕСЬ НЕТ НАМЕРЕННО. У неё своя, более честная схема: клиент
 -- сам считает её ход каждый кадр (SkiffVisual + SkiffMotion) и там же переносит
 -- игрока — в одном кадре с самой лодкой. Двойной перенос отсюда только дёргал бы.
-local BOAT_NAMES = { PiratePatrolBoat = true, PirateCargoBoat = true, PirateRaiderBoat = true }
+local BOAT_NAMES = { AllyBoat = true, PiratePatrolBoat = true, PirateCargoBoat = true, PirateRaiderBoat = true }
 local REACH = 90        -- дальше этого от судна даже не проверяем
 local FLOOR_RAY = -8    -- вниз от корня: ноги + запас на качку
 local MAX_STEP = 12     -- сдвиг больше этого за кадр — телепорт судна, не везём
@@ -192,7 +192,7 @@ RunService.RenderStepped:Connect(function()
 			local old = prev[boat]
 			prev[boat] = { pos = cur.Position, yaw = curYaw }
 
-			if old and alive then
+			if old and alive and not hum.SeatPart then
 				-- сдвиг судна за кадр: ТОЛЬКО горизонталь и рыскание
 				local step = Vector3.new(cur.Position.X - old.pos.X, 0, cur.Position.Z - old.pos.Z)
 				local spin = math.atan2(math.sin(curYaw - old.yaw), math.cos(curYaw - old.yaw))

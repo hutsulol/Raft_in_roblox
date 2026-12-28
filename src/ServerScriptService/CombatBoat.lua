@@ -28,6 +28,20 @@ function Combat.template(storage, spec)
 	end
 end
 
+function Combat.simplifyFloor(src)
+	-- 63 узких полосы настила для физики демо заменяем секциями того же профиля.
+	for i = 1, 63, 7 do
+		local first, last = src.Collision["Floor"..i], src.Collision["Floor"..(i+6)]
+		local middle = src.Collision["Floor"..(i+3)]
+		middle.Size = Vector3.new(middle.Size.X, middle.Size.Y,
+			(first.CFrame.Position-last.CFrame.Position).Magnitude + first.Size.Z)
+		for j = i, i+6 do
+			local strip = src.Collision["Floor"..j]
+			if strip ~= middle then strip:Destroy() end
+		end
+	end
+end
+
 function Combat.prepare(src, spec, logic)
 	local origin = src.PrimaryPart.CFrame * flip
 	local function localPoint(name)
@@ -70,17 +84,7 @@ function Combat.prepare(src, spec, logic)
 			if group then t.groups[group] = d end
 		end
 	end
-	-- 63 узких полосы настила для физики демо заменяем секциями того же профиля.
-	for i = 1, 63, 7 do
-		local first, last = src.Collision["Floor"..i], src.Collision["Floor"..(i+6)]
-		local middle = src.Collision["Floor"..(i+3)]
-		middle.Size = Vector3.new(middle.Size.X, middle.Size.Y,
-			(first.CFrame.Position-last.CFrame.Position).Magnitude + first.Size.Z)
-		for j = i, i+6 do
-			local strip = src.Collision["Floor"..j]
-			if strip ~= middle then strip:Destroy() end
-		end
-	end
+	Combat.simplifyFloor(src)
 	if t.groups.Mechanic then
 		t.shoulder = localPoint("MechanicShoulder")
 		t.bodyRel = origin:ToObjectSpace(t.groups.Mechanic.CFrame)
@@ -101,15 +105,35 @@ end
 function Combat.turn(t, dt, point)
 	local d = point - t.axle
 	local yaw = math.atan2(-d.X, -d.Z)
-	local pitch = math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude)
+	local pitch = math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude) - (t.restPitch or 0)
+	local minPitch, maxPitch = t.low or low, t.high or high
 	t.yaw += math.clamp(math.clamp(yaw, -yawLimit, yawLimit)-t.yaw, -dt*1.9, dt*1.9)
-	t.pitch += math.clamp(math.clamp(pitch, low, high)-t.pitch, -dt*1.2, dt*1.2)
+	t.pitch += math.clamp(math.clamp(pitch, minPitch, maxPitch)-t.pitch, -dt*1.2, dt*1.2)
 	local swivel = CFrame.new(t.base) * CFrame.Angles(0, t.yaw, 0) * CFrame.new(-t.base)
 	local barrel = swivel * CFrame.new(t.axle) * CFrame.Angles(t.pitch, 0, 0) * CFrame.new(-t.axle)
 	for _, m in t.moving do m.entry.rel = (m.yawOnly and swivel or barrel) * m.rest end
-	t.swivel, t.muzzle = swivel, barrel:PointToWorldSpace(t.tip)
-	return math.abs(yaw) <= yawLimit and pitch >= low and pitch <= high
-		and math.abs(t.yaw-yaw) < .01 and math.abs(t.pitch-pitch) < .01
+	t.swivel, t.muzzle, t.barrel = swivel, barrel:PointToWorldSpace(t.tip), barrel
+	return math.abs(yaw) <= yawLimit and pitch >= minPitch and pitch <= maxPitch
+		and math.abs(t.yaw-yaw) < (t.tolerance or .01) and math.abs(t.pitch-pitch) < (t.tolerance or .01)
+end
+
+-- Порог отхода PatrolLogic.badlyDamaged. У запасного RaiderL0 вместо HP
+-- всего корпуса считаем число самых крупных панелей, закрывающих 30% площади.
+function Combat.raidGoal(b)
+	if b.hullMax then return b.hullMax*.75 end
+	if not b.damage then return 0 end
+	local panels={}
+	for _,e in b.parts do
+		if e.hullArea and e.hp then table.insert(panels,e) end
+	end
+	table.sort(panels,function(a,c) return a.hullArea>c.hullArea end)
+	local area,goal=0,0
+	for _,e in panels do
+		area+=e.hullArea
+		goal+=e.hp
+		if area>=b.damage.totalArea*.3 then break end
+	end
+	return goal
 end
 
 -- Когда катер один, первая очередь показывает угрозу настилу. Затем каждая четвёртая.
