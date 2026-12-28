@@ -355,7 +355,7 @@ local function attachHealthBar(model, humanoid)
 			end
 
 			local gain = -TRACK_DECAY -- никого рядом → слежка остывает
-			if target and tdist <= TRACK_RANGE then
+			if target and tdist <= TRACK_RANGE and not model:GetAttribute("DenAsleep") then
 				-- в поле зрения? (конус перед пиратом + прямая видимость)
 				local tp = target.HumanoidRootPart.Position
 				local toT = (tp - hrp.Position)

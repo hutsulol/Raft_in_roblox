@@ -37,6 +37,7 @@ local function dispatch(p,jobs,u)
 end
 
 function M.task(plot,role,view,now)
+	if plot.factory then return plot.factory.task(plot,role,view) end
 	local s,p,phase,staff = plot.state,plot.points,view.phase,view.staff
 	local f = s.progress
 	local stand = p[role]

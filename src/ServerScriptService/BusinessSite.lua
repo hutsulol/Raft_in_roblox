@@ -69,6 +69,9 @@ end
 function Site.find(island, saved)
 	local markers = island:FindFirstChild("Markers")
 	local site = markers and markers:FindFirstChild("BusinessSite")
+	local layout=require(script.Parent.SiteLayout)
+	if layout.DENS_ENABLED and markers and not site and not saved
+		and (markers:FindFirstChild("CampSite") or markers:FindFirstChild("DenSite")) then return end
 	local anchor = site and site:FindFirstChild("BuildingOrigin")
 	local water = workspace:GetAttribute("WaterY") or 0
 	local height = ground(island)
@@ -83,13 +86,13 @@ function Site.find(island, saved)
 	if not shallow and saved and type(saved.shoal)=="table" and #saved.shoal==3 then
 		shallow=origin*V(table.unpack(saved.shoal))
 	end
-	return {origin=origin, island=island, markers=site, berth=dock, shallow=shallow, posts={}}
+	return {modern=layout.DENS_ENABLED,origin=origin, island=island, markers=site, berth=dock, shallow=shallow, posts={}}
 end
 
-function Site.obstacles(model)
+function Site.obstacles(model,collidersOnly)
 	local obstacles = {}
 	for _,p in model:GetDescendants() do
-		if p:IsA("BasePart") and (p.Transparency < .95 or p.CanCollide) and not p.Name:match("^Move_") then
+		if p:IsA("BasePart") and (p.CanCollide or not collidersOnly and p.Transparency < .95) and not p.Name:match("^Move_") then
 			local box = Deck.box(p.CFrame,p.Size,p:IsA("WedgePart"))
 			box.name = p.Name
 			table.insert(obstacles,box)
@@ -141,7 +144,12 @@ local function connect(plot, points, obstacles)
 	end
 end
 
-function Site.model(plot, id, template)
+function Site.model(plot, id, template, level)
+	if plot.modern and require(script.Parent.SiteLayout).business[id] then
+		local model=require(script.Parent.BusinessLayout).build(plot,id,level or 0)
+		plot.obstacles=Site.obstacles(model,true)
+		return model
+	end
 	local model
 	if template and template:IsA("Model") then
 		model = template:Clone()

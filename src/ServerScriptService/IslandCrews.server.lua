@@ -243,6 +243,7 @@ local function walkRoute(npc, route)
 				step = step % #route + 1
 				local p = route[step]
 				npc:SetAttribute("HomeX", p.X)
+				if npc:GetAttribute("SiteGuard") then npc:SetAttribute("HomeY",p.Y+3) end
 				npc:SetAttribute("HomeZ", p.Z)
 			end
 			task.wait(math.random(DWELL_MIN, DWELL_MAX))
@@ -351,6 +352,25 @@ local function enlist(enemies, post, cfg, tpl, marker)
 		require(script.Parent.DuskWatch).prepare(npc, marker, cfg.dusk)
 	else
 		placeAt(npc, marker)
+	end
+	if cfg.site then
+		npc:SetAttribute("SiteGuard",true)
+		npc:SetAttribute("HomeY",marker.Position.Y+3)
+		if cfg.lookout then npc:SetAttribute("DenLookout",true) end
+		if cfg.sleep then npc:SetAttribute("DenSleeper",true) end
+		if cfg.boss then
+			local hum=npc:FindFirstChildWhichIsA("Humanoid",true)
+			local island=enemies.Parent
+			if hum then hum.Died:Once(function()
+				if not island.Parent then return end
+				island:SetAttribute("DenKey",true)
+				if _G.NotifyPlayer then
+					for _,player in game:GetService("Players"):GetPlayers() do
+						_G.NotifyPlayer(player,{type="info",title="Капитан повержен",body="У команды есть ключ от сейфа."})
+					end
+				end
+			end) end
+		end
 	end
 	Garrison.arm(npc)
 	npc.Parent = enemies
@@ -466,14 +486,20 @@ end
 
 local done = setmetatable({}, { __mode = "k" })
 
+local layout=require(script.Parent.SiteLayout)
 local function setupIsland(island)
-	local spec = ISLANDS[island.Name]
-	if not spec or done[island] then return end
+	if done[island] then return end
+	local site
+	if layout.DENS_ENABLED or island:GetAttribute("DenPreview") then
+		site=require(script.Parent.DenSites).setup(island)
+	end
+	local spec=site or ISLANDS[island.Name]
+	if not spec then return end
+	done[island]=true
 	if spec.prisoners and (island:GetAttribute("PrisonersFreed") or island:GetAttribute("Cleared")) then
 		Garrison.open(island)
 	end
 	if island:GetAttribute("Cleared") then return end   -- из сейва, уже зачищен: гарнизона нет
-	done[island] = true
 
 	local crops, drums, ore = 0, 0, 0
 	for _, d in ipairs(island:GetDescendants()) do
@@ -563,12 +589,37 @@ local function setupIsland(island)
 		:format(LOG, spec.ru, placed, routes, caged, crops, drums, ore))
 end
 
+if game:GetService("RunService"):IsStudio() then
+	local stand
+	_G.DenShow=function(name)
+		if name then assert(require(script.Parent.DenDefs)[name],"Неизвестное логово") end
+		if stand then stand:Destroy() stand=nil end
+		if not name then return end
+		stand=Instance.new("Model")
+		stand.Name="DenTest"
+		stand:SetAttribute("DenPreview",true)
+		stand:SetAttribute("DenName",name)
+		local markers=Instance.new("Folder")
+		markers.Name,markers.Parent="Markers",stand
+		local pad=Instance.new("Part")
+		pad.Name,pad.Anchored,pad.Size="Plate",true,Vector3.new(100,1,100)
+		pad.CFrame,pad.Parent=CFrame.new(0,499.5,0),stand
+		local marker=Instance.new("Part")
+		marker.Name=name=="Camp_Small" and "CampSite" or "DenSite"
+		marker.Anchored,marker.CanCollide,marker.CanQuery,marker.Transparency=true,false,false,1
+		marker.CFrame,marker.Parent=CFrame.new(0,500,0),markers
+		stand.Parent=Workspace
+		setupIsland(stand)
+		return stand
+	end
+end
+
 for _, m in ipairs(Workspace:GetChildren()) do
 	if m:IsA("Model") then setupIsland(m) end
 end
 
 Workspace.ChildAdded:Connect(function(inst)
-	if inst:IsA("Model") and ISLANDS[inst.Name] then
+	if inst:IsA("Model") and (ISLANDS[inst.Name] or layout.DENS_ENABLED or inst:GetAttribute("DenPreview")) then
 		task.defer(function()
 			if inst.Parent then setupIsland(inst) end
 		end)
