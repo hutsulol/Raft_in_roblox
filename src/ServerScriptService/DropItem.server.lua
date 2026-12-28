@@ -206,7 +206,20 @@ local function spawnPhysicalDrop(player, itemName, amount, isToolDrop, dropPosit
 	-- back to FALLBACK_TEMPLATE; tool drops use the fallback box.
 	local templateName = RESOURCE_TEMPLATES[itemName] or FALLBACK_TEMPLATE
 	local brick = Bricks.isBrick(itemName)
-	local template = if brick then Bricks.model(itemName=="Dry_Brick") else findTemplate(templateName)
+	local harpoon = isToolDrop and itemName == "Harpoon"
+	local template
+	if harpoon then
+		-- Отдельная оболочка для физики и луча подбора. Сам Tool хранится в AttachedTools.
+		template = Instance.new("Model")
+		template.Name = "HarpoonDrop"
+		local handle = require(ReplicatedStorage.HarpoonModel).handle(template)
+		handle.Size, handle.CanQuery = Vector3.new(.45, .46, 6.34), true
+		template.PrimaryPart = handle
+	elseif brick then
+		template = Bricks.model(itemName=="Dry_Brick")
+	else
+		template = findTemplate(templateName)
+	end
 	if not template then
 		template = findTemplate(FALLBACK_TEMPLATE)
 	end
@@ -222,7 +235,7 @@ local function spawnPhysicalDrop(player, itemName, amount, isToolDrop, dropPosit
 		spawnPos = hrp.Position + lookDir * 4 + Vector3.new(0, -1, 0)
 	end
 
-	local clone = if brick then template else template:Clone()
+	local clone = if brick or harpoon then template else template:Clone()
 
 	if clone:IsA("Model") and not clone.PrimaryPart then
 		local first = clone:FindFirstChildWhichIsA("BasePart")
@@ -308,7 +321,7 @@ local function spawnPhysicalDrop(player, itemName, amount, isToolDrop, dropPosit
 	clone.Parent = workspace
 
 	for _, part in clone:GetDescendants() do
-		if part:IsA("BasePart") then
+		if part:IsA("BasePart") and (not harpoon or part == clone.PrimaryPart) then
 			part.Anchored = false
 			part.CanCollide = true
 			part.Massless = true

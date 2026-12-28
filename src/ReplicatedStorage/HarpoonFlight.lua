@@ -7,11 +7,17 @@ F.RADIUS = 0.9       -- толщина луча попадания
 F.DRAW = 0.30        -- столько тянется замах
 F.TAP = 0.20         -- отпустил раньше — это укол, а не бросок
 F.RETURN = 0.75      -- за сколько верёвка возвращает острогу
+F.STUCK = 0.35
+F.TIP_LENGTH = 3.62
+F.BUTT_LENGTH = 2.72
 F.STAB_RANGE = 10
 F.STAB_DAMAGE = 45
 F.KILL_UNDER = 500   -- у кого здоровья не больше, тот гибнет с одного броска
 F.HEAVY_DAMAGE = 150 -- остальным, например боссам
 
+function F.origin(root)
+	return root * Vector3.new(.78, 1.42, -1.18)
+end
 -- Начальная скорость, чтобы из from попасть в to; второе значение — время полёта
 function F.launch(from, to)
 	local d = to - from
@@ -26,6 +32,27 @@ function F.launch(from, to)
 end
 function F.at(from, vel, t)
 	return from + vel * t - Vector3.new(0, F.GRAVITY * t * t / 2, 0)
+end
+
+-- Положение кулака на древке. При попадании в цель входит 0,55 студа жала.
+local lag = F.TIP_LENGTH - .55
+function F.flying(from, vel, t)
+	local at = F.at(from, vel, t)
+	local aim = CFrame.lookAt(at, at + vel - Vector3.new(0, F.GRAVITY * t, 0))
+	return aim * CFrame.new(0, 0, math.min(t / .08, 1) * lag) * CFrame.Angles(0, 0, t * 5)
+end
+function F.stuck(pose, t, roll)
+	local shake = math.exp(-9 * t) * math.sin(t * 48) * .06
+	return pose * CFrame.Angles(shake, 0, 0) * CFrame.new(0, 0, lag) * CFrame.Angles(0, 0, roll)
+end
+function F.returning(start, grip, u)
+	local e = u * u * (3 - 2 * u)
+	local at = start.Position:Lerp(grip.Position, e) + Vector3.new(0, math.sin(math.pi * e) * 2.2, 0)
+	local away = at - grip.Position
+	local dir = away.Magnitude > .3 and away.Unit or start.LookVector
+	local pull = CFrame.lookAt(at, at + dir)
+	local turn = start.Rotation:Lerp(pull.Rotation, math.min(u * 5, 1))
+	return CFrame.new(at) * turn:Lerp(grip.Rotation, math.clamp((u - .65) / .3, 0, 1))
 end
 -- Точка встречи с идущей целью
 function F.lead(from, pos, speed)

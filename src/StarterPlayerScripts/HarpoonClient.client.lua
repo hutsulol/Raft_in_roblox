@@ -11,7 +11,6 @@ local Run = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
 local Flight = require(RS:WaitForChild("HarpoonFlight"))
 local Model = require(RS:WaitForChild("HarpoonModel"))
-local Motion = require(RS:WaitForChild("WeaponMotion"))
 local Targets = require(RS:WaitForChild("CombatTargets"))
 local Pad = require(RS:WaitForChild("GamepadInput"))
 local Hud = require(RS:WaitForChild("HudScale"))
@@ -24,24 +23,22 @@ _G.HarpoonAiming, _G.HarpoonPitch = false, 0
 local function show(tool)
 	local handle = tool:FindFirstChild("Handle")
 	local look = handle and handle:FindFirstChild("HarpoonLook")
-	local out = tool.Parent and tool.Parent:GetAttribute("HarpoonOut")
+	local out = tool:GetAttribute("DropHidden") or tool.Parent and tool.Parent:GetAttribute("HarpoonOut")
 	for _, p in tool:GetDescendants() do
-		if p:IsA("BasePart") then p.Transparency = (out or (look and p ~= look)) and 1 or 0 end
+		if p:IsA("BasePart") then
+			local visible = look and (p == look or p:IsDescendantOf(look))
+			p.LocalTransparencyModifier = (out or not visible) and 1 or 0
+		end
 	end
 end
 local function dress(tool)
 	if not (tool:IsA("Tool") and tool.Name == Model.NAME) then return end
-	if tool:GetAttribute("Dressed") then show(tool) return end
 	local handle = tool:WaitForChild("Handle", 5)
 	if not handle then return end
-	tool:SetAttribute("Dressed", true)
-	local look, offset = Model.look()
-	if look then
-		look.CFrame = handle.CFrame * offset
-		look.Anchored = false
-		local w = Instance.new("Weld")
-		w.Part0, w.Part1, w.C0, w.Parent = handle, look, offset, look
-		look.Parent = handle
+	if not tool:GetAttribute("Dressed") then
+		tool:SetAttribute("Dressed", true)
+		tool:GetAttributeChangedSignal("DropHidden"):Connect(function() show(tool) end)
+		Model.dress(handle)
 	end
 	show(tool)
 end
@@ -60,6 +57,15 @@ end
 Players.PlayerAdded:Connect(watchPlayer)
 for _, p in Players:GetPlayers() do watchPlayer(p) end
 
+local tags = game:GetService("CollectionService")
+local function dropped(item)
+	if item:GetAttribute("ResourceType") ~= Model.NAME or not item:GetAttribute("IsToolDrop") then return end
+	local handle = item:WaitForChild("Handle", 5)
+	if handle then Model.dress(handle) end
+end
+tags:GetInstanceAddedSignal("DroppedItem"):Connect(dropped)
+for _, item in tags:GetTagged("DroppedItem") do task.spawn(dropped, item) end
+
 -- ── полёт и верёвка ─────────────────────────────────────
 local folder = Instance.new("Folder")
 folder.Name = "HarpoonFX"
@@ -73,16 +79,19 @@ local function place(s, cf)
 	s.cf = cf
 	s.body.CFrame = cf * s.offset
 end
-local function make(p)
+local function make(p, from, vel, t0)
 	clear(p)
 	local model = Instance.new("Model")
 	model.Name = "HarpoonShot"
-	local body, offset = Model.look()
-	if not body then body, offset = Model.simple(model), CFrame.identity end
-	body.Anchored, body.Parent = true, model
 	local anchor = Instance.new("Part")
 	anchor.Name, anchor.Size, anchor.Transparency, anchor.Anchored = "Hand", Vector3.one * .1, 1, true
 	anchor.CanCollide, anchor.CanQuery, anchor.CanTouch, anchor.Parent = false, false, false, folder
+	-- Пока создаётся первый меш, сервер уже может прислать попадание или отмену.
+	local s = { model = model, anchor = anchor, mode = "fly", from = from, vel = vel, t0 = t0 }
+	shots[p] = s
+	local body, offset = Model.look()
+	if shots[p] ~= s then body:Destroy() return end
+	body.Anchored, body.Parent = true, model
 	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
 	a.Parent = anchor
 	b.Position, b.Parent = offset:PointToObjectSpace(Model.BUTT), body
@@ -92,15 +101,15 @@ local function make(p)
 	rope.Transparency, rope.Parent = NumberSequence.new(0), model
 	-- провис: точки верёвки тянет вниз
 	a.CFrame = CFrame.Angles(0, 0, math.rad(-90))
+	s.body, s.offset, s.rope, s.b = body, offset, rope, b
+	place(s, s.cf or CFrame.lookAt(from, from + vel))
 	model.Parent = folder
-	local s = { model = model, body = body, offset = offset, anchor = anchor, rope = rope, b = b }
-	shots[p] = s
-	return s
 end
-local function handOf(p)
+local function gripOf(p)
 	local c = p.Character
-	local h = c and (c:FindFirstChild("RightHand") or c:FindFirstChild("Right Arm"))
-	return h and (h.CFrame * CFrame.new(0, -h.Size.Y / 2, 0)).Position
+	local t = c and c:FindFirstChild(Model.NAME)
+	local handle = t and t:FindFirstChild("Handle")
+	return handle and handle.CFrame
 end
 local function sound(at, id, pitch, volume)
 	local a = Instance.new("Attachment")
@@ -116,13 +125,13 @@ fx.OnClientEvent:Connect(function(what, p, ...)
 	if what == "clear" then clear(p)
 	elseif what == "fly" then
 		local from, vel, t0 = ...
-		local s = make(p)
-		s.mode, s.from, s.vel, s.t0 = "fly", from, vel, t0
-		place(s, CFrame.lookAt(from, from + vel))
 		sound(from, SWISH, 1.25, .6)
+		make(p, from, vel, t0)
 	elseif shots[p] and what == "stick" then
 		local s = shots[p]
 		local pose, part, rel, enemy = ...
+		s.roll = math.max(workspace:GetServerTimeNow() - s.t0, 0) * 5
+		s.cf = Flight.stuck(pose, 0, s.roll)
 		s.mode, s.pose, s.part, s.rel, s.t0 = "stick", pose, part, rel, os.clock()
 		if part or enemy then sound(pose.Position, THUD, enemy and .8 or 1.1, .7) end
 	elseif shots[p] and what == "back" then
@@ -132,30 +141,22 @@ fx.OnClientEvent:Connect(function(what, p, ...)
 end)
 Run.RenderStepped:Connect(function()
 	for p, s in shots do
-		local hand = p.Parent and handOf(p)
-		if not hand then clear(p) continue end
+		if not s.body then continue end
+		local grip = p.Parent and gripOf(p)
+		if not grip then clear(p) continue end
+		local hand = grip.Position
 		s.anchor.Position = hand
 		if s.mode == "fly" then
 			local t = math.clamp(workspace:GetServerTimeNow() - s.t0, 0, 3)
-			local at = Flight.at(s.from, s.vel, t)
-			-- жало идёт первым: модель сдвинута на длину древка назад
-			local aim = CFrame.lookAt(at, at + s.vel - Vector3.new(0, Flight.GRAVITY * t, 0))
-			local lag = math.min(t / .08, 1) * (-Model.TIP.Z - .55)
-			place(s, aim * CFrame.new(0, 0, lag) * CFrame.Angles(0, 0, t * 5))
+			place(s, Flight.flying(s.from, s.vel, t))
 		elseif s.mode == "stick" then
 			local pose = s.part and s.part.Parent and s.part.CFrame * s.rel or s.pose
 			s.pose = pose
-			local shake = math.exp(-9 * (os.clock() - s.t0)) * math.sin((os.clock() - s.t0) * 48) * .06
-			place(s, pose * CFrame.new(0, 0, -Model.TIP.Z - .55) * CFrame.Angles(shake, 0, 0))
+			place(s, Flight.stuck(pose, os.clock() - s.t0, s.roll))
 		elseif s.mode == "back" then
 			local u = (os.clock() - s.t0) / Flight.RETURN
 			if u >= 1 then clear(p) continue end
-			local e = u * u * (3 - 2 * u)
-			local at = s.start.Position:Lerp(hand, e) + Vector3.new(0, math.sin(math.pi * e) * 2.2, 0)
-			-- тянут за верёвку: комель к руке, перед самой ладонью разворот жалом вперёд
-			local away = at - hand
-			local dir = away.Magnitude > .3 and away.Unit or s.start.LookVector
-			place(s, CFrame.lookAt(at, at + s.start.LookVector:Lerp(dir, math.min(u * 5, 1)) + Vector3.new(0, .001, 0)))
+			place(s, Flight.returning(s.start, grip, u))
 		end
 		local d = (s.b.WorldPosition - hand).Magnitude
 		s.rope.CurveSize0 = s.mode == "back" and .2 or math.min(d * .12, 4)
@@ -294,7 +295,7 @@ Run:BindToRenderStep("HarpoonAim", Enum.RenderPriority.Camera.Value + 1, functio
 		enemy, model = Targets.hostile(near.Instance)
 		part = enemy and near.Instance
 	end
-	local from = root.CFrame * Vector3.new(.78, 1.42, -1.18)
+	local from = Flight.origin(root.CFrame)
 	if part then
 		victim = model:FindFirstChild("HumanoidRootPart", true) or part
 		if (victim.Position - part.Position).Magnitude > 6 then victim = part end

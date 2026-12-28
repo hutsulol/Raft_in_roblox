@@ -118,6 +118,12 @@ function ModelIcon.render(parent, template)
 		end
 	end
 	local okClone, clone = pcall(function()
+		if template.Name == "Harpoon" and template:IsA("Tool") then
+			local model = Instance.new("Model")
+			local body = require(script.Parent.HarpoonModel).look()
+			body.Parent = model
+			return model
+		end
 		if crowbar then
 			local mesh = require(game:GetService("ReplicatedStorage").OceanGear.HookModel).metal()
 			mesh:PivotTo(CFrame.identity)
