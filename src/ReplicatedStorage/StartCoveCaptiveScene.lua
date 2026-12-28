@@ -156,7 +156,7 @@ local CAPTIVE_FACE = {
 	{ 0, "Sad" }, { 3, "Fear" }, { 6, "Sad" }, { 9.55, "Effort" }, { 11.88, "Surprised" },
 	{ 12.58, "Fear" }, { 15.3, "Sad" }, { 16.77, "Effort" }, { 18.1, "Fear" }, { 19.28, "Surprised" }, { 19.97, "Fear" },
 	{ 20.68, "Effort" }, { 22.8, "Surprised" }, { 23.7, "Fear" }, { 27.1, "Effort" },
-	{ Scene.KickTime, "Surprised" }, { 27.52, "Effort" }, { 28.58, "Sad" }, { 29.84, "Fear" }, { 38.5, "Sad" },
+	{ Scene.KickTime, "Pain" }, { 27.67, "Effort" }, { 28.58, "Sad" }, { 29.84, "Fear" }, { 38.5, "Sad" },
 }
 
 CP.freeCut = C { tP = 8, hP = -12, hy = -0.05, hz = -1.85, look = 0, shake = 0.2 }
@@ -205,6 +205,12 @@ local function bind(model)
 		rig.j[part] = { m = m, base = base, basis = base.Rotation, piv = CFrame.new(base.Position), o = base.Rotation * m.C1:Inverse(), size = m.Part1.Size }
 	end
 	rig.home = rig.root.CFrame
+	-- Новые модели (CoveCrew): голова нарисована накладкой Skin_Head поверх детали R6.
+	local skin = model:FindFirstChild("Skin_Head")
+	local weld = skin and skin:FindFirstChildWhichIsA("Weld")
+	rig.skin = skin ~= nil
+	rig.skull = { at = skin and rig.j.Head and (weld and weld.C0.Position or model.Head.CFrame:PointToObjectSpace(skin.Position)) or Vector3.zero,
+		size = skin and skin.Size or rig.j.Head.size }
 	return rig
 end
 local function limbEnd(j, up) -- конец конечности относительно сустава
@@ -235,6 +241,17 @@ function Scene.new(pirateModel, captiveModel, island)
 	local yaw = yawOf(flat(home.LookVector))
 	local anchor = CFrame.new(home.X, gy, home.Z) * CFrame.Angles(0, yaw, 0)
 	local seat = CFrame.new(home.X, gy, home.Z) * aim(Vector3.yAxis, gn) * CFrame.Angles(0, yaw, 0) * CFrame.new(0, 1.5, 0)
+
+	-- Руки новой модели толще: у клинка они опущены, чтобы не закрывать горло.
+	if captive.skin then
+		CP.chinUp.hy, CP.chinUp.hz, CP.chinUp.hs = -1.05, -1.75, 0.3
+		CP.recoil.hy, CP.recoil.hz = -0.35, -1.85
+	end
+	-- Освобождённый встаёт ровно на подошвы, какой бы длины ни были ноги.
+	if captive.skin then
+		local l = captive.j["Left Leg"]
+		CP.freeStand.oy = -(captive.j.Torso.o.Position.Y + l.piv.Position.Y + limbEnd(l).Y) - 1.5
+	end
 
 	-- ПЛЕННЫЙ
 	local function evalCaptive(q, t)
@@ -267,13 +284,15 @@ function Scene.new(pirateModel, captiveModel, island)
 
 	-- ПИРАТ
 	local rightLeg, leftLeg = pirate.j["Right Leg"], pirate.j["Left Leg"]
-	local legV, legLen = limbEnd(rightLeg), limbEnd(rightLeg).Magnitude
+	-- У новых моделей сустав сбоку от ноги, поэтому вектор до подошвы у каждой свой.
+	local legV = { L = limbEnd(leftLeg), R = limbEnd(rightLeg) }
+	local legLen = legV.R.Magnitude
 	local grip = pirateModel:FindFirstChild("RightGrip", true)
 	local handle = grip.Part1
 	-- The curved tip and the grip centre are both off the bounds axis of this sabre.
 	-- Keep the knuckle bow outside the fist and retain the original server weld for drops.
 	local scale = handle.Size.Y / 3.2
-	grip.C0 = CFrame.new(0, -grip.Part0.Size.Y * 0.305, -0.02) * CFrame.Angles(-math.pi/2, 0, 0) * CFrame.Angles(0, math.pi/2, 0)
+	grip.C0 = CFrame.new(0, -grip.Part0.Size.Y * (pirate.skin and 0.42 or 0.305), -0.02) * CFrame.Angles(-math.pi/2, 0, 0) * CFrame.Angles(0, math.pi/2, 0)
 	grip.C1 = CFrame.new(Vector3.new(0.115, -1.145, 0) * scale)
 	local gripCF = grip.C0 * grip.C1:Inverse()
 	local tipLocal = gripCF * (Vector3.new(-0.586, 1.59, 0) * scale)
@@ -332,12 +351,12 @@ function Scene.new(pirateModel, captiveModel, island)
 		for key, f in feet do
 			local fk = key == "R" and E(q.rlP, q.rlY, q.rlR) or CFrame.identity
 			local hip = torso * f.j.piv
-			local ik = aim(legV, hip:PointToObjectSpace(f.world))
+			local ik = aim(legV[key], hip:PointToObjectSpace(f.world))
 			local rotation = fk:Lerp(ik, f.ik)
 			if q.planted > 0 and gait == 0 then
 				-- На склоне R6 не может согнуть колено. Компенсируем зазор
 				-- между подошвой и грунтом и приподнимаем носок при отрыве.
-				local miss = f.world - hip * ik * legV
+				local miss = f.world - hip * ik * legV[key]
 				local lift = 0
 				if key == "R" then
 					lift = 0.17 * math.sin(math.pi * (1 - f.ik) ^ 0.62)
@@ -391,7 +410,8 @@ function Scene.new(pirateModel, captiveModel, island)
 
 	local _, chinPose, chinTorso = evalCaptive(CP.chinUp)
 	local chinHead = child(chinTorso, captive.j.Head, chinPose.Head)
-	local throatPoint = chinHead * Vector3.new(0, -0.69, -0.85) - Vector3.yAxis * 0.58
+	local skull = captive.skull
+	local throatPoint = chinHead * (skull.at + Vector3.new(0, 0.155 - skull.size.Y / 2, 0.075 - skull.size.Z / 2)) - Vector3.yAxis * (captive.skin and 0.22 or 0.58)
 	local throatDirFrom = polar(30, 4)
 	local throatDir = flat(throatPoint - throatDirFrom).Unit
 	local armR = pirate.j["Right Arm"]

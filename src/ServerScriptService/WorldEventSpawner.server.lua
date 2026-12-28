@@ -21,6 +21,7 @@ local HouseSearch = require(script.Parent.HouseSearch)
 -- Шаблоны островов ищем ПО ИМЕНИ во всех папках: ReplicatedStorage давно
 -- разложен по папкам, а прямой FindFirstChild на это отвечает молчаливым nil.
 local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
+local CoveCrew = require(ReplicatedStorage:WaitForChild("CoveCrew"))
 
 -- ─── Config ───
 -- Islands
@@ -377,6 +378,7 @@ local function spawnIsland(raft, opts)
 	-- код ищет остров в Workspace ровно по name: население, сценарий, тэггер
 	-- деревьев. Для островов без запасных имён это ничего не меняет.
 	island.Name = spec.name
+	if island:FindFirstChild("StartCoveActors") then CoveCrew.swap(island) end
 	local burnt = StoryIslandSave.apply(island, opts)
 	-- Anchor the static geometry, but leave the Enemies folder mobile so the island's
 	-- pirates/infected can still walk and be killed (IslandClearSystem needs them live).
