@@ -32,7 +32,6 @@ local function blast(at, C)
 	local boom = Instance.new("Explosion")
 	boom.BlastPressure, boom.DestroyJointRadiusPercent, boom.BlastRadius = 0, 0, C.bombRadius
 	boom.Position, boom.Parent = at, Workspace
-	sound("cannon", at)
 	local chars = {}
 	for _, plr in Players:GetPlayers() do if plr.Character then table.insert(chars, plr.Character) end end
 	local params = RaycastParams.new()
@@ -41,21 +40,42 @@ local function blast(at, C)
 	local from = at + Vector3.new(0, 1.2, 0)
 	for _, char in chars do
 		local root, hum = char:FindFirstChild("HumanoidRootPart"), char:FindFirstChildOfClass("Humanoid")
-		if not root or not hum or hum.Health <= 0 then continue end
+		if not root or not hum or hum.Health <= 0 or char:GetAttribute("RescueState")
+			or not char:IsDescendantOf(Workspace) then continue end
 		local amount = Bomb.damage((root.Position - at).Magnitude, C)
 		-- за камнем или стеной взрыв не достаёт
 		if amount > 0 and not Workspace:Raycast(from, root.Position - from, params) then hum:TakeDamage(amount) end
 	end
+	sound("cannon", at)
 end
 
 function Bomb.throw(model, hum, root, spot, C)
+	local enemies = model.Parent
+	local island = enemies and enemies.Parent
+	if not island then return end
 	task.delay(RELEASE, function()
 		-- убил порохового до броска — бомбы не будет
-		if not root.Parent or hum.Health <= 0 or model:GetAttribute("OnFire") then return end
+		if island.Parent ~= Workspace or enemies.Parent ~= island or model.Parent ~= enemies
+			or not root.Parent or hum.Health <= 0 or model:GetAttribute("OnFire") then return end
+		local skip = { enemies }
+		for _, plr in Players:GetPlayers() do if plr.Character then table.insert(skip, plr.Character) end end
 		local down = RaycastParams.new()
-		down.FilterType, down.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, { model }
+		down.FilterType, down.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, skip
+		down.RespectCanCollide = true
 		local hit = Workspace:Raycast(spot + Vector3.new(0, 2, 0), Vector3.new(0, -14, 0), down)
 		local to = hit and hit.Position or spot - Vector3.new(0, 3, 0)
+		local from = root.CFrame:PointToWorldSpace(Vector3.new(-1.2, 2.4, -.8))
+		local land = to + Vector3.new(0, .55, 0)
+		local function arc(k)
+			return from:Lerp(land, k) + Vector3.new(0, 4 * 7 * k * (1 - k), 0)
+		end
+		-- Проверяем дугу до показа круга: низкий забор перелетим, стену не пробьём.
+		local prev = root.Position
+		for i = 0, 10 do
+			local pos = arc(i / 10)
+			if Workspace:Raycast(prev, pos - prev, down) then return end
+			prev = pos
+		end
 
 		local ball = Instance.new("Part")
 		ball.Name, ball.Shape, ball.Size = "PirateBomb", Enum.PartType.Ball, Vector3.new(1.1, 1.1, 1.1)
@@ -63,7 +83,6 @@ function Bomb.throw(model, hum, root, spot, C)
 		ball.Anchored, ball.CanCollide, ball.CanQuery, ball.CanTouch = true, false, false, false
 		local fire = Instance.new("Fire")
 		fire.Size, fire.Heat, fire.Parent = 2, 3, ball
-		local from = root.CFrame:PointToWorldSpace(Vector3.new(-1.2, 2.4, -.8))
 		ball.CFrame = CFrame.new(from)
 		ball.Parent = Workspace
 		Debris:AddItem(ball, FLIGHT + C.bombFuse + 2)
@@ -71,18 +90,20 @@ function Bomb.throw(model, hum, root, spot, C)
 		Debris:AddItem(ring, FLIGHT + C.bombFuse + 2)
 
 		local started = os.clock()
-		local land = to + Vector3.new(0, .55, 0)
-		while true do
+		while island.Parent == Workspace do
 			local k = math.min(1, (os.clock() - started) / FLIGHT)
-			ball.CFrame = CFrame.new(from:Lerp(land, k) + Vector3.new(0, 4 * 7 * k * (1 - k), 0))
-			if k >= 1 then break end
+			ball.CFrame = CFrame.new(arc(k))
+			if k >= 1 then
+				task.defer(sound, "hit", to)
+				task.wait(C.bombFuse)
+				break
+			end
 			task.wait()
 		end
-		sound("hit", to)
-		task.wait(C.bombFuse)
+		local active = island.Parent == Workspace and ball.Parent and ring.Parent
 		ball:Destroy()
 		ring:Destroy()
-		blast(to, C)
+		if active then blast(to, C) end
 	end)
 end
 

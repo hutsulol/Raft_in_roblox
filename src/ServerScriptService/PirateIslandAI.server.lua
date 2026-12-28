@@ -172,10 +172,11 @@ local LINES = {
 	regroup = { "Все ко мне!", "Отходим, собрались!" },
 }
 local SIGNAL = { spot = "ShoutAlert", flank = "SignalFlank", push = "SignalAdvance", regroup = "SignalHold" }
+local atkSt = setmetatable({}, { __mode = "k" })
 
 -- Верх тела поверх ног: зарядить и махнуть рукой можно на бегу.
 local function gesture(model, clip)
-	if not CrewClips.has(clip) then return end
+	if atkSt[model] or not CrewClips.has(clip) then return end
 	model:SetAttribute("ClipOverlay", clip)
 	model:SetAttribute("ClipOverlayT", workspace:GetServerTimeNow())
 end
@@ -218,6 +219,7 @@ local function battleAnim(s, moving, facing)
 		elseif s.ranged then name = "Aim" .. kind
 		else name = "SabreGuard" end
 	end
+	if s.windup then name = "Aim" .. kind end
 	if name and CrewClips.has(name) then setClip(model, name) else loopAnim(model, old) end
 end
 
@@ -241,36 +243,32 @@ local function faceLock(s, at)
 	turn.Enabled, s.hum.AutoRotate = on, not on
 end
 
--- Выстрел без урона туда, где игрок спрятался: не даёт высунуться.
-local function suppress(s, spot)
-	local origin = s.root.Position + Vector3.new(0, 1.5, 0)
-	local to = Vector3.new(spot.x, spot.y, spot.z)
-	local blind = "BlindFire" .. kindOf(s.model)
-	playOnce(s.model, CrewClips.has(blind) and blind or "attack")
+local function shotFx(origin, to, ricochet)
 	pcall(function()
 		require(ReplicatedStorage:WaitForChild("MuzzleFX", 2)).burst(origin, (to - origin).Unit, { scale = 0.3, smoke = false })
 	end)
 	pcall(function()
 		local sounds = require(ReplicatedStorage:WaitForChild("CombatSounds", 2))
 		sounds.play("pistolShot", origin)
-		sounds.play("ricochet", to)
+		if ricochet then sounds.play("ricochet", to) end
 	end)
+end
+
+-- Выстрел без урона туда, где игрок спрятался: не даёт высунуться.
+local function suppress(s, spot)
+	local origin = s.root.Position + Vector3.new(0, 1.5, 0)
+	local to = Vector3.new(spot.x, spot.y, spot.z)
+	local blind = "BlindFire" .. kindOf(s.model)
+	playOnce(s.model, CrewClips.has(blind) and blind or "attack")
+	task.defer(shotFx, origin, to, true)
 end
 
 local function shoot(model, hrp, target)
 	local origin = hrp.Position + Vector3.new(0, 1.5, 0)
 	local to = target.Position
-	if not lineOfSight(origin, to, { model, target.Parent }) then return end
-
+	if (to - hrp.Position).Magnitude > C.rangedFire or not lineOfSight(origin, to, { model, target.Parent }) then return end
 	playOnce(model, "attack")
-	pcall(function()
-		require(ReplicatedStorage:WaitForChild("MuzzleFX", 2))
-			.burst(origin, (to - origin).Unit, { scale = 0.3, smoke = false })
-	end)
-	pcall(function()
-		require(ReplicatedStorage:WaitForChild("CombatSounds", 2)).play("pistolShot", origin)
-	end)
-
+	task.defer(shotFx, origin, to)
 	local hum = target.Parent and target.Parent:FindFirstChildWhichIsA("Humanoid")
 	-- По бегущему мажут: стоять под огнём хуже, чем двигаться.
 	local v = target.AssemblyLinearVelocity
@@ -299,8 +297,6 @@ local SABRE_ATTACKS = {
 local SABRE_LEAP = { clip = "Sabre_Leap", hitAt = 0.78, len = 1.35, reachBonus = 2,
 	moveSpeed = 16, dmgMult = 1.25 }
 
-local atkSt = setmetatable({}, { __mode = "k" })
-
 local function pickSabre()
 	local roll, acc = math.random(), 0
 	for _, def in ipairs(SABRE_ATTACKS) do
@@ -328,7 +324,7 @@ local function startSabre(model, hrp, def, now, targetPos)
 	-- под ним продолжается: догоняет и рубит на ходу.
 	model:SetAttribute("ClipOverlay", def.clip)
 	model:SetAttribute("ClipOverlayT", workspace:GetServerTimeNow())
-	sfx("sabreWhoosh", hrp.Position)
+	task.defer(sfx, "sabreWhoosh", hrp.Position)
 	atkSt[model] = {
 		hitAt = now + hitAt,
 		endAt = now + len,
@@ -448,7 +444,7 @@ local function sample(model, crew, bodies)
 	table.insert(crew, s)
 end
 
-local function obey(s, now)
+local function obey(s, now, crew)
 	local model, hum, hrp, o = s.model, s.hum, s.root, s.order
 	if s.disabled then
 		atkSt[model], s.windup = nil, nil
@@ -474,7 +470,6 @@ local function obey(s, now)
 	if o.path then routeTo(s, o.path) end
 	if o.say then speak(model, o.say) end
 	if o.dodge then playOnce(model, o.dodge > 0 and "DodgeR" or "DodgeL") end
-	if o.reload then gesture(model, "Reload" .. kindOf(model)) end
 	if o.feint then gesture(model, math.random() < .3 and "Taunt_Sabre" or "Feint_Sabre") end
 	-- вздрогнул от удара; начатый замах не сбиваем, иначе его можно держать вечно
 	if s.hurt and not atkSt[model] and not o.reload then
@@ -488,6 +483,20 @@ local function obey(s, now)
 		PirateBomb.throw(model, hum, hrp, vec(o.bomb), C)
 	end
 	local target = s.target and s.target.root
+	if target and (not target.Parent or s.target.player.Character ~= target.Parent
+		or target.Parent:GetAttribute("RescueState")) then target = nil end
+	if o.fire and target then
+		s.windup = { root = target, at = now + C.aimTime, reload = o.reload }
+	end
+	local w = s.windup
+	if w and (target ~= w.root or s.rolling or o.wounded or o.hold) then
+		s.windup, w = nil, nil
+	end
+	-- Сначала выстрел с открытой позиции, потом шаг за ящик.
+	if w and now < w.at then
+		model:SetAttribute("ClipOverlay", nil)
+		if s.cover then o.move = nil end
+	end
 	local atk = atkSt[model]
 	if atk and (not target or target ~= atk.target or now >= atk.endAt) then
 		atkSt[model], atk = nil, nil
@@ -506,13 +515,10 @@ local function obey(s, now)
 		if s.detected then battleAnim(s, false, target ~= nil) else loopAnim(model, "idle") end
 	end
 	if s.ranged then
-		-- Сначала целится (видно по стойке), потом стреляет. Линию выстрела
-		-- shoot проверяет в момент спуска: ушёл за камень — цел.
-		if o.fire then s.windup = { root = o.fire.root, at = now + C.aimTime } end
-		local w = s.windup
 		if w and now >= w.at then
 			s.windup = nil
-			if w.root.Parent then shoot(model, hrp, w.root) end
+			if Brain.clear(s, s.target, crew) then shoot(model, hrp, target) end
+			if w.reload then gesture(model, "Reload" .. kindOf(model)) end
 		end
 		return
 	end
@@ -527,7 +533,7 @@ local function obey(s, now)
 			local victim = target.Parent:FindFirstChildWhichIsA("Humanoid")
 			if victim and victim.Health > 0 and dist <= atk.reach
 				and lineOfSight(hrp.Position, target.Position, { model, target.Parent }) then
-				sfx("sabre", hrp.Position)
+				task.defer(sfx, "sabre", hrp.Position)
 				victim:TakeDamage((model:GetAttribute("MeleeDamage") or 10) * atk.dmgMult)
 			end
 		end
@@ -547,10 +553,10 @@ local function step(enemies, now)
 		local char = plr.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local hum = char and char:FindFirstChildWhichIsA("Humanoid")
-		if root and hum and hum.Health > 0 then
+		if root and hum and hum.Health > 0 and not char:GetAttribute("RescueState") and char:IsDescendantOf(Workspace) then
 			table.insert(skip, char)
 			local p = position(root.Position, plr.UserId)
-			p.root = root
+			p.root, p.player = root, plr
 			local look, v = root.CFrame.LookVector, root.AssemblyLinearVelocity
 			p.lx, p.lz, p.vx, p.vz = look.X, look.Z, v.X, v.Z
 			p.hp = hum.Health / math.max(1, hum.MaxHealth)
@@ -560,7 +566,7 @@ local function step(enemies, now)
 	end
 	Brain.step(environment(skip), now, crew, players, bodies, C)
 	for _, s in crew do
-		local ok, err = pcall(obey, s, now)
+		local ok, err = pcall(obey, s, now, crew)
 		s.model, s.root, s.hum, s.target, s.visible, s.order = nil, nil, nil, nil, nil, nil
 		if not ok then warn("[ПиратОстров] приказ: " .. tostring(err)) end
 	end

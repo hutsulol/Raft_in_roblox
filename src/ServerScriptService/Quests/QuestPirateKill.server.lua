@@ -1,12 +1,5 @@
 -- QuestPirateKill.server.lua
--- Phase I6: credits "pirate:kill" quest progress when a HostilePirate
--- dies. The combat path itself (mercenaries vs. pirates, players
--- swinging tools) is split across multiple systems and the project
--- doesn't have a single damage-attribution hook, so we listen to the
--- pirate humanoid's Died event and credit the closest player within
--- a generous range. The heuristic is good enough for a single-raft
--- session — if you're near a pirate when it dies, the kill is
--- effectively yours.
+-- Для оружия без подписи сохраняем прежний зачёт ближайшему игроку.
 --
 -- We deliberately keep this in a tiny dedicated file (rather than
 -- bolting onto PirateSpawner) so the quest path stays out of the
@@ -26,7 +19,13 @@ local function pirateRoot(model)
 	return model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
 end
 
-local function creditClosestPlayer(pirate)
+local function killer(pirate, hum)
+	local id = tonumber(pirate:GetAttribute("LastHitBy"))
+	if id then return Players:GetPlayerByUserId(id) end
+	local tag = hum:FindFirstChild("creator")
+	if tag and tag:IsA("ObjectValue") and tag.Value and tag.Value:IsA("Player") then
+		return Players:GetPlayerByUserId(tag.Value.UserId)
+	end
 	local root = pirateRoot(pirate)
 	if not root then return end
 	local center = root.Position
@@ -44,9 +43,7 @@ local function creditClosestPlayer(pirate)
 		end
 	end
 
-	if closest and typeof(_G.OnQuestEvent) == "function" then
-		pcall(_G.OnQuestEvent, closest, "pirate:kill", 1)
-	end
+	return closest
 end
 
 local handled = setmetatable({}, { __mode = "k" })   -- weak so dead pirate
@@ -62,9 +59,10 @@ local function watch(pirate)
 	end
 	if not hum then return end
 	hum.Died:Connect(function()
-		-- Defer one tick so other Died handlers (loot drops, etc.)
-		-- don't race the credit lookup if they reposition the model.
-		task.defer(creditClosestPlayer, pirate)
+		local player = killer(pirate, hum)
+		if player and typeof(_G.OnQuestEvent) == "function" then
+			task.defer(pcall, _G.OnQuestEvent, player, "pirate:kill", 1)
+		end
 	end)
 end
 

@@ -37,6 +37,11 @@ end
 
 function Crew.wire(model, hum, name)
 	if not Face.Has(model) then return end
+	if hum.Health <= 0 then
+		model:SetAttribute("FaceHurtUntil", math.huge)
+		Face.Ensure(model, "Dead")
+		return
+	end
 	Crew.mood(model, name or "Idle")
 	if model:GetAttribute("MoodWired") then return end
 	model:SetAttribute("MoodWired", true)

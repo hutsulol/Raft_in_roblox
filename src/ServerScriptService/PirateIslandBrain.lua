@@ -40,7 +40,7 @@ end
 local function assign(env, now, crew, players, C)
 	local ready, load = {}, {}
 	for i, s in crew do
-		s.order, s.visible, s.target = {}, {}, nil
+		s.order, s.visible, s.target, s.canFire = {}, {}, nil, false
 		if s.disabled then continue end
 		s.side = s.side or (i % 2 == 0 and 1 or -1)
 		local homeD = flat(s, s.home)
@@ -68,6 +68,7 @@ local function assign(env, now, crew, players, C)
 		load[best.id] = (load[best.id] or 0) + 1
 		if s.focus ~= best.id then s.cover, s.flank, s.closed = nil, nil, nil end
 		s.target, s.focus, s.seen = best, best.id, point(best, now)
+		if s.ranged then s.canFire = distance(s, best) <= C.rangedFire and Brain.clear(s, best, crew) end
 		if now < (s.shoutAt or 0) then continue end
 		s.shoutAt = now + C.shoutEvery
 		for _, a in crew do
@@ -80,10 +81,10 @@ local function assign(env, now, crew, players, C)
 	end
 end
 
-local function gun(env, s, p, crew, now, C)
+local function gun(env, s, p, now, C)
 	local d = distance(s, p)
 	if d > C.rangedFire then return p end
-	local clear = Brain.clear(s, p, crew)
+	local clear = s.canFire
 	if clear and now >= (s.nextShot or 0) and s.role ~= "angle" then
 		s.order.fire = p
 		s.nextShot = now + C.shotCd
@@ -185,7 +186,7 @@ local function decide(env, s, crew, bodies, now, C)
 		local a = math.floor(lost / 2.5) * 2.4 * s.side
 		return { x = s.seen.x + math.cos(a) * 8, y = s.seen.y, z = s.seen.z + math.sin(a) * 8 }, 10
 	end
-	if s.ranged then return gun(env, s, p, crew, now, C), 14 end
+	if s.ranged then return gun(env, s, p, now, C), 14 end
 	local d = flat(s, p)
 	-- Одна промежуточная точка, затем сближение. Если пересчитывать
 	-- перпендикуляр ежетактно, сабельник так и будет кружить вокруг цели.

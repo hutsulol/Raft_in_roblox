@@ -763,7 +763,7 @@ local function igniteShip(ship, hitPart, hitPos, firer, burnMult)
 	end)
 end
 
-local function igniteHumanoid(hum, model, burnMult)
+local function igniteHumanoid(hum, model, burnMult, shooterId)
 	if not model then return end
 	local torso = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
 		or model:FindFirstChild("UpperTorso") or model:FindFirstChildWhichIsA("BasePart", true)
@@ -773,7 +773,9 @@ local function igniteHumanoid(hum, model, burnMult)
 		local t = 0
 		while t < MAGMA_CANNON_BURN_TIME and hum.Parent and hum.Health > 0 do
 			task.wait(1)
+			if not hum.Parent or hum.Health <= 0 then break end
 			t += 1
+			model:SetAttribute("LastHitBy", shooterId)
 			hum:TakeDamage(MAGMA_CANNON_HUM_DPS * (burnMult or 1))
 		end
 		for _, inst in ipairs(vfx) do if inst.Parent then inst:Destroy() end end
@@ -786,6 +788,9 @@ local function watchBall(ball)
 	if not BALL_NAMES[ball.Name] and not ball:FindFirstChild("creator") then return end
 	local creatorVal = ball:FindFirstChild("creator")
 	local firer = (creatorVal and creatorVal.Value) or nearestPlayer(ball.Position)
+	-- Для личного зачёта нужен автор снаряда, ближайший мог просто стоять рядом.
+	local shooterId = if creatorVal and creatorVal:IsA("ObjectValue") and creatorVal.Value
+		and creatorVal.Value:IsA("Player") then creatorVal.Value.UserId else nil
 	local isMagma = ball:GetAttribute("Magma") == true -- fired by a magma cannon → ignites targets
 	local dmgMult = ball:GetAttribute("DmgMult") or 1  -- Big_Magma_Cannon = 2×, etc.
 	local burnMult = ball:GetAttribute("BurnMult") or 1
@@ -804,8 +809,9 @@ local function watchBall(ball)
 				and not Players:GetPlayerFromCharacter(model)
 				and not (raft and model:IsDescendantOf(raft)) then
 				done[model] = true
+				model:SetAttribute("LastHitBy", shooterId)
 				hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
-				if isMagma then igniteHumanoid(hum, model, burnMult) end
+				if isMagma then igniteHumanoid(hum, model, burnMult, shooterId) end
 			end
 		end
 		local exp = Instance.new("Explosion")
@@ -838,8 +844,9 @@ local function watchBall(ball)
 		local hum, model = humanoidOf(hit)
 		if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
 			used = true
+			model:SetAttribute("LastHitBy", shooterId)
 			hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
-			if isMagma then igniteHumanoid(hum, model, burnMult) end
+			if isMagma then igniteHumanoid(hum, model, burnMult, shooterId) end
 			detonateSplash(ball.Position)
 			-- маленький «пшик» при прямом попадании у неразрывных снарядов; пули с
 			-- флагом NoExplode (напр. револьвер) его пропускают — они не взрываются
