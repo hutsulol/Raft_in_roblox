@@ -31,15 +31,19 @@ local function preload(textures, plate)
 					local copy = plate:Clone()
 					copy:ClearAllChildren()
 					copy.TextureID = v.Value
-					for try = 1, 6 do
-						local good = true
-						pcall(function()
+					for try = 1, 10 do
+						local good, answers = true, 0
+						local ok = pcall(function()
 							ContentProvider:PreloadAsync({ copy }, function(_, status)
+								answers += 1
 								if status ~= Enum.AssetFetchStatus.Success then good = false end
 							end)
 						end)
+						-- отказ приходит и мимо обратного вызова: сверяем состояние самой картинки
+						good = ok and good and answers > 0
+							and ContentProvider:GetAssetFetchStatus(v.Value) ~= Enum.AssetFetchStatus.Failure
 						if good then ready[v.Value] = true break end
-						task.wait(try * 3)
+						task.wait(math.min(try * 3, 15))
 					end
 				end)
 			else
