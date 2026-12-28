@@ -158,7 +158,9 @@ local function update(player, dt)
 		if aiming then play(player, "SpearDraw") elseif s.clip == "SpearDraw" then s.clip, s.from, s.fade = nil, s.pose, 0 end
 	end
 	local out = kind == "spear" and char:GetAttribute("HarpoonOut") == true
-	if out and not s.clip then play(player, "SpearHaul")
+	-- Без промежуточного кадра стойки между броском и перехватом верёвки.
+	if out and (not s.clip or s.clip == "SpearThrow" and s.clipT + dt >= Motion.clips.SpearThrow.length) then
+		play(player, "SpearHaul")
 	elseif not out and s.clip == "SpearHaul" then play(player, "SpearCatch") end
 
 	local base = Motion.locomotion(aiming and "aim" or kind, s.phase, v.X / k, v.Z / k, s.clock)

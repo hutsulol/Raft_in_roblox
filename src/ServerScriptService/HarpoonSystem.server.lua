@@ -28,7 +28,7 @@ if not RS:FindFirstChild(Model.NAME) then
 	local tool = Instance.new("Tool")
 	tool.Name, tool.ToolTip = Model.NAME, "Острога"
 	tool.CanBeDropped, tool.ManualActivationOnly = false, true
-	Model.simple(tool)
+	Model.handle(tool)
 	tool.Parent = RS
 end
 
@@ -80,7 +80,7 @@ end
 
 local function comeBack(s)
 	s.phase = "back"
-	task.wait(s.hit and 0.35 or 0.15)
+	task.wait(s.hit and Flight.STUCK or 0.15)
 	if not State.current(s) then return end
 	fx:FireAllClients("back", s.player)
 	task.wait(Flight.RETURN)
@@ -106,7 +106,7 @@ local function throw(player, point, target)
 	task.wait(Motion.RELEASE)
 	if not State.current(s) then return end
 	if holder(player) ~= tool or root.Parent ~= char then finish(s) return end
-	local from = root.CFrame * Vector3.new(.78, 1.42, -1.18)
+	local from = Flight.origin(root.CFrame)
 	-- У самой стены кисть может оказаться уже за преградой.
 	if workspace:Raycast(root.Position, from - root.Position, Targets.meleeRay(char)) then
 		from = root.Position

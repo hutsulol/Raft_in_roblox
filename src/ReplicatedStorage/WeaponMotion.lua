@@ -48,7 +48,7 @@ local AXE = pose(REST, {
 })
 -- острога: древко почти стоймя, жало вверх-вперёд
 local SPEAR = pose(REST, {
-	hy = -8, cy = -6, cx = -2, gx = 1.42, gy = -.5, gz = -.75, wp = 62, wy = 4, wr = 0,
+	hy = -8, cy = -6, cx = -2, gx = 1.42, gy = -.4, gz = -.75, wp = 58, wy = 4, wr = 0,
 	ox = -1.6, oy = -.95, oz = -.2, rx = .68, rz = .36, lx = -.6, lz = -.34,
 })
 -- прицел: кулак за плечом, грудь отвёрнута, левая рука показывает на цель
@@ -118,14 +118,14 @@ clip("AxeBack", .82, {
 M.AXE_COMBO = { "AxeSlash", "AxeBack", "AxeChop" }
 
 -- Укол двумя руками
-local back = pose(SPEAR, { py = -.24, pz = .24, hy = -30, cy = -26, cx = 0, gx = 1.5, gy = -.12, gz = .55, wp = 3, wy = 4, wr = 0,
-	og = 1, os = -1.25, rx = .72, rz = .9, lx = -.5, lz = -.6, rt = -12 })
-local thrust = pose(SPEAR, { py = -.36, pz = -.44, hy = 8, cy = 20, cx = -12, gx = 1.3, gy = .1, gz = -1.7, wp = -4, wy = 6, wr = 0,
-	og = 1, os = -.55, rx = .7, rz = .85, lx = -.45, lz = -1.15, rt = -30 })
+local back = pose(SPEAR, { py = -.24, pz = .24, hy = -30, cy = -26, cx = 0, gx = 1.48, gy = -.12, gz = .38, wp = 3, wy = 40, wr = 0,
+	og = 1, os = -1.48, rx = .72, rz = .9, lx = -.5, lz = -.6, rt = -12 })
+local thrust = pose(SPEAR, { py = -.36, pz = -.85, hy = -26, cy = -29, cx = -12, gx = 1.38, gy = .1, gz = -1.52, wp = -4, wy = 29, wr = 0,
+	og = 1, os = -1.16, rx = .7, rz = .85, lx = -.45, lz = -1.15, rt = -30 })
 clip("SpearStab", .66, {
 	{ 0, SPEAR }, { .09, pose(back, { gz = -.1, wp = 26, og = .6, os = -.9 }) }, { .175, back },
-	{ M.STAB_HIT, thrust }, { .29, pose(thrust, { gz = -1.78, pz = -.48 }) }, { .37, pose(thrust, { gz = -1.7 }) },
-	{ .52, pose(SPEAR, { cx = -5, gx = 1.15, gy = -.2, gz = -.75, wp = 28, og = .4, os = -.8 }) }, { .66, SPEAR },
+	{ M.STAB_HIT, thrust }, { .29, pose(thrust, { gz = -1.62, pz = -.88 }) }, { .37, pose(thrust, { gz = -1.52 }) },
+	{ .52, pose(SPEAR, { cx = -5, gx = 1.5, gy = -.2, gz = -.75, wp = 28, wy = 22, og = .4, os = -.8 }) }, { .66, SPEAR },
 })
 clip("SpearDraw", .30, {
 	{ 0, SPEAR }, { .13, pose(AIM, { hy = -20, cy = -14, gx = 1.5, gy = .62, gz = .05, wp = 34, oy = -.1, oz = -1.1 }) }, { .30, AIM },
@@ -135,8 +135,8 @@ local let = pose(AIM, { py = -.2, pz = -.36, hy = 6, cy = 12, cx = -12, cz = 5, 
 	ox = -1.45, oy = -.25, oz = -.35, rx = .7, rz = .9, lx = -.45, lz = -1.05, rt = -30 })
 clip("SpearThrow", .62, {
 	{ 0, AIM },
-	{ .05, pose(AIM, { pz = -.02, hy = -14, cy = -34, cx = 8, gx = 1.12, gy = 1.5, gz = .72, ox = -.9, oy = .6, oz = -1.4 }) },
-	{ .09, pose(AIM, { pz = -.22, hy = -2, cy = -8, cx = 0, gx = 1.02, gy = 1.8, gz = -.42, ox = -1.2, oy = .15, oz = -.95 }) },
+	{ .05, pose(AIM, { pz = -.02, hy = -14, cy = -34, cx = 8, gx = 1.52, gy = 1.5, gz = .72, ox = -.9, oy = .6, oz = -1.4 }) },
+	{ .09, pose(AIM, { pz = -.22, hy = -2, cy = -8, cx = 0, gx = 1.7, gy = 1.52, gz = -.42, ox = -1.2, oy = .15, oz = -.95 }) },
 	{ M.RELEASE, let },
 	{ .19, pose(let, { hy = 18, cy = 28, cx = -26, gx = -.05, gy = -.15, gz = -1.52 }) },
 	{ .33, pose(let, { hy = 20, cy = 26, cx = -24, gx = -.35, gy = -.62, gz = -1.18, py = -.26 }) },
@@ -144,13 +144,13 @@ clip("SpearThrow", .62, {
 })
 -- Тянет верёвку обратно: руки перехватывают по очереди (повторяется)
 clip("SpearHaul", .5, {
-	{ 0, pose(SPEAR, { cx = -8, cy = 10, gx = .55, gy = -.1, gz = -1.55, ox = -.55, oy = -.6, oz = -.6 }) },
-	{ .25, pose(SPEAR, { cx = 2, cy = -16, gx = .75, gy = -.6, gz = -.5, ox = -.45, oy = -.1, oz = -1.5 }) },
-	{ .5, pose(SPEAR, { cx = -8, cy = 10, gx = .55, gy = -.1, gz = -1.55, ox = -.55, oy = -.6, oz = -.6 }) },
+	{ 0, pose(SPEAR, { cx = -8, cy = 10, gx = 1.42, gy = -.1, gz = -1.55, wp = 20, ox = -.55, oy = -.6, oz = -.6 }) },
+	{ .25, pose(SPEAR, { cx = 2, cy = -16, gx = 1.52, gy = -.4, gz = -.5, wp = 24, ox = -.45, oy = -.1, oz = -1.5 }) },
+	{ .5, pose(SPEAR, { cx = -8, cy = 10, gx = 1.42, gy = -.1, gz = -1.55, wp = 20, ox = -.55, oy = -.6, oz = -.6 }) },
 })
 clips.SpearHaul.loop = true
 local grab = pose(SPEAR, { cx = 6, cy = -20, hy = -16, gx = 1.45, gy = .55, gz = -.6, wp = 34 })
-clip("SpearCatch", .34, { { 0, pose(grab, { cx = -4, cy = 0, gx = 1, gy = .35, gz = -1.45, wp = 16 }) }, { .12, grab }, { .34, SPEAR } })
+clip("SpearCatch", .34, { { 0, pose(grab, { cx = -4, cy = 0, gx = 1.45, gy = .35, gz = -1.45, wp = 16 }) }, { .12, grab }, { .34, SPEAR } })
 
 -- плавная кривая через ключи, без перелёта за них
 function M.sample(name, t)
@@ -244,8 +244,8 @@ function M.locomotion(kind, phase, vx, vz, clock)
 		p.ox, p.oy, p.oz = -1.55 + .22 * run, -.95 + .5 * run - .12 * run * swing, -.25 - .1 * run - (.4 + .68 * run) * swing
 	elseif kind == "spear" then
 		local lag = cos(a - .3) * forward
-		p.gx, p.gy, p.gz = 1.45, -.55 + .16 * run + .05 * bob, -.55 + (.14 + .2 * run) * lag
-		p.wp, p.wy = 58 - 34 * run + 3 * cos(a - .8), 4
+		p.gx, p.gy, p.gz = 1.50, -.43 + .12 * run + .05 * bob, -.55 + (.14 + .2 * run) * lag
+		p.wp, p.wy = 54 - 30 * run + 3 * cos(a - .8), 4
 		p.ox, p.oy, p.oz = -1.55 + .2 * run, -.95 + .45 * run - .1 * run * swing, -.25 - (.4 + .6 * run) * swing
 	else   -- прицел на ходу: верх спокоен, ноги шагают
 		for k in UPPER do p[k] = base[k] end
