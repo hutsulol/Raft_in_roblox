@@ -654,6 +654,52 @@ do
 	end
 	put("")
 end
+do
+	local loot = require("../src/ServerScriptService/HouseLoot")
+	local places = require("../src/ServerScriptService/HouseLootPlaces")
+	local groups = {}
+	for name, slots in places do
+		local budget, gross = loot.budget(name,10,1)
+		local group = (budget/gross>.07 and "Б" or "А")..#slots
+		groups[group] = groups[group] or {}
+		table.insert(groups[group],name)
+	end
+	local order = {}
+	for group, names in groups do table.sort(names) table.insert(order,group) end
+	table.sort(order)
+	put("## Обыск домов и тайников")
+	put("")
+	put("Один полный обход свежего острова в сутки на весь плот. В таблице ожидаемые монеты + стоимость материалов до округления выдачи. Группа А получает 6% вала, Б — 7,5%. Цифра обозначает число мест. Для четырёх игроков вал оценён как соло плюс три разницы между дуэтом и соло. День 1 приведён для ручного спавна с минимумом 3. После дня 30 бюджет заморожен.")
+	put("")
+	put("| Группа | Острова |")
+	put("|---|---|")
+	for _, group in order do put("| %s | %s |",group,table.concat(groups[group],", ")) end
+	put("| — | Crater_Island и Sandy_Shoal_Island сохраняют свои сундуки. Добавка 0 + 0 каждый день. |")
+	put("")
+	put("Условная стоимость для сравнения с валом в монетах за штуку — Nail 1, Plastic, Plank и Iron_Ore по 3, Rope 6, Iron_Ingot 9. Это оценка, продать по этим ценам нельзя. Еда, вода, инструменты, семена и боеприпасы в монеты не переводятся. Таблица предполагает место в резерве. Без подходящего оружия вместо патронов даётся один гвоздь. Тест проверяет границы 5–10% в обоих случаях со второго дня. Существующие сундуки, зачистка и прочие награды исключены. При нескольких свежих островах за сутки прибавки складываются, повторный обход даёт ноль.")
+	for _, players in {1,2,4} do
+		put("")
+		put("### Игроков на плоту — %d",players)
+		put("")
+		put("| День | Вал | "..table.concat(order," | ").." |")
+		put("|---:|---:|"..string.rep("---:|",#order))
+		for d=1,30 do
+			local _, gross = loot.budget("Island_1",d,players)
+			if actual[players] then assert(math.round(actual[players].days[d].coins)==gross,"Проверьте вал в HouseLoot за день "..d) end
+			local row = {d,gross}
+			for _, group in order do
+				local name = groups[group][1]
+				local slots = #places[name]
+				local budget = loot.budget(name,d,players)
+				local _, amount = loot.roll(places[name][1][2],name,d,players,slots,function() return .25 end)
+				local coins = .08*slots*amount
+				table.insert(row,("%.2f+%.2f"):format(coins,budget-coins))
+			end
+			put("| "..table.concat(row," | ").." |")
+		end
+	end
+	put("")
+end
 put("## Как повторить и что проверить")
 put("")
 put("Из корня — `./bin/lune.exe run tests/balance_30_days.luau`. Нужен локальный Node без пакетов. Скрипт берёт [data.json](../gamedesign/plan30/data.json), выполняет расчётную часть [sim.js](../gamedesign/plan30/sim.js) в памяти с исходными семенами и сверяет 30 дней соло и победы и потери в 6 точках дуэта с [sim.json](../gamedesign/plan30/sim.json). Перезаписывает только этот отчёт. При переносе строк в исходниках проверить ссылки вручную.")

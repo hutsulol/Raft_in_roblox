@@ -16,6 +16,7 @@ local Workspace         = game:GetService("Workspace")
 local Players           = game:GetService("Players")
 local IslandOccupancy   = require(script.Parent.IslandOccupancy)
 local StoryIslandSave   = require(script.Parent.StoryIslandSave)
+local HouseSearch = require(script.Parent.HouseSearch)
 
 -- Шаблоны островов ищем ПО ИМЕНИ во всех папках: ReplicatedStorage давно
 -- разложен по папкам, а прямой FindFirstChild на это отвечает молчаливым nil.
@@ -413,6 +414,10 @@ local function spawnIsland(raft, opts)
 		end
 	end
 
+	-- При постановке по суше WorldPivot меняется. Переносим авторскую систему
+	-- координат по одной неподвижной детали, в том числе при загрузке сейва.
+	local anchor = island:FindFirstChildWhichIsA("BasePart", true)
+	local authored = anchor and anchor.CFrame:ToObjectSpace(template:GetPivot())
 	local dMin = opts.distMin or (opts.test and TEST_DIST_MIN or ISLAND_DIST_MIN)
 	local dMax = opts.distMax or (opts.test and TEST_DIST_MAX or ISLAND_DIST_MAX)
 	-- строго по курсу — и на кнопке «(тест)», и у сюжетного острова: искать его
@@ -460,6 +465,7 @@ local function spawnIsland(raft, opts)
 	island:SetAttribute("MapIsland", true)
 	-- Удаляем после PivotTo, чтобы не сместить центр шаблона.
 	for _, crop in ipairs(burnt or {}) do crop:Destroy() end
+	if anchor and anchor.Parent then HouseSearch.populate(island, anchor.CFrame * authored) end
 	island.Parent = Workspace -- direct child of Workspace → IslandClearSystem's ChildAdded picks it up
 
 	-- След острова — по СУШЕ, а не по пивоту и не по полному габариту: по нему
