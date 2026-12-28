@@ -943,6 +943,11 @@ function Boat:course(dt, center, front, raftRad, islands, hullPos)
 		speed = math.clamp(cruise.Magnitude + gap * 0.4, 2, self.spec.chase)
 		if self.turret then
 			speed = math.min(speed, math.max(orbitSpeed, (dist-off)*.55 + orbitSpeed))
+			-- Разминувшись с соседом, катер смотрит в открытое море. Полный ход даём,
+			-- только когда нос уже повёрнут к плоту, иначе его уносит на сотню студов.
+			if dist > off + 8 then
+				speed = math.max(6, speed * math.clamp(.5 + self.heading:Dot(toRaft.Unit), 0, 1))
+			end
 		end
 		if self.boardingUntil and self.age < self.boardingUntil then speed = math.min(speed, 4) end
 

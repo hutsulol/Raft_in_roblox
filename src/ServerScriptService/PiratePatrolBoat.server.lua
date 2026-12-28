@@ -1990,6 +1990,8 @@ function Boat:update(dt)
 
 	-- волна: вертикальная качка, крен и небольшой дифферент — чисто визуально
 	local heave = math.sin(self.t * 1.15) * 0.9 + math.sin(self.t * 0.47) * 0.5
+	-- У боевого катера палуба всего в 1,5 студа над водой: полная качка топила настил.
+	if self.turret then heave = heave * 0.4 + 0.35 end
 	local roll  = math.rad(math.sin(self.t * 0.83) * 3.2)
 	local pitch = math.rad(math.sin(self.t * 1.31) * 1.4)
 
