@@ -1,0 +1,133 @@
+{
+  "name": "Lobby_Loongoliers",
+  "servePort": 34873,
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "WeaponUpgradeConfig": {
+        "$path": "src/Shared/WeaponUpgradeConfig.lua"
+      },
+      "RaftSaveShared": {
+        "$path": "src/Shared/RaftSaveShared.lua"
+      },
+      "BuildInfo": {
+        "$path": "src/Shared/BuildInfo.lua"
+      },
+      "LobbyZone": {
+        "$path": "src/Shared/LobbyZone.lua"
+      },
+      "LobbyPreloadList": {
+        "$path": "src/Shared/LobbyPreloadList.lua"
+      },
+      "WeaponShowcaseFraming": {
+        "$path": "src/Shared/WeaponShowcaseFraming.lua"
+      },
+      "LobbyLayout": {
+        "$path": "src/Shared/LobbyLayout.lua"
+      },
+      "LobbyMenuTheme": {
+        "$path": "src/Shared/LobbyMenuTheme.lua"
+      },
+      "MerchantClips": {
+        "$path": "src/Shared/MerchantClips.lua"
+      },
+      "MerchantKit": {
+        "$className": "Folder",
+        "MerchantAnim": {
+          "$path": "src/Shared/MerchantAnim.lua"
+        },
+        "ShopSignal": {
+          "$className": "RemoteEvent"
+        },
+        "MenuSignal": {
+          "$className": "BindableEvent"
+        },
+        "React": {
+          "$className": "BindableEvent"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Lobby": {
+        "$className": "Folder",
+        "LobbyServer": {
+          "$path": "src/Lobby/LobbyServer.server.lua"
+        },
+        "WeaponUpgradeService": {
+          "$path": "src/Lobby/WeaponUpgradeService.server.lua"
+        },
+        "SaveMenuService": {
+          "$path": "src/Lobby/SaveMenuService.server.lua"
+        },
+        "LobbyNpcAnimator": {
+          "$path": "src/Lobby/LobbyNpcAnimator.server.lua"
+        },
+        "MerchantBrain": {
+          "$path": "src/Lobby/MerchantBrain.server.lua"
+        }
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Lobby": {
+          "$className": "Folder",
+          "DailyRewardsUI": {
+            "$path": "src/Lobby/DailyRewardsUI.client.lua"
+          },
+          "PirateBalanceHUD": {
+            "$path": "src/Lobby/PirateBalanceHUD.client.lua"
+          },
+          "AdminPanelUI": {
+            "$path": "src/Lobby/AdminPanelUI.client.lua"
+          },
+          "PirateShopUI": {
+            "$path": "src/Lobby/PirateShopUI.client.lua"
+          },
+          "LobbyMainUI": {
+            "$path": "src/Lobby/LobbyMainUI.client.lua"
+          },
+          "LobbyClient": {
+            "$path": "src/Lobby/LobbyClient.client.lua"
+          },
+          "TeleportLoadingScreen": {
+            "$path": "src/Lobby/TeleportLoadingScreen.client.lua"
+          },
+          "WeaponUpgradeUI": {
+            "$path": "src/Lobby/WeaponUpgradeUI.client.lua"
+          },
+          "WeaponShopUI": {
+            "$path": "src/Lobby/WeaponShopUI.client.lua"
+          },
+          "SaveMenuUI": {
+            "$path": "src/Lobby/SaveMenuUI.client.lua"
+          },
+          "ClassMenuUI": {
+            "$path": "src/Lobby/ClassMenuUI.client.lua"
+          },
+          "DaysRecordTag": {
+            "$path": "src/Lobby/DaysRecordTag.client.lua"
+          },
+          "ShopPrompts": {
+            "$path": "src/Lobby/ShopPrompts.client.lua"
+          },
+          "LobbyMusic": {
+            "$path": "src/Lobby/LobbyMusic.client.lua"
+          },
+          "MerchantAnimClient": {
+            "$path": "src/Lobby/MerchantAnimClient.client.lua"
+          }
+        }
+      }
+    },
+    "ReplicatedFirst": {
+      "$className": "ReplicatedFirst",
+      "LobbyLoadingScreen": {
+        "$path": "src/Lobby/LobbyLoadingScreen.client.lua"
+      }
+    }
+  }
+}
