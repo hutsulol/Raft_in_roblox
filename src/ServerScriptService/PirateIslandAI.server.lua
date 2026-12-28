@@ -388,12 +388,19 @@ local function routeTo(s, goal)
 	task.spawn(function()
 		local ok, route = pcall(function()
 			local path = PathfindingService:CreatePath({
-				AgentRadius = 1.6, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 3,
+				AgentRadius = s.site and 1 or 1.6, AgentHeight = 5, AgentCanClimb = s.site, AgentCanJump = false, WaypointSpacing = 3,
 			})
 			path:ComputeAsync(start, vec(goal))
 			if path.Status ~= Enum.PathStatus.Success then return end
 			local points = { goal = goal, at = 2 }
-			for _, wp in path:GetWaypoints() do table.insert(points, position(wp.Position)) end
+			for _, wp in path:GetWaypoints() do
+				local p = position(wp.Position)
+				if s.site then
+					p.y += 3
+					p.climb = wp.Label == "Climb"
+				end
+				table.insert(points, p)
+			end
 			return points
 		end)
 		s.busy = false
@@ -429,7 +436,9 @@ local function sample(model, crew, bodies)
 	local hp = hum.Health / math.max(1, hum.MaxHealth)
 	s.hurt = s.hp ~= nil and hp < s.hp - .01
 	s.hp = hp
-	s.home = { x = model:GetAttribute("HomeX") or s.x, y = s.y, z = model:GetAttribute("HomeZ") or s.z }
+	s.site = model:GetAttribute("SiteGuard") == true
+	s.lookout = model:GetAttribute("DenLookout") == true
+	s.home = { x = model:GetAttribute("HomeX") or s.x, y = model:GetAttribute("HomeY") or s.y, z = model:GetAttribute("HomeZ") or s.z }
 	s.radius = Defs.POST_WANDER[model:GetAttribute("IslandPost")]
 	s.react = model:GetAttribute("ReactDelay")
 	s.ranged = model:GetAttribute("WeaponKind") == "ranged"
@@ -441,6 +450,13 @@ local function sample(model, crew, bodies)
 		if x and z then return { x = x, y = s.y, z = z, t = model:GetAttribute(prefix .. "T") or os.clock() } end
 	end
 	s.clue, s.noise = marker("Seen"), marker("Heard")
+	if model:GetAttribute("DenSleeper") then
+		local hour=game:GetService("Lighting").ClockTime
+		local quiet=not s.detected and not s.disabled and not s.message and s.track==0
+			and (not s.noise or os.clock()-s.noise.t>C.hearCheck)
+		s.sleeping=quiet and (hour>=18 or hour<6) and (pos-vec(s.home)).Magnitude<3
+		model:SetAttribute("DenAsleep",s.sleeping)
+	end
 	table.insert(crew, s)
 end
 
@@ -466,6 +482,11 @@ local function obey(s, now, crew)
 		model:SetAttribute("SeenX", s.seen.x)
 		model:SetAttribute("SeenZ", s.seen.z)
 		model:SetAttribute("SeenT", s.seen.t)
+	end
+	if s.sleeping and not s.detected then
+		hum:MoveTo(hrp.Position)
+		setClip(model,"Sleep")
+		return
 	end
 	if o.path then routeTo(s, o.path) end
 	if o.say then speak(model, o.say) end

@@ -54,6 +54,15 @@ local function current(plot)
 	return staff,phase,boxes*value/1000
 end
 local function level(plot)
+	if plot.factory and plot.model:GetAttribute("Level")~=nil then
+		-- Рабочие места привязаны к корневой модели. Меняем только её содержимое.
+		Scene.clear(plot)
+		local replacement=Site.model(plot,plot.state.id,nil,plot.state.level)
+		plot.model:ClearAllChildren()
+		plot.model.Name=replacement.Name
+		for _,p in replacement:GetChildren() do p.Parent=plot.model end
+		replacement:Destroy()
+	end
 	plot.model:SetAttribute("Level",plot.state.level)
 	Levels.apply(plot.model,plot.state.level)
 end
@@ -61,6 +70,11 @@ end
 local function build(plot,s,model)
 	local def = Chain.defs[s.id]
 	plot.state,plot.model = s,model
+	if plot.modern then
+		plot.island:SetAttribute("BusinessBuilt",true)
+		local preview=plot.island:FindFirstChild("GuardedBusiness")
+		if preview then preview:Destroy() end
+	end
 	plot.island:SetAttribute("KeepAlive",true)
 	level(plot)
 	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
@@ -106,7 +120,7 @@ local function mount(island,saved)
 	if saved then
 		local s = Chain.restore(saved)
 		if not s then return end
-		build(plot,s,Site.model(plot,s.id,RS:FindFirstChild("Biz_"..s.id)))
+		build(plot,s,Site.model(plot,s.id,RS:FindFirstChild("Biz_"..s.id),s.level))
 	end
 	return plot
 end
@@ -132,7 +146,7 @@ local function offers(plot)
 	local list = {}
 	for _,id in Chain.order do
 		local def = Chain.defs[id]
-		if Chain.allowed(def,plot.island.Name,plot.shallow) then
+		if Chain.allowed(def,plot.island:GetAttribute("DenBusinessIsland") or plot.island.Name,plot.shallow) then
 			table.insert(list,{id=id,name=def.name,cost=def.cost,from=def.from,day=def.day*Chain.buyerPercent/100,raw=def.raw,goods=def.goods})
 		end
 	end
@@ -191,7 +205,7 @@ local function action(player,plot,verb,id)
 	if distance(player,plot.board.Position)>18 or not plot.island:GetAttribute("Cleared") then return "Подойди к доске" end
 	if verb=="help" and plot.state then return help(player,plot) end
 	local request = {state=plot.state,near=true,cleared=true,captain=_G.IsRaftOwner and _G.IsRaftOwner(player),
-		island=plot.island.Name,shallow=plot.shallow}
+		island=plot.island:GetAttribute("DenBusinessIsland") or plot.island.Name,shallow=plot.shallow}
 	local cost,why = Chain.price(Levels,request,id,verb,day(),count(),player:GetAttribute("Pirate") or 0)
 	if not cost then return why end
 	local model

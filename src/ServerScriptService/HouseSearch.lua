@@ -18,17 +18,17 @@ local icon = {
 	Plastic="132919988751848", Nail="82878494424821", Iron_Ingot="72890243946368", Iron_Ore="78456892304314",
 	Plank="118108820731466", Rope="78492721752628", Banana="95041000167181", Coconut="120321968340866",
 }
-local titles = {Stone_Axe="Каменный топор", Revolver="Револьвер", WaterBottle="Чистая вода", Ammo="Патроны", Pirate="Монеты"}
+local titles = {Harpoon="Острога", Stone_Axe="Каменный топор", Revolver="Револьвер", WaterBottle="Чистая вода", Ammo="Патроны", Pirate="Монеты"}
 local function notify(player, title, body)
 	if _G.NotifyPlayer then _G.NotifyPlayer(player, {type="info", title=title, body=body}) end
 end
 
-local function accessible(player, box, point)
+local function accessible(player, box, point, site)
 	local root = Transfer.liveRoot(player)
 	if not root or player.Parent ~= Players or not player:GetAttribute("RaftSaveApplied")
 		or not box:IsDescendantOf(workspace) or (root.Position-point).Magnitude > 7 then return false end
 	local ray = RaycastParams.new()
-	ray.FilterDescendantsInstances = {player.Character, box.Parent}
+	ray.FilterDescendantsInstances = {player.Character, site and box or box.Parent}
 	local head = player.Character:FindFirstChild("Head") or root
 	return not workspace:Raycast(head.Position,point-head.Position,ray)
 end
@@ -60,7 +60,7 @@ local function give(player, item, amount, reserve, position)
 	elseif item == "Pirate" then
 		if not _G.AddPirate then return false end
 		_G.AddPirate(player,amount)
-	elseif item == "WaterBottle" or item == "Revolver" or item == "Stone_Axe" then
+	elseif item == "WaterBottle" or item == "Revolver" or item == "Stone_Axe" or item == "Harpoon" then
 		if not (_G.HasFreeToolSlot and _G.HasFreeToolSlot(player) and player:FindFirstChildOfClass("Backpack")) then return false end
 		if item=="WaterBottle" then return _G.GiveWaterBottle and _G.GiveWaterBottle(player) end
 		local template = AssetFind.find(item)
@@ -97,7 +97,12 @@ local function reveal(box, joints, item, def, y)
 	if item == "Empty" then return end
 	task.delay(.38,function()
 		if not box.Parent then return end
-		local image = "rbxassetid://"..icon[item]
+		local image = icon[item] and "rbxassetid://"..icon[item]
+		if not image then
+			local tool=AssetFind.find(item)
+			image=tool and tool:IsA("Tool") and tool.TextureId
+			if not image or image=="" then return end
+		end
 		local marker = Instance.new("Attachment")
 		marker.Position = Vector3.new(0,y-def.h/2+.38,def.d/2)
 		marker.Parent = box
@@ -164,6 +169,9 @@ end
 
 local cache
 function Search.populate(island, authored)
+	local markers=island:FindFirstChild("Markers")
+	if markers and (markers:FindFirstChild("DenSite") or markers:FindFirstChild("CampSite"))
+		and require(script.Parent.SiteLayout).DENS_ENABLED then return end
 	local slots = places[island.Name]
 	if not slots or island:FindFirstChild("Searchables") then return end
 	local folder = Instance.new("Folder")
@@ -183,6 +191,96 @@ function Search.populate(island, authored)
 		local box, joints, y = build(model,origin,kind,defs[kind],variant,searched[id],cache)
 		if not searched[id] then bind(island,slot,#slots,box,joints,y) end
 		model.Parent = folder
+	end
+end
+
+local siteLabels={chest="Сундук",guns="Оружейный ящик",rack="Стойка оружия",
+	safe="Сейф",ammo="Патроны",crate="Ящик припасов"}
+
+function Search.site(island, model, origin, def, seed, day, players)
+	local den=require(script.Parent.DenLoot)
+	local rewards=den.roll(def,Loot,day,players,seed)
+	local searched=Loot.read(island:GetAttribute("SearchedFurniture"))
+	for i,slot in def.loot do
+		local kind=slot.kind
+		if kind=="captive" then continue end
+		local complete=true
+		for j in rewards[i] do
+			if not searched[1000+i*10+j] then complete=false break end
+		end
+		if complete then continue end
+		local pos=origin*Vector3.new(table.unpack(slot.p))
+		local box,best
+		for j,b in def.colliders do
+			local dist=(Vector3.new(b[1],b[2]-b[5]/2,b[3])-Vector3.new(table.unpack(slot.p))).Magnitude
+			if not best or dist<best then best,box=dist,model:FindFirstChild("Box_"..j) end
+		end
+		local hit=Instance.new("Attachment")
+		hit.Position=box.CFrame:PointToObjectSpace(pos+Vector3.yAxis*math.min(2,box.Size.Y*.8))
+		hit.Parent=box
+		local prompt=Instance.new("ProximityPrompt")
+		prompt.ObjectText=siteLabels[kind]
+		prompt.RequiresLineOfSight,prompt.MaxActivationDistance=false,6
+		local function lock()
+			local locked=kind=="safe" and not island:GetAttribute("DenKey")
+			prompt.ActionText=locked and "Взломать с шумом" or kind=="safe" and "Открыть ключом" or "Обыскать"
+			prompt.HoldDuration=locked and 12 or 1
+		end
+		lock()
+		local key
+		if kind=="safe" then key=island:GetAttributeChangedSignal("DenKey"):Connect(lock) end
+		local holds,state=setmetatable({}, {__mode="k"}),{}
+		prompt.PromptButtonHoldBegan:Connect(function(player)
+			local now=os.clock()
+			if now-(last[player] or 0)<.28 or not accessible(player,box,hit.WorldPosition,true) then return end
+			last[player]=now
+			local hold={start=now,duration=prompt.HoldDuration}
+			holds[player]=hold
+			if hold.duration==12 then
+				task.spawn(function()
+					while holds[player]==hold and os.clock()-now<12 and prompt.Parent do
+						if not accessible(player,box,hit.WorldPosition,true) then holds[player]=nil break end
+						if _G.PirateIslandShot then _G.PirateIslandShot(hit.WorldPosition,60) end
+						local sound=Instance.new("Sound")
+						sound.SoundId,sound.RollOffMaxDistance,sound.Parent="rbxassetid://9120242265",50,box
+						sound:Play()
+						Debris:AddItem(sound,2)
+						task.wait(1)
+					end
+				end)
+			end
+		end)
+		prompt.PromptButtonHoldEnded:Connect(function(player)
+			local h=holds[player]
+			if h and os.clock()-h.start<h.duration-.09 then holds[player]=nil end
+		end)
+		prompt.Triggered:Connect(function(player)
+			local h=holds[player]
+			holds[player]=nil
+			if not h or os.clock()-h.start<h.duration-.09 or os.clock()-h.start>h.duration+2
+				or not accessible(player,box,hit.WorldPosition,true) then return end
+			local shown
+			local success=den.take(state,rewards[i],i,Loot,island,function(id,n)
+				local reserve,space,has=ammunition(player)
+				if (id=="Ammo" or id=="Revolver" and has) and space==0 then id,n="Coconut",1 end
+				id,n=Loot.resolve(id,n,space,has)
+				if not give(player,id,n,reserve,hit.WorldPosition) then return false end
+				shown=id
+				if titles[id] then pcall(notify,player,titles[id],"Найдено: "..n) end
+				return true
+			end)
+			if not success then
+				if not state.searched and not state.busy then notify(player,"Не удалось забрать","Освободи место в рюкзаке.") end
+				return
+			end
+			if key then key:Disconnect() end
+			prompt:Destroy()
+			if _G.OnQuestEvent then pcall(_G.OnQuestEvent,player,"searched:Furniture",1) end
+			reveal(box,{},shown,{h=box.Size.Y,d=box.Size.Z},box.Size.Y)
+			if shown=="Empty" then notify(player,siteLabels[kind],"Здесь пусто.") end
+			if _G.PirateIslandShot then _G.PirateIslandShot(box.Position,18) end
+		end)
+		prompt.Parent=hit
 	end
 end
 

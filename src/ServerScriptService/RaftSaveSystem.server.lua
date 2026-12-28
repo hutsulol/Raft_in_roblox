@@ -482,6 +482,8 @@ local function collectWorldData(player)
 			stationDisabled = disabled,
 			burntCrops = m:GetAttribute("BurntCrops"),
 			searched = m:GetAttribute("SearchedFurniture"),
+			den = m:GetAttribute("DenName"), denSeed = m:GetAttribute("DenSeed"),
+			denDay = m:GetAttribute("DenDay"), denPlayers = m:GetAttribute("DenPlayers"), denKey = m:GetAttribute("DenKey"),
 			cf = serializeCFrame(m:GetPivot()),
 			cleared = m:GetAttribute("Cleared") == true,
 			guards = m:GetAttribute("BastionGuards"),
@@ -523,6 +525,7 @@ local function collectWorldData(player)
 		raftPos = { rp.X, rp.Y, rp.Z },
 		islands = islands, houses = houses, rigs = rigs, farms = farms,
 		villagers = tonumber(player:GetAttribute("Villagers")),
+		lastDen = _G.LastDen,
 		seed = typeof(_G.GetWorldSeed) == "function" and _G.GetWorldSeed() or nil,
 	}
 end
@@ -564,6 +567,7 @@ local function restoreWorldData(player, world, flags)
 		if not (raft and raft.PrimaryPart and typeof(_G.SpawnIsland) == "function") then
 			error("[RaftSave/мир] спавнер островов не поднялся — мир не восстановлен")
 		end
+		_G.LastDen = world.lastDen
 		if type(world.seed) == "table" and typeof(_G.SetWorldSeed) == "function" then
 			pcall(_G.SetWorldSeed, world.seed.seed, world.seed.step)
 		end
@@ -577,7 +581,8 @@ local function restoreWorldData(player, world, flags)
 				name = rec.name, cframe = cf, cleared = rec.cleared == true, keepAlive = rec.keep == true,
 				stationDisabled = rec.stationDisabled or flags.PlanStationDone,
 				burntCrops = rec.burntCrops, burns = flags.PlanOutpostBurns,
-				attrs = { SearchedFurniture = rec.searched, MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
+				attrs = { DenName = rec.den, DenSeed = rec.denSeed, DenDay = rec.denDay, DenPlayers = rec.denPlayers, DenKey = rec.denKey,
+					SearchedFurniture = rec.searched, MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
 					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep, WorkerSite = rec.workerSite },
 			})
 			if ok and island then

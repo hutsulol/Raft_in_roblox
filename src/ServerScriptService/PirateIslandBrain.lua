@@ -73,7 +73,7 @@ local function assign(env, now, crew, players, C)
 		s.shoutAt = now + C.shoutEvery
 		for _, a in crew do
 			local d = distance(s, a)
-			if a ~= s and not a.disabled and not a.message and #a.visible == 0 and d <= C.shoutRadius then
+			if a ~= s and not a.disabled and not a.message and #a.visible == 0 and d <= (s.lookout and 90 or C.shoutRadius) then
 				-- Передаём снимок, а не ссылку на движущегося игрока.
 				a.message = { at = now + .35 + d / 110 + (a.react or 0) * .25, spot = s.seen, by = s.name }
 			end
@@ -143,6 +143,7 @@ local function duty(env, s, bodies, now, C)
 end
 
 local function decide(env, s, crew, bodies, now, C)
+	if s.sleeping and not s.detected then return end
 	if s.returning then return s.home, 8 end
 	if not s.detected then return duty(env, s, bodies, now, C) end
 	s.walk, s.body, s.wait = nil, nil, nil
@@ -209,14 +210,15 @@ local function decide(env, s, crew, bodies, now, C)
 		end
 		if s.order.swing then s.swingAt = now + C.swingCd end
 	end
-	if d > 2.5 then return p, 16 end
+	if d > 2.5 or s.site and math.abs(p.y-s.y)>4 then return p, 16 end
 end
 
 -- Любой приказ, включая выпад и возврат, проходит через один фильтр.
 -- Путь строится снаружи асинхронно. Каждый его отрезок проверяем заново.
 local function navigate(env, s, goal, speed, now)
 	local o = s.order
-	if not goal or flat(s, goal) < 1 then
+	local vertical = s.site and goal and math.abs(goal.y-s.y)>3
+	if not goal or not vertical and flat(s, goal) < 1 then
 		s.progress, s.route = nil, nil
 		return
 	end
@@ -226,23 +228,32 @@ local function navigate(env, s, goal, speed, now)
 		o.move, o.speed = nextPos, speed
 		return true
 	end
-	if not s.progress or flat(s, s.progress) > 1 then
+	if not s.progress or flat(s, s.progress) > 1 or s.site and math.abs(s.y-s.progress.y)>1 then
 		s.progress = point(s, now)
 	elseif now - s.progress.t > 1 then
 		s.progress, s.route, s.cover, s.flank = point(s, now), nil, nil, nil
 		s.side, s.dodge = -s.side, now + .65
 	end
 	local route = s.route
-	if route and flat(route.goal, goal) > 6 then route, s.route = nil, nil end
+	if route and (flat(route.goal, goal) > 6 or s.site and math.abs(route.goal.y-goal.y)>4) then route, s.route = nil, nil end
 	if route then
-		while route[route.at] and flat(s, route[route.at]) < 1.4 do route.at += 1 end
+		while route[route.at] and flat(s, route[route.at]) < 1.4
+			and (not s.site or math.abs(s.y-route[route.at].y)<2.5) do route.at += 1 end
+		-- На вертикальном участке луч вниз не видит пола. Доверяем только
+		-- точке лазания, полученной от PathfindingService для TrussPart.
+		local wp=route[route.at]
+		if s.site and wp and (wp.climb or route[route.at-1] and route[route.at-1].climb) then
+			o.move,o.speed=wp,speed
+			return
+		end
 		if route[route.at] and try(route[route.at], true) then return end
 		s.route = nil
 	end
-	if now >= (s.dodge or 0) and try(goal) then return end
+	if not vertical and now >= (s.dodge or 0) and try(goal) then return end
 	if now >= (s.pathAt or 0) then
 		o.path, s.pathAt = point(goal), now + 1.2
 	end
+	if vertical then return end
 	for _, side in { s.side, -s.side } do
 		if try(offset(s, goal, 0, 4 * side)) then return end
 	end

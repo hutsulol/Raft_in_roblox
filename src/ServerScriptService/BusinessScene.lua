@@ -149,6 +149,9 @@ local function stack(plot,v)
 	for i=#v.stock+1,n do
 		local j = i-1
 		local cf = C(plot.points.Stock)*plot.origin.Rotation*C((j%3-1)*1.75,.71+math.floor(j/6)*1.43,3.3+math.floor(j/3)%2*1.65)
+		if plot.marks then
+			cf=C(plot.marks["Stock_Out_"..(j%12+1)]+V(0,.71+math.floor(j/12)*3.6,0))*plot.origin.Rotation
+		end
 		local part = prop(v.folder,"Ящик",V(1.7,1.4,1.6),pine:Lerp(steel,(i%3)*.1),cf)
 		v.stock[i] = {part=part,cf=cf}
 	end
@@ -241,7 +244,7 @@ local function plan(plot,v,role,c,now)
 		c.grip,c.beat=nil,nil
 		if clip.implement and clip.implement~="Cup" then
 			local pose = Motion.pose(c.clip,clip.length*.5,true)
-			c.grip,c.length=Tasks.grip(pose["Right Arm"],target:PointToObjectSpace(plot.points.Contact))
+			c.grip,c.length=Tasks.grip(pose["Right Arm"],target:PointToObjectSpace(taskInfo.contact or plot.points.Contact))
 		end
 		c.rig.model:SetAttribute("WorkerClip",c.clip)
 		Marine.mood(c.rig.model,Motion.clips[c.clip].mood)
@@ -424,8 +427,11 @@ function Scene.frame(plot,now)
 	local work = v.phase.object=="machine"
 	local u = math.clamp((f-.25)*2,0,1)
 	local id = plot.state.id
-	if id=="smoked" or id=="salt" then v.smoke.Parent.CFrame=plot.origin*C(0,3.8,-1.7) end
+	if id=="smoked" or id=="salt" then
+		v.smoke.Parent.CFrame=plot.marks and C(plot.marks[id=="salt" and "Steam" or "Smoke"]) or plot.origin*C(0,3.8,-1.7)
+	end
 	v.smoke.Rate = work and (id=="smoked" and 3+u*18 or id=="salt" and 13 or 0) or 0
+	if plot.factory then plot.factory.animate(plot,v) return end
 	local wave = math.sin(now*4)
 	local step = v.phase.step
 	local fill = math.clamp((u-.56)*2.5,0,1)
