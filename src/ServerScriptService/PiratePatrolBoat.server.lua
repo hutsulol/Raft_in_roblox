@@ -652,7 +652,8 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 		end
 	end
 
-	local hum = preparePerson(model, boat.crewHP or spec.hp)
+	local hum = preparePerson(model, boat.crewHP)
+	model:SetAttribute("EnemyPower",boat.storm)
 
 	-- Ствол в правую руку. Если он уже приехал в модели (Tool выше), внешний шаблон
 	-- не нужен — иначе клонируем его из ReplicatedStorage.
@@ -1036,7 +1037,7 @@ function Pirate:shoot()
 	local speed = (flat(hrp.AssemblyLinearVelocity) - (self.boat.raftVel or Vector3.zero)).Magnitude
 	if math.random() >= Logic.chance(dist, speed) then return end
 
-	damageWithSource(hum, SHOT_DAMAGE, self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
+	damageWithSource(hum, SHOT_DAMAGE * self.boat.storm, self.boat.spec.hunts and "пиратский катер" or "охранник грузового катера")
 	if not self.boat.hitOnce then
 		self.boat.hitOnce = true
 		dbg(("урон прошёл: %d по %s с %.0f студов"):format(SHOT_DAMAGE, hrp.Parent.Name, dist))
@@ -1412,7 +1413,8 @@ function Boat.new(spec, spawnPos, waterY, heading, raid)
 
 	local self = setmetatable({}, Boat)
 	self.spec = spec
-	self.crewHP = spec.level and raid.profile.crewHP
+	self.storm = _G.RebirthEnemy and _G.RebirthEnemy() or 1
+	self.crewHP = (spec.level and raid.profile.crewHP or spec.hp) * self.storm
 
 	local folder = Instance.new("Model")
 	if raid and raid.carrier == false then folder:SetAttribute("CrateGiven", true) end
@@ -1648,7 +1650,7 @@ function Boat.new(spec, spawnPos, waterY, heading, raid)
 		RaiderCombat.register(self)
 	elseif HULL_HP[spec.id] then
 		-- прочность корпуса: катер можно подбить пушкой, ручной пушкой или револьвером
-		self.hullHP = HULL_HP[spec.id]
+		self.hullHP = HULL_HP[spec.id] * self.storm
 		self.hullMax = self.hullHP
 		folder:SetAttribute("HullHP", self.hullHP)
 		folder:SetAttribute("HullMaxHP", self.hullHP)
@@ -1933,7 +1935,7 @@ function Boat:fireTurret(raft)
 		if target then
 			local speed = flat(target.AssemblyLinearVelocity - raft.PrimaryPart:GetVelocityAtPosition(point)).Magnitude
 			if math.random() < Logic.chance(to.Magnitude, speed) then
-				damageWithSource(hum, profile.damage, "пиратский катер")
+				damageWithSource(hum, profile.damage * self.storm, "пиратский катер")
 			end
 		elseif _G.DamageRaft then
 			_G.DamageRaft(RAID_SHOT_DAMAGE * self.raid.dmgMult)
@@ -2141,7 +2143,7 @@ local function spawnBoat(spec, opts)
 	if opts.raid then
 		local hpMult = opts.raid.hpMult or 1
 		boat.raid = opts.raid
-		boat.raid.dmgMult = opts.raid.dmgMult or 1
+		boat.raid.dmgMult = (opts.raid.dmgMult or 1) * boat.storm
 		if not spec.level then
 			for _, p in ipairs(boat.crew) do
 				p.hum.MaxHealth *= hpMult

@@ -78,6 +78,7 @@ local function finish(commit)
     if not holder then return end
     local author, id = holder, gesture
     if commit then
+        workspace:SetAttribute("RebirthEdited", true)
         cycleTime = clock.secondsAt(previewMinute / 60)
         dayCount:SetAttribute("Skipped", true)
     end
@@ -145,6 +146,7 @@ _G.StartNightNow = function(day)
 
     finish(false)
     -- При повторе той же ночи старая отметка не должна открыть кровать до опроса директора.
+    workspace:SetAttribute("RebirthEdited", true)
     workspace:SetAttribute("WaveClearedNight", 0)
     dayCount:SetAttribute("Skipped", true)
     if delta ~= 0 then
@@ -194,10 +196,11 @@ _G.SetDayCount = function(n)
     n = math.floor(tonumber(n) or 0)
     if n >= 1 then dayCount.Value = n end
 end
-_G.SetDayClock = function(t)
+_G.SetDayClock = function(t, restoring)
     t = tonumber(t)
     if not t or t ~= t then return end
     finish(false)
+    if not restoring then workspace:SetAttribute("RebirthEdited", true) end
     cycleTime = math.clamp(t, 0, clock.duration - .01)
     _G.NightSummary = nil
     publish()
@@ -205,6 +208,7 @@ end
 
 publish()
 RunService.Heartbeat:Connect(function(dt)
+    if workspace:GetAttribute("RebirthEnding") then return end
     if holder then
         if workspace:GetServerTimeNow() - lastContact > 5 then finish(true) end
         return
@@ -215,7 +219,10 @@ RunService.Heartbeat:Connect(function(dt)
     if cycleTime >= length then
         local night = _G.NightSummary
         _G.NightSummary = nil
+        local finished = dayCount.Value
         dayCount.Value += math.floor(cycleTime / length)
+        if not workspace:GetAttribute("RebirthEdited") and _G.RebirthDawn then _G.RebirthDawn(finished) end
+        workspace:SetAttribute("RebirthEdited", nil)
         cycleTime %= length
         -- Только настоящий рассвет. Даём DaysRecord обработать DayCount.Changed.
         if night then task.delay(0.5, sendSummary, night, Players:GetPlayers()) end

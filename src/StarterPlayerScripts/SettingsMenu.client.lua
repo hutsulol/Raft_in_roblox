@@ -132,7 +132,7 @@ local backdrop = new("TextButton", {
      У обычного игрока в меню ровно одна карточка. Панель в 720 пикселей была
      бы пустой коробкой с полоской громкости наверху — по ней сразу видно, что
      что-то спрятали. ]]
-local PANEL_W, PANEL_H = 620, isAdmin and 720 or 244
+local PANEL_W, PANEL_H = 620, isAdmin and 720 or 332
 local panel = new("Frame", {
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
 	Size = UDim2.fromOffset(PANEL_W, PANEL_H), BackgroundColor3 = PANEL, BorderSizePixel = 0, ZIndex = 2,
@@ -1495,6 +1495,17 @@ do
 	local crewRemote = ReplicatedStorage:WaitForChild("RaftCrewAction", 15)
 	local BASE_H = PANEL_H
 	local crewY = isAdmin and (3618 + 72 + 16) or 224   -- ниже последней админской карточки
+	local reb = new("TextButton", {
+		Position = UDim2.fromOffset(18, crewY - BODY_TOP), Size = UDim2.new(1, -36, 0, 72),
+		BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 3,
+		Font = FONT, TextSize = 19, TextColor3 = GOLD, Text = "◆   Ребёрты и бонусы",
+	}, body)
+	stroke(reb, BLACK, 3).ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	reb.Activated:Connect(function()
+		if _G.OpenRebirth then screen.Enabled = false _G.OpenRebirth() end
+	end)
+	crewY += 88
+	bodyCanvasH = math.max(bodyCanvasH, crewY - BODY_TOP)
 	local crew = new("Frame", {
 		Position = UDim2.fromOffset(18, crewY - BODY_TOP), Size = UDim2.new(1, -36, 0, 72),
 		BackgroundColor3 = CARD, BorderSizePixel = 0, ZIndex = 3, Visible = false,

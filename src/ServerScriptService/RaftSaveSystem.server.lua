@@ -654,7 +654,7 @@ local WS_FLAGS  = { "WaveClearedNight", "OutpostIsleScene", "StartIsleScene", "S
 	"CovePirateDead", "CoveCaptiveFreed",
 	"PlanStationDone", "PlanOutpostKills", "PlanOutpostBurns", "PlanOutpostCleared",
 	"PlanConvoyDone", "PlanPlantationDone",
-	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus" }
+	"TeamMaxPlayers", "TeamLivesSpent", "TeamLivesBonus", "RebirthEdited" }
 -- сюжетные метки игрока: имена из констант OutpostIsleStory (ATTR_HELP и др.)
 local PLR_FLAGS = { "RobotQuest1Done", "FreshWaterHintGiven", "WeaponPickups",
 	"PoisonCoveMissionFailed", "QuestRewardHalf_poisoncove_pirate",
@@ -748,7 +748,7 @@ local function restoreExtras(player, e, isOwner)
 			if okT and tank then tank:SetAttribute(OilCanisterMod.TANK_ATTR, e.oilMl) end
 		end)
 	end
-	if e.dayClock and typeof(_G.SetDayClock) == "function" then pcall(_G.SetDayClock, e.dayClock) end
+	if e.dayClock and typeof(_G.SetDayClock) == "function" then pcall(_G.SetDayClock, e.dayClock, true) end
 	if e.dayCount and typeof(_G.SetDayCount) == "function" then
 		-- сначала точка отсчёта рекорда, потом сам счётчик: его Changed сразу
 		-- пересчитывает рекорд
@@ -1131,6 +1131,7 @@ end
      предметы со старой»). Теперь сохранённые вещи несут id сессии сервера, и
      без загрузки сейва они возвращаются только в ТУ ЖЕ сессию. JobId в Studio
      пустой, поэтому id свой — GUID на старт сервера. ]]
+local Rebirth = require(script.Parent:WaitForChild("RebirthService"))
 local SESSION_ID = game:GetService("HttpService"):GenerateGUID(false)
 
 local function guestKey(guestUserId, ownerUserId, slot)
@@ -1309,6 +1310,7 @@ local function savePlayerData(player, forcedSlot, final, manual)
 			return false
 		end
 		if final and _G.FinishRescueOnExit then _G.FinishRescueOnExit(p) end
+		if Rebirth.ending() then return false end
 		local ok, job = pcall(saveSnapshot, p, forcedSlot, session)
 		if not ok then warn("[RaftSave] Ошибка сбора: " .. tostring(job)) end
 		if not ok or not job then return false end
@@ -2485,9 +2487,24 @@ local function restoreShared(worldOwner, session, saveData)
 end
 
 local worldRuns = {} -- false — старый слот без runId, nil — ещё не прочитан
+local legacyRuns = {}
 local function readWorld(player, session, ownerId, slot, guest)
 	local key = RaftShared.slotKey(ownerId, slot)
 	local data = readSnapshot(player, session, key, guest, ownerId)
+	if data then
+		local legacy = data.runId == nil
+		local ok, closed = pcall(Rebirth.inspect, raftStore, data, key)
+		if not ok then
+			session.failed = true
+			warn("[RaftSave] Не удалось проверить завершение забега: " .. tostring(closed))
+			return nil
+		end
+		legacyRuns[key] = legacy and not closed
+		if closed then
+			worldRuns[key] = SESSION_ID
+			return nil
+		end
+	end
 	if session.versions[key] ~= nil and not session.failed and sessions[player] == session then
 		worldRuns[key] = data and data.runId or worldRuns[key] or false
 	end
@@ -2558,7 +2575,7 @@ local function restoreGuest(player, ownerId, slot, sameSession)
 	task.wait(1)
 	if sessions[player] ~= session or not player.Parent then return end
 	local data = readSnapshot(player, session, guestKey(player.UserId, ownerId, slot))
-	if data and ((sameSession and data.session ~= SESSION_ID) or not Guard.matches(data, session.savedRunId)) then data = nil end
+	if data and ((session.savedRunId == SESSION_ID and data.runId ~= SESSION_ID) or (sameSession and data.session ~= SESSION_ID) or not Guard.matches(data, session.savedRunId)) then data = nil end
 	if not session.failed then restoreItems(player, session, data, false) end
 	if sessions[player] == session and player.Parent and not session.failed then
 		player:SetAttribute("LoadingGuestItems", nil)
@@ -2762,6 +2779,7 @@ local function initPlayer(player)
 			if sessions[player] ~= session or not player.Parent then return end
 			session.savedRunId = worldRuns[key]
 			session.runId = session.savedRunId or SESSION_ID
+			if legacyRuns[key] then session.savedRunId = nil end
 		end
 		if not session.failed then restoreGuest(player, playerSaveOwner[player], slot, not load) end
 	elseif not session.failed then
@@ -2790,6 +2808,7 @@ local function initPlayer(player)
 	-- При сбое нельзя принимать вещи и награды в несохраняемый инвентарь.
 	if sessions[player] ~= session or not player.Parent or session.failed then return end
 	player:SetAttribute("RaftSaveApplied", true)
+	task.spawn(Rebirth.join, raftStore, player, session.runId, session.runId == SESSION_ID, isOwner, saveData)
 	if _G.SendInventory then _G.SendInventory(player) end
 end
 Players.PlayerAdded:Connect(initPlayer)

@@ -447,7 +447,7 @@ function Service.start(spot,options)
         if player and player.Parent and typeof(_G.AddPirate)=="function" then
          --[[ Цена дробная (0.5…15), а баланс — целые пираты: дробный остаток
               копится на игроке (PirateFraction) и доплачивается, когда наберётся. ]]
-         local acc=(player:GetAttribute("PirateFraction") or 0)+price
+         local acc=(player:GetAttribute("PirateFraction") or 0)+price*(player:GetAttribute("Rebirth_trade") or 1)
          local whole=math.floor(acc+1e-6)
          local worked,result=true,0
          if whole>0 then worked,result=pcall(_G.AddPirate,player,whole) end

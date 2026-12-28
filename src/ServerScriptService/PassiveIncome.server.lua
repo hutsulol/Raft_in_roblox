@@ -43,7 +43,7 @@ end
 _G.PassiveIncomeAdd = function(player, money, oilMl)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then return false end
 	local p = pool(player)
-	p.money += tonumber(money) or 0
+	p.money += (tonumber(money) or 0) * (player:GetAttribute("Rebirth_trade") or 1)
 	p.oil += tonumber(oilMl) or 0
 	return true
 end

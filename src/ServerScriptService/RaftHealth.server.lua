@@ -74,7 +74,7 @@ local function totalHP()
 			hp += HP_PER_PART
 		end
 	end
-	return math.max(hp, HP_PER_PART)
+	return math.max(hp, HP_PER_PART) * (workspace:GetAttribute("RebirthHull") or 1)
 end
 
 local function recomputeMax()
@@ -156,12 +156,15 @@ local function gameOver()
 	gameEnded = true
 	gameOverGen += 1
 	local gen = gameOverGen
+	gameOverDeadline = 0
+	if _G.RebirthOffer then _G.RebirthOffer(GAMEOVER_TIMEOUT) end
 	gameOverDeadline = os.clock() + GAMEOVER_TIMEOUT
 	gameOverEvent:FireAllClients(GAMEOVER_TIMEOUT, REVIVE_PRODUCT_ID)
 	-- Никто не выбрал возрождение за отведённое время — всех в лобби.
 	task.delay(GAMEOVER_TIMEOUT, function()
 		if gameEnded and gen == gameOverGen then
-			teleportToLobby(Players:GetPlayers())
+			gameOverDeadline = 0
+			if not (_G.RebirthFinish and _G.RebirthFinish()) then teleportToLobby(Players:GetPlayers()) end
 		end
 	end)
 end
@@ -169,6 +172,7 @@ end
 -- Возрождение: полный ХП плота + респавн всех мёртвых игроков. Идемпотентно:
 -- поздний чек (Roblox может донести его с задержкой) просто ещё раз лечит плот.
 local function reviveRaft()
+	if workspace:GetAttribute("RebirthEnding") and not (gameEnded and _G.RebirthRevive()) then return false end
 	raft:SetAttribute("HP", raft:GetAttribute("MaxHP") or 0)
 	local wasEnded = gameEnded
 	if gameEnded then
@@ -189,12 +193,21 @@ local function reviveRaft()
 			end
 		end
 	end)
+	return true
 end
 
 -- ── public API ──
 _G.DamageRaft = function(amount)
+	if workspace:GetAttribute("RebirthEnding") then return end
 	if INVINCIBLE or gameEnded or os.clock() < graceUntil then return end -- INVINCIBLE: raft ignores all damage (testing)
 	local hp = math.max((raft:GetAttribute("HP") or 0) - (amount or 0), 0)
+	if hp <= 0 and _G.RebirthWind then
+		local fraction = _G.RebirthWind()
+		if fraction then
+			hp = raft:GetAttribute("MaxHP") * fraction
+			graceUntil = os.clock() + REVIVE_GRACE
+		end
+	end
 	raft:SetAttribute("HP", hp)
 	if hp <= 0 then gameOver() end
 end
@@ -237,11 +250,15 @@ end)
 
 -- ── выбор на экране «плот разрушен» ──
 actionEvent.OnServerEvent:Connect(function(player, action)
-	if not gameEnded then return end
+	if not gameEnded or os.clock() >= gameOverDeadline then return end
 	if action == "ready" then
 		-- Клиент мог подключить обработчик уже после гибели плота.
 		gameOverEvent:FireClient(player, math.max(0, gameOverDeadline - os.clock()), REVIVE_PRODUCT_ID)
 	elseif action == "lobby" then
+		if #Players:GetPlayers() == 1 and _G.RebirthFinish and _G.RebirthFinish() then
+			gameOverDeadline = 0
+			return
+		end
 		-- уезжает только нажавший: остальные ещё могут купить возрождение
 		if not teleportToLobby({ player }) then
 			-- ОБЯЗАТЕЛЬНО СООБЩИТЬ КЛИЕНТУ. Экран уже уехал вверх в анимации
@@ -280,8 +297,7 @@ if REVIVE_PRODUCT_ID > 0 then
 		if _G.RegisterProductHandler then
 			_G.RegisterProductHandler(REVIVE_PRODUCT_ID, function(buyer)
 				print(("[RaftHealth] %s купил возрождение плота"):format(buyer.Name))
-				reviveRaft()
-				return true
+				return reviveRaft()
 			end)
 		else
 			warn("[RaftHealth] _G.RegisterProductHandler не появился (WoodBoostProducts) — чек возрождения некому обработать")

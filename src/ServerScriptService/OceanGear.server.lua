@@ -168,6 +168,7 @@ local function pour(m,started)
     end
     m.Parent=raft
 end
+local PRESS_PAY = 3
 local function cycle(p)
     local r=user(p)
     if not r or (att.WorldPosition-r.Position).Magnitude>9.25 or not press.Enabled then return end
@@ -191,17 +192,19 @@ local function cycle(p)
     end
     local started=workspace:GetServerTimeNow()+.48
     local seed=math.random(1,1000000000)
+    local coins=PRESS_PAY
     if clay then
         pour(output,started)
     else
+        if _G.RebirthExtra then coins+=_G.RebirthExtra(p,"trade",coins) end
         local lastExit=0
-        for _,item in CoinDrop.plan(3,seed) do lastExit=math.max(lastExit,item.release) end
+        for _,item in CoinDrop.plan(coins,seed) do lastExit=math.max(lastExit,item.release) end
         mill:SetAttribute("CloseAfter",lastExit+.105)
-        _G.AddPirate(p,3)
+        _G.AddPirate(p,coins)
     end
     mill:SetAttribute("PressingClay",clay)
     mill:SetAttribute("Started",started)
-    request:FireAllClients(if clay then "ClayDrop" else "CoinDrop",p.UserId,if clay then 1 else 3,started,seed,kind,1)
+    request:FireAllClients(if clay then "ClayDrop" else "CoinDrop",p.UserId,if clay then 1 else coins,started,seed,kind,1)
     task.delay(if clay then .48+ClayPress.duration else 3.35,function() press.Enabled=true end)
     if _G.OnQuestEvent then pcall(_G.OnQuestEvent,p,"press:cycle",1) end
     _G.SendInventory(p)

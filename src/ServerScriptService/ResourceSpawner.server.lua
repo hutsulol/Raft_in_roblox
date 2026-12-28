@@ -237,6 +237,10 @@ local function collect(player, m, owner, net)
 			local added = _G.AddResourceToInventory(player, item.kind, take, pos)
 			if added and added > 0 then
 				item.amount -= added
+				if owner and _G.RebirthExtra then
+					local extra = _G.RebirthExtra(player,"hook",added)
+					if extra > 0 then added += _G.AddResourceToInventory(player,item.kind,extra,pos) end
+				end
 				total += added
 				table.insert(given, {kind = item.kind, amount = added})
 			end

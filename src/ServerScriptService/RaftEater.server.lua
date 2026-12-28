@@ -618,7 +618,7 @@ local function swing(plr, char, tool)
 	task.delay(0.3, function()
 		-- клинок всё-таки задел сам — второй раз не бьём
 		if tool.Parent == char and best.Parent and best.Health > 0 and best.Health >= before then
-			best:TakeDamage(MELEE_DAMAGE[tool.Name])
+			best:TakeDamage(MELEE_DAMAGE[tool.Name] * (plr:GetAttribute("Rebirth_dmg") or 1))
 		end
 	end)
 end

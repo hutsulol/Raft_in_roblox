@@ -48,7 +48,7 @@ local hungerData = setmetatable({}, { __mode = "k" }) -- доступно до �
 -- Expose drain function for other systems (e.g. radiation)
 _G.DrainHunger = function(player, amount)
 	if hungerData[player] then
-		hungerData[player] = math.max(0, hungerData[player] - amount)
+		hungerData[player] = math.max(0, hungerData[player] - amount * (player:GetAttribute("Rebirth_food") or 1))
 		hungerEvent:FireClient(player, hungerData[player], MAX_HUNGER)
 	end
 end

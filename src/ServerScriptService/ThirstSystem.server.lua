@@ -64,7 +64,7 @@ task.spawn(function()
 				-- ВЫЖИВШИЙ (1 ур.): жажда расходуется в 2 раза медленнее
 				local drain = THIRST_DRAIN_AMOUNT
 				if Config.activeClassLevel(player, "survivor") >= 1 then drain = drain * 0.5 end
-				thirstData[player] = math.max(0, thirstData[player] - drain)
+				thirstData[player] = math.max(0, thirstData[player] - drain * (player:GetAttribute("Rebirth_food") or 1))
 				thirstEvent:FireClient(player, thirstData[player], MAX_THIRST)
 
 				if thirstData[player] <= 0 then
