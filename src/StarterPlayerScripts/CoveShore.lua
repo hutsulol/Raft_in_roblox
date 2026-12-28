@@ -16,6 +16,11 @@ local atlases = {
     JawsIsle_SCENE = "JawsAtlas",
     MangoBowlIsle_SCENE = "MangoBowlAtlas",
     EbbIsle_SCENE = "EbbAtlas",
+    SailIsle_SCENE = "SailAtlas",
+    PincerIsle_SCENE = "PincerAtlas",
+    NeedleIsle_SCENE = "NeedleAtlas",
+    RibbonIsle_SCENE = "RibbonAtlas",
+    CrownIsle_SCENE = "CrownAtlas",
 }
 local coasts = {}
 local active
