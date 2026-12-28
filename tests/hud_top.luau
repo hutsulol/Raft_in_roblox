@@ -67,14 +67,13 @@ local function phone(case, count, system, busy, slots, area)
 	end
 	local function box(x, y, rw, rh) return { x = x, y = y, w = rw, h = rh } end
 	add("Roblox", box(0, -58, system, 58))
-	local top = layout.phoneTop(w - system, count)
+	local top = layout.phoneTop(w - system, count, layout.cash("999 999"))
 	for i, r in ipairs(top.menu) do add("menu" .. i, box(system + r.x, r.y - 58, r.w, r.h), true, true) end
 	local m, bar = top.money, top.bar
 	add("money", box(system + m.x, m.y - 58, m.w, m.h), false, true)
-	assert(m.x + m.w == bar.x and m.y == bar.y and m.h == bar.h, "панель не сплошная")
-	assert(bar.x == top.menu[1].x and bar.x + bar.w == top.menu[count].x + 44)
-	-- «999.9M» цифрой 20: монета 25, отступы 26, число до 73
-	assert(m.w >= 124, "деньги не влезут")
+	assert(m.x + m.w == w - system and m.x == top.menu[count].x + 44, "деньги не справа")
+	assert(m.y == bar.y and m.h == bar.h and bar.x == top.menu[1].x and bar.x + bar.w == m.x + m.w, "панель не сплошная")
+	assert(layout.cash("3.1M") == layout.cash("9.8M") and layout.cash("3.1M") < layout.cash("999 999"))
 	local p = layout.phone(w, h)
 	add("vitals", p.vitals, false, true)
 	add("day", p.day, false, true)

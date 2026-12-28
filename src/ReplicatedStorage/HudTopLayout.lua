@@ -56,19 +56,29 @@ end
      Roblox, под ними задание одной строкой, новые предметы — вверху правее
      центра, снизу только занятые слоты. ]]
 -- Верхняя полоса, область TopbarSafeInsets: одна прямоугольная панель у правого
--- края (образец владельца) — слева деньги, дальше значки через тонкие линии.
--- Деньги растут влево по длине числа; money — самое большое место под них.
-function Layout.phoneTop(width, count)
+-- края (образец владельца) — значки через тонкие линии, деньги справа, последними.
+-- Ширина денег считается по самому числу: значки сдвигаются только когда меняется
+-- его длина, а не от каждой монеты и не от «попа» цифр.
+function Layout.cash(text)
+	local w = 0
+	for c in string.gmatch(text, ".") do
+		w += if c == " " then 6 elseif c == "." then 6.5 elseif c == "M" then 19 else 13.5
+	end
+	return math.ceil((w + 53) / 4) * 4   -- монета 25, зазор 6, поля 11 + 11
+end
+
+function Layout.phoneTop(width, count, cash)
+	cash = cash or Layout.cash("0")
 	local pitch = 44
-	local start = width - count * pitch
+	local start = width - cash - count * pitch
 	local menu = {}
 	for i = 1, count do
 		menu[i] = { x = start + (i - 1) * pitch, y = 7, w = 44, h = 44 }
 	end
 	return {
 		menu = menu,
-		bar = { x = start, y = 9, w = count * pitch, h = 40 },
-		money = { x = start - 124, y = 9, w = 124, h = 40 },
+		bar = { x = start, y = 9, w = count * pitch + cash, h = 40 },
+		money = { x = width - cash, y = 9, w = cash, h = 40 },
 	}
 end
 

@@ -645,7 +645,7 @@ local function topRelayout(pg)
 		end
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
 		slots = slots or if HudScale.phoneLayout
-			then topLayout.phoneTop(gui.AbsoluteSize.X, count).menu
+			then topLayout.phoneTop(gui.AbsoluteSize.X, count, HudScale.cash).menu
 			else topLayout.menu(gui.AbsoluteSize.X, count)
 		if HudScale.phoneLayout then
 			for _, d in ipairs(e.root:GetDescendants()) do
@@ -824,6 +824,13 @@ hotbarAvoid = function(pg, vpX)
 	if bar.Position.X ~= x then
 		bar.Position = UDim2.new(x, bar.Position.Y)
 	end
+end
+
+-- Деньги стоят правее значков: их ширину сообщает UIManager.
+function HudScale.setCash(width)
+	if HudScale.cash == width then return end
+	HudScale.cash = width
+	dockRelayout()
 end
 
 local dockStarted = false
