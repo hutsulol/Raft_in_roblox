@@ -314,7 +314,7 @@ end
 
 --[[ rig = { r6, k (рост / стандарт), floor (корень над полом), j = { имя = {c0, c1} }, fist, sole }
      Возвращает: parts — CFrame деталей в системе корня, turn — Transform суставов, weapon. ]]
-function M.solve(rig, p)
+function M.solve(rig, p, pinHands)
 	local k, j = rig.k, rig.j
 	local parts, turn = {}, {}
 	local function put(name, joint, p0, cf)
@@ -352,9 +352,30 @@ function M.solve(rig, p)
 		if rig.r6 then
 			local s = upper * V(1.5 * x * k, .72 * k, 0)
 			local elbow, g = bend(s, goal, .92 * k, .92 * k, pole)
+			-- У ручного оружия контакт задают метки модели, в том числе у съёмной детали.
+			if pinHands then g = goal end
 			local top = s:Lerp(elbow, .5) + (s - elbow).Unit * .28 * k
 			local cf = C(g) * along((g - top).Unit, upper)
 			cf = cf * C(0, 1 * k, 0)
+			local contact = side == "Right" and p.rightContact or p.leftContact
+			if pinHands and contact then
+				-- Верхняя грань под цевьём. Наклон задаём от плеча, а не от
+				-- центра торца, иначе половина руки накрывает ствольную коробку.
+				local up = p.handUp
+				local delta = g - top
+				local flat = delta - up * delta:Dot(up)
+				if flat.Magnitude > .01*k then
+					local rise = clamp(delta:Dot(up)/flat.Magnitude, -.045, .28)
+					local dir = (flat.Unit + up * rise).Unit
+					local right = dir:Cross(up).Unit
+					local basis = CFrame.fromMatrix(Vector3.zero, right, -dir)
+					local reach = side=="Right" and p.pull or p.tap
+					if reach and reach>0 then basis = basis:Lerp(p.receiver,reach) end
+					cf = C(g) * basis * C(-contact*k)
+				else
+					cf = C(g) * cf.Rotation * C(-contact*k)
+				end
+			end
 			put(side .. " Arm", side .. "Shoulder", upper, cf)
 			return g
 		end

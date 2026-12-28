@@ -1,6 +1,6 @@
 --[[
-	Ставит позы из ReplicatedStorage.WeaponMotion на персонажей с топором или
-	острогой в руках: на своего и на остальных игроков.
+	Ставит позы оружия на своего и остальных игроков. Для остроги и ручного
+	оружия верхний слой R15 рассчитывается по суставам конкретного аватара.
 
 	⚠️ ПОЗУ АНИМАТОРА ЧИТАЕМ В PreSimulation. Там она свежая; в кадре отрисовки в
 	Transform уже лежит наша, и смешивание с ней накапливалось бы. Повтор перед
@@ -10,6 +10,9 @@ local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local Run = game:GetService("RunService")
 local Motion = require(RS:WaitForChild("WeaponMotion"))
+local R15 = require(RS:WaitForChild("ArmR15"))
+local ArmDefs = require(RS:WaitForChild("ArmDefs"))
+local Arms = (ArmDefs.ARMS_ENABLED or ArmDefs.studio) and require(script.Parent:WaitForChild("ArmView"))
 local AxeTools = require(RS:WaitForChild("AxeTools"))
 local me = Players.LocalPlayer
 local FLAT = Vector3.new(1, 0, 1)
@@ -65,6 +68,7 @@ end
 local states = {}
 local function kindOf(tool)
 	if not tool then return nil end
+	if Arms and tool:GetAttribute("ArmEpoch") then return "arm" end
 	if tool.Name == "Harpoon" then return "spear" end
 	return AxeTools.isAxe(tool) and "axe" or nil
 end
@@ -108,47 +112,32 @@ local FREE = { [Enum.HumanoidStateType.Swimming] = true, [Enum.HumanoidStateType
 	[Enum.HumanoidStateType.Ragdoll] = true, [Enum.HumanoidStateType.FallingDown] = true }
 
 local function put(s)
+	if s.view then s.view:place(s.root.CFrame * (s.base or CFrame.identity)) end
+	if s.stowed and s.stowFrame then s.stowed.CFrame=s.root.CFrame*s.stowFrame end
 	for name, turn in s.out do
 		local j = s.joints[name]
-		if j.Parent then j.Transform = turn end
+		if j and j.Parent then j.Transform = turn end
 	end
 	if s.weld and s.weld.Parent and s.gripC0 then s.weld.C0 = s.gripC0 end
 end
 local function release(player)
 	local s = states[player]
 	if not s then return end
-	for _, j in s.joints do if j.Parent then j.Transform = CFrame.identity end end
+	if s.view then s.view:destroy() end
+	if s.stowed then s.stowed:Destroy() end
+	for name in s.out or {} do
+		local j = s.joints[name]
+		if j and j.Parent then j.Transform = name=="Root" and s.walkRoot or CFrame.identity end
+	end
+	if s.visible then
+		for part,old in s.visible do if part.Parent then part.LocalTransparencyModifier=old end end
+	end
 	if s.weld and s.weld.Parent and s.weldC0 then s.weld.C0 = s.weldC0 end
 	states[player] = nil
 end
 
-local function update(player, dt)
-	local char = player.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local tool = char and char:FindFirstChildOfClass("Tool")
-	local kind = kindOf(tool)
-	local s = states[player]
-	if not kind or not hum or hum.Health <= 0 or char:GetAttribute("Sleeping") or char:GetAttribute("RescueState") or char:GetAttribute("RescueCarrying") then
-		if s then release(player) end
-		return
-	end
-	if s and (s.char ~= char or s.tool ~= tool) then release(player) s = nil end
-	if not s then
-		s = readRig(char, hum)
-		if not s then return end
-		s.tool, s.kind, s.clock, s.phase, s.legs, s.aim = tool, kind, 0, 0, 1, 0
-		s.frame = toolFrame(tool, kind)
-		states[player] = s
-	end
-	local cam = workspace.CurrentCamera
-	if player ~= me and cam and (cam.CFrame.Position - s.root.Position).Magnitude > 260 then s.out = nil return end
-
-	s.clock += dt
-	local v = ground(s, dt)
-	local k = s.rig.k
-	local speed = v.Magnitude / k
-	s.phase = (s.phase + dt * Motion.cadence(speed) * math.min(speed / 1.5, 1)) % 1
-
+local function melee(player, s, v, dt)
+	local char, kind, k, speed = s.char, s.kind, s.rig.k, v.Magnitude / s.rig.k
 	local aiming = kind == "spear" and char:GetAttribute("HarpoonAim") == true
 	if player == me and _G.HarpoonAiming ~= nil then aiming = kind == "spear" and _G.HarpoonAiming end
 	local pitch = player == me and _G.HarpoonPitch or char:GetAttribute("HarpoonPitch") or 0
@@ -162,6 +151,17 @@ local function update(player, dt)
 	if out and (not s.clip or s.clip == "SpearThrow" and s.clipT + dt >= Motion.clips.SpearThrow.length) then
 		play(player, "SpearHaul")
 	elseif not out and s.clip == "SpearHaul" then play(player, "SpearCatch") end
+
+	if s.rig.arm15 then
+		if s.clip then
+			s.clipT += dt
+			local length = R15.lengths[s.clip]
+			if not length or s.clipT >= length and s.clip ~= "SpearHaul" then s.clip = nil end
+		end
+		s.aim += ((aiming and 1 or 0)-s.aim)*(1-math.exp(-14*dt))
+		return R15.spear(s.rig.arm15,{clip=s.clip,time=s.clipT,clock=s.clock,aim=s.aim,pitch=s.pitch,
+			phase=s.phase,speed=speed,equip=s.clock,away=s.away})
+	end
 
 	local base = Motion.locomotion(aiming and "aim" or kind, s.phase, v.X / k, v.Z / k, s.clock)
 	local pose = base
@@ -187,21 +187,104 @@ local function update(player, dt)
 	end
 	s.pose = pose
 
-	local r = Motion.solve(s.rig, pose)
+	return Motion.solve(s.rig, pose)
+end
+
+local function update(player, dt)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local tool = char and char:FindFirstChildOfClass("Tool")
+	local kind = kindOf(tool)
+	local s = states[player]
+	-- При снятии Tool управление уже отключено. Доигрываем только визуальный выход.
+	if s and not tool and s.char==char and s.rig.arm15 and (s.away or 0)<.24 then
+		if not s.away and s.view then s.view:detach() end
+		if not s.away and s.kind=="spear" and not char:GetAttribute("HarpoonOut") then
+			local handle=s.tool:FindFirstChild("Handle")
+			local look=handle and handle:FindFirstChild("HarpoonLook")
+			if look and look.Archivable then
+				local copy=look:Clone()
+				for _,joint in copy:GetChildren() do
+					if joint:IsA("JointInstance") or joint:IsA("Constraint") then joint:Destroy() end
+				end
+				copy.Anchored,copy.CanCollide,copy.CanQuery,copy.CanTouch=true,false,false,false
+				copy.LocalTransparencyModifier=0
+				s.stowed,s.offset=copy,handle.CFrame:ToObjectSpace(look.CFrame)
+				copy.Parent=workspace
+			end
+		end
+		s.away = (s.away or 0)+dt
+		kind,tool = s.kind,s.tool
+	end
+	if not kind or not hum or hum.Health <= 0 or char:GetAttribute("Sleeping") or char:GetAttribute("RescueState") or char:GetAttribute("RescueCarrying") then
+		if s then release(player) end
+		return
+	end
+	if s and (s.char ~= char or s.tool ~= tool or s.away and tool.Parent==char or not s.away and s.view and s.view.epoch ~= tool:GetAttribute("ArmEpoch")) then release(player) s = nil end
+	if not s then
+		s = readRig(char, hum)
+		if not s then return end
+		s.tool, s.kind, s.clock, s.phase, s.legs, s.aim = tool, kind, 0, 0, 1, 0
+		if not s.rig.r6 and kind~="axe" then
+			s.rig.arm15 = R15.read(char,s.rig.j)
+			if not s.rig.arm15 then return end
+			s.rig.k = s.rig.arm15.k
+			if player == me then s.visible = {} end
+		end
+		if kind == "arm" then
+			s.view = Arms.new(s, player == me)
+			if not s.view then return end
+		else
+			s.frame = toolFrame(tool, kind)
+		end
+		states[player] = s
+	end
+	local cam = workspace.CurrentCamera
+	if player ~= me and cam and (cam.CFrame.Position - s.root.Position).Magnitude > 260 then
+		if s.view then s.view.model.Parent = nil end
+		s.out = nil
+		return
+	end
+
+	s.clock += dt
+	local v = ground(s, dt)
+	local k = s.rig.k
+	local speed = v.Magnitude / k
+	s.phase = (s.phase + dt * Motion.cadence(speed) * math.min(speed / 1.5, 1)) % 1
+
+	-- Сохраняем движение корня от Animator. Оружие следует той же базе, что и плечи.
+	if s.rig.arm15 then
+		local current=s.joints.Root.Transform
+		if not s.out or current~=s.out.Root then s.walkRoot=current end
+		local pivot=s.rig.j.Root[1]
+		s.base=pivot*s.walkRoot*pivot:Inverse()
+	end
+	local r
+	if s.view then
+		local frame = s.view:update(s, v / k, dt)
+		r = s.rig.r6 and Motion.solve(s.rig,frame,true) or frame
+	else
+		r = melee(player, s, v, dt)
+	end
+	if s.rig.arm15 then
+		r.turn.Root=s.walkRoot*r.turn.Root
+		if s.stowed then s.stowFrame=s.base*r.weapon*s.offset end
+	end
 	local state = hum:GetState()
 	local air = state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping
 	local whole = FREE[state] and 0 or 1
 	s.whole = (s.whole or whole) + (whole - (s.whole or whole)) * (1 - math.exp(-14 * dt))
 	s.legs += ((air and 0 or 1) - s.legs) * (1 - math.exp(-14 * dt))
 	s.out = s.out or {}
-	for name, j in s.joints do
+	for name in r.turn do
+		local j = s.joints[name]
 		local w = s.whole * (LOWER[name] and s.legs or 1)
 		s.out[name] = w > .995 and r.turn[name] or j.Transform:Lerp(r.turn[name], w)
 	end
 	-- хват: оружие стоит ровно так, как задумано позой
 	local hand = char:FindFirstChild(s.rig.r6 and "Right Arm" or "RightHand")
 	local handle = tool:FindFirstChild("Handle")
-	if not (s.weld and s.weld.Parent) then
+	if not s.view and not (s.weld and s.weld.Parent) then
 		s.weld = nil
 		for _, w in hand and hand:GetChildren() or {} do
 			if w:IsA("JointInstance") and w.Part1 == handle then s.weld, s.weldC0 = w, w.C0 end
@@ -217,9 +300,35 @@ end
 
 Run.PreSimulation:Connect(function(dt)
 	for _, p in Players:GetPlayers() do update(p, math.min(dt, .1)) end
-	for p in states do if not p.Parent then states[p] = nil end end
+	for p in states do if not p.Parent then release(p) end end
 end)
+-- После стандартного контроллера прозрачности возвращаем только руки и острогу.
+local function closeView(s)
+	local cam = workspace.CurrentCamera
+	local close = cam and (cam.CFrame.Position-cam.Focus.Position).Magnitude < 1
+	local function show(part)
+		if part then
+			if not s.visible[part] then s.visible[part] = part.LocalTransparencyModifier end
+			part.LocalTransparencyModifier = 0
+		end
+	end
+	if close then
+		for _,name in {"RightUpperArm","RightLowerArm","RightHand","LeftUpperArm","LeftLowerArm","LeftHand"} do
+			show(s.char:FindFirstChild(name))
+		end
+		if s.kind=="spear" then
+			local handle=s.tool:FindFirstChild("Handle")
+			if handle then show(handle:FindFirstChild("HarpoonLook") or handle) end
+		end
+	elseif next(s.visible) then
+		for part in s.visible do if part.Parent then part.LocalTransparencyModifier=0 end end
+		table.clear(s.visible)
+	end
+end
 Run:BindToRenderStep("WeaponMotion", Enum.RenderPriority.Character.Value + 2, function()
-	for _, s in states do if s.out then put(s) end end
+	for _, s in states do
+		if s.out then put(s) end
+		if s.visible then closeView(s) end
+	end
 end)
 print("[Оружие] движения готовы")
