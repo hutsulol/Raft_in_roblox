@@ -51,7 +51,7 @@ for _,id in ids do assert(id:match("^rbxassetid://%d+$"),"Expected Roblox audio"
 local rng={}
 function rng:NextNumber(a,b) return ((a or 0)+(b or 1))/2 end
 function rng:NextInteger(a) return a end
-local mill={GetScale=function() return .94 end,GetAttribute=nothing}
+local mill={WaitForChild=nothing,GetScale=function() return .94 end,GetAttribute=nothing}
 local service={AddItem=nothing,Create=function() return {Play=nothing} end}
 local env={
     Enum=roblox.Enum,Vector3=roblox.Vector3,CFrame=roblox.CFrame,
