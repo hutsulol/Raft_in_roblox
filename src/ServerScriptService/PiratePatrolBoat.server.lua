@@ -65,6 +65,7 @@ local Workspace         = game:GetService("Workspace")
 
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
+local Civilian = require(script.Parent:WaitForChild("BoatCivilian"))
 local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 local RaiderCombat = require(game.ReplicatedStorage:WaitForChild("RaiderCombat"))
 local BoatWreck    = require(script.Parent:WaitForChild("BoatWreck"))
@@ -191,6 +192,7 @@ local TYPES = {
   weaponNames={"Riffle_Hero","Rifle_pcash","RaiderRifle"},posts=Logic.posts.RaiderL0,
   lenM=10,hullToOrigin=Vector3.zero,gripPitch=-78,fidelity=Enum.CollisionFidelity.Hull,
   speed=14,chase=21,orbit=11,hp=120,drop=2,hunts=true,ownHullBlocks=true,
+  civilian = { model = "Crew_mechanic", anchor = "Stern", offsetM = Vector3.new(.15, -.465, 2) },
  },
 	Patrol = {
 		id = "Patrol", ru = "патрульный",
@@ -198,6 +200,7 @@ local TYPES = {
 		crewNames = { "PirateR6", "Pirate_crew", "Pirate_patrol", "Pirate", "Pirate lvl1", "Pirate_2", "Corsair" },
 		weaponNames = { "Rifle_pcash", "PirateRifle" },
 		posts = Logic.posts.Patrol,
+		civilian = { model = "Crew_mechanic", anchor = "Cockpit", offsetM = Vector3.new(.8, 0, 1.35) },
 		lenM = 10.151,                                  -- габарит корпуса по длине
 		hullToOrigin = Vector3.new(0, -1.476, -0.345),  -- метры, оси Roblox
 		gripPitch = -78,
@@ -212,6 +215,7 @@ local TYPES = {
 		crewNames = { "Security Guard", "Security_Guard", "SecurityGuard", "Guard" },
 		weaponNames = { "Pistol_pcash", "Pistol" },
 		posts = CARGO_POSTS,
+		civilian = { model = "Crew_loader", anchor = "Guard", offsetM = Vector3.new(0, 0, -1.65) },
 		lenM = 6.4,
 		hullToOrigin = Vector3.new(0, -1.197, -0.300),
 		gripPitch = -70,
@@ -480,7 +484,33 @@ end
 local Rig = {}
 Rig.__index = Rig
 
-function Rig.new(model)
+-- Ящик может быть ближе к торсу, чем к руке. Учитываем и цепочки сварок.
+local function weldHosts(model)
+	local hosts, links = {}, {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("WeldConstraint") or d:IsA("Weld") then
+			local a, b = d.Part0, d.Part1
+			if a and b then
+				links[a] = links[a] or {}
+				links[b] = links[b] or {}
+				table.insert(links[a], b)
+				table.insert(links[b], a)
+			end
+		end
+	end
+	local function bind(part, name)
+		if hosts[part] then return end
+		hosts[part] = name
+		for _, other in ipairs(links[part] or {}) do bind(other, name) end
+	end
+	for name in pairs(IS_BODY) do
+		local part = model:FindFirstChild(name)
+		if part then bind(part, name) end
+	end
+	return hosts
+end
+
+function Rig.new(model, hosts)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	local torso = model:FindFirstChild("Torso")
 	if not hrp or not torso then return nil end
@@ -499,7 +529,8 @@ function Rig.new(model)
 	-- БЛИЖАЙШЕЙ кости в исходной позе — дальше едет вместе с ней
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") and d ~= hrp and not IS_BODY[d.Name] then
-			local host, hostD = nil, math.huge
+			local host = hosts and hosts[d]
+			local hostD = host and 0 or math.huge
 			for name in pairs(IS_BODY) do
 				local part = (name == "Torso") and torso or (self.joints[name] and self.joints[name].part)
 				if part then
@@ -549,18 +580,47 @@ function Rig:partCF(name)
 end
 
 -- ═══════════════════════ пират ═══════════════════════
-local Pirate = setmetatable({}, { __index = Logic.Pirate })
-Pirate.__index = Pirate
-
-function Pirate.new(boat, post, template, rifleTemplate, shotSound)
-	local spec = boat.spec
+local function clonePerson(template)
 	local model = template:Clone()
-	model.Name = "Pirate_" .. post.name
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("Script") or d:IsA("LocalScript") then
 			d:Destroy()  -- родные Animate/Zombie/Combat не должны просыпаться
 		end
 	end
+	return model
+end
+
+local function preparePerson(model, hp)
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not hum then
+		hum = Instance.new("Humanoid")
+		hum.Parent = model
+	end
+	hum.MaxHealth = hp
+	hum.Health = hp
+	hum.BreakJointsOnDeath = false
+	hum.EvaluateStateMachine = false   -- своя физика Humanoid'а нам только мешает
+	hum.AutoRotate = false
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
+
+	-- всё заякорено: позы мы ставим руками, физика тут лишняя
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			d.Anchored = true
+			d.CanCollide = false
+		end
+	end
+	return hum
+end
+
+local Pirate = setmetatable({}, { __index = Logic.Pirate })
+Pirate.__index = Pirate
+
+function Pirate.new(boat, post, template, rifleTemplate, shotSound)
+	local spec = boat.spec
+	local model = clonePerson(template)
+	model.Name = "Pirate_" .. post.name
 
 	-- Оружие может лежать в модели готовым Tool (так собран Security Guard). Сам Tool
 	-- нам не нужен — он подбирается касанием и исчез бы у охранника из рук, — но его
@@ -581,26 +641,7 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 		end
 	end
 
-	local hum = model:FindFirstChildOfClass("Humanoid")
-	if not hum then
-		hum = Instance.new("Humanoid")
-		hum.Parent = model
-	end
-	hum.MaxHealth = spec.hp
-	hum.Health = spec.hp
-	hum.BreakJointsOnDeath = false
-	hum.EvaluateStateMachine = false   -- своя физика Humanoid'а нам только мешает
-	hum.AutoRotate = false
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-	pcall(function() hum:SetStateEnabled(Enum.HumanoidStateType.Swimming, false) end)
-
-	-- всё заякорено: позы мы ставим руками, физика тут лишняя
-	for _, d in ipairs(model:GetDescendants()) do
-		if d:IsA("BasePart") then
-			d.Anchored = true
-			d.CanCollide = false
-		end
-	end
+	local hum = preparePerson(model, spec.hp)
 
 	-- Ствол в правую руку. Если он уже приехал в модели (Tool выше), внешний шаблон
 	-- не нужен — иначе клонируем его из ReplicatedStorage.
@@ -714,6 +755,7 @@ function Pirate:setupHealth()
 	local lastHp = self.hum.Health
 	self.healthConn = self.hum.HealthChanged:Connect(function(h)
 		if self.overboard then return end
+		if h < lastHp - .01 and self.boat.civilian then self.boat:witnessHit(self) end
 		if h <= 0 then
 			self:die()
 		elseif h < lastHp - 0.01 then
@@ -1121,6 +1163,127 @@ Boat.__index = Boat
 
 local activeBoats = {}
 
+-- Пассажир не входит в crew, даже когда на катере больше никого нет.
+function Boat:spawnCivilian()
+	local spec = self.spec.civilian
+	local folder = spec and ReplicatedStorage:FindFirstChild("MarineModels")
+	local template = folder and folder:FindFirstChild(spec.model)
+	if not template or not template:IsA("Model") then return end
+	local feet, face = Civilian.position(spec, self.scale, self.posts, self.parts, self.folder.PrimaryPart)
+	if not feet then
+		warnOnce(spec.model .. self.spec.id, "нет места на палубе для " .. spec.model)
+		return
+	end
+	local model = clonePerson(template)
+	local hum = preparePerson(model, self.spec.hp)
+	local rig = Rig.new(model, weldHosts(model))
+	if not rig or not rig.joints.Head then model:Destroy() return end
+	local loader = spec.model == "Crew_loader"
+	local prop = model:FindFirstChild(loader and "Crate" or "Wrench", true)
+	local props = {}
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") then
+			local body = IS_BODY[d.Name] == true
+			d.CanTouch, d.CanQuery = body, body
+			if prop and (d == prop or d:IsDescendantOf(prop)) then props[d] = d.Transparency end
+		end
+	end
+	model:SetAttribute("Flammable", true)
+	model:SetAttribute("BurnSelf", true)
+	local c = {
+		boat = self, model = model, hum = hum, rig = rig, loader = loader, props = props,
+		localPos = feet, localFace = face,
+		worldCF = Logic.Pirate.worldCF,
+	}
+	self.civilian = c
+	MarineCrew.wire(model, hum, "Idle")
+	local lastHp = hum.Health
+	hum.HealthChanged:Connect(function(h)
+		if c.dead then return end
+		if h < lastHp then self:witnessHit(c) end
+		lastHp = h
+		if h > 0 then return end
+		c.dead = true
+		self.civilian = nil
+		self.folder:SetAttribute("HasCivilian", nil)
+		for _, d in ipairs(model:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.Anchored, d.CanQuery, d.CanTouch = false, false, false
+			end
+		end
+		Debris:AddItem(model, 6)
+	end)
+	model.Parent = self.folder
+	self.folder:SetAttribute("HasCivilian", true)
+	self:updateCivilian(0)
+end
+
+function Boat:updateCivilian(dt)
+	local c = self.civilian
+	if c.dead or not c.model.Parent then return end
+	if self.damage and dt > 0 and RaiderCombat.crewSupport(c, dt) then return end
+	local now = os.clock()
+	for _, p in ipairs(self.crew) do
+		if p.lastShotAt and p.lastShotAt > (c.lastShot or 0) then c.lastShot = p.lastShotAt end
+	end
+	local state, mood = Civilian.state(now, c.lastShot, self:aliveCrew() == 0)
+	if mood ~= c.mood then
+		c.mood = mood
+		MarineCrew.mood(c.model, mood)
+	end
+	if state ~= c.state then
+		c.state = state
+		for part, alpha in pairs(c.props) do part.Transparency = state == "Work" and alpha or 1 end
+	end
+	local pose = Civilian.pose(c.loader, state, now)
+	if c.pose then
+		local blend = 1 - math.exp(-dt*14)
+		for name, cf in pairs(pose) do pose[name] = c.pose[name]:Lerp(cf, blend) end
+	end
+	c.pose = pose
+	local root = c.localPos + Vector3.yAxis*3
+	c.rig:apply(self.originCF * CFrame.lookAt(root, root + c.localFace), pose)
+end
+
+function Boat:witnessHit(victim)
+	local c = self.civilian
+	if c.dead or c.fall or c.hum.Health <= 0 or self.phase == "WRECK" then return end
+	local now = os.clock()
+	c.lastShot = now
+	local id = victim.model:GetAttribute("LastHitBy")
+	if not id then return end
+	victim.model:SetAttribute("LastHitBy", nil)
+	if now < (c.shoutUntil or 0) or self:aliveCrew() == 0 then return end
+	local player = Players:GetPlayerByUserId(id)
+	local char = player and player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local head = c.rig.joints.Head.part
+	if not root or (root.Position - head.Position).Magnitude > AGGRO_SHOT_RANGE then return end
+	local params = RaycastParams.new()
+	params.IgnoreWater = true
+	params.FilterDescendantsInstances = { c.model, victim.model, char }
+	if Workspace:Raycast(head.Position, root.Position - head.Position, params) then return end
+	if victim ~= c then
+		local pos = victim.rig and victim.rig.hrp.Position or victim.model:GetPivot().Position
+		if Workspace:Raycast(head.Position, pos - head.Position, params) then return end
+	end
+	c.shoutUntil = now + 5
+	self:alert(root, nil)
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.fromOffset(150, 30)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 2, 0)
+	gui.MaxDistance = 150
+	local text = Instance.new("TextLabel")
+	text.Size = UDim2.fromScale(1, 1)
+	text.BackgroundTransparency = 1
+	text.Font = Enum.Font.GothamBold
+	text.Text, text.TextSize = "Нас атакуют!", 18
+	text.TextColor3, text.TextStrokeTransparency = Color3.new(1, 1, 1), .2
+	text.Parent = gui
+	gui.Parent = head
+	Debris:AddItem(gui, 1.5)
+end
+
 -- Точки из модели (Pt_*). Пивот маркера — ровно точка, поэтому берём Position.
 local function readMarkers(model, post, origin0, scale)
 	local used = {}
@@ -1384,6 +1547,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	end
 
 	self.hadCrew = #self.crew > 0
+	self:spawnCivilian()
 	if spec.id=="RaiderL0" then
 		RaiderCombat.register(self)
 	elseif HULL_HP[spec.id] then
@@ -1463,6 +1627,7 @@ end
 -- по экипажу попали. Стрелка может быть вне любого сектора (сзади, сверху) — всё
 -- равно вскидываем всех на ближайшего игрока: по катеру ведут огонь.
 function Boat:onAttacked()
+	if self.civilian then self.civilian.lastShot = os.clock() end
 	local pos = self.originCF.Position
 	local best, bestD = nil, AGGRO_SHOT_RANGE
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -1525,6 +1690,7 @@ function Boat:wreck(pos)
 	for _, p in ipairs(self.crew) do
 		if not p.dead then pcall(p.die, p) end
 	end
+	if self.civilian then self.civilian.hum.Health = 0 end
 
 	-- ящик с наградой — как у брошенного катера, один на катер
 	if _G.EjectRewardCrate and not self.folder:GetAttribute("CrateGiven") then
@@ -1660,6 +1826,7 @@ function Boat:update(dt)
 	for _, pirate in ipairs(self.crew) do
 		pirate:update(dt)
 	end
+	if self.civilian then self:updateCivilian(dt) end
 
 	-- Брошенный катер живёт по своему таймеру: ни расстояние до плота, ни общая
 	-- страховка его не трогают — иначе он мог бы исчезнуть под игроком, который

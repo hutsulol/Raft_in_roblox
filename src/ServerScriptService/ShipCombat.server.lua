@@ -792,6 +792,16 @@ local function watchBall(ball)
 	local splash = ball:GetAttribute("SplashRadius") or 0 -- Big_Magma_Cannon: area blast on impact / water
 	local used = false
 
+	local function hitPerson(hum, model)
+		-- Свидетелю нужен настоящий стрелок, ближайший игрок мог не стрелять.
+		local shooter = creatorVal and creatorVal.Value
+		if model.Parent and model.Parent:GetAttribute("HasCivilian") and shooter and shooter:IsA("Player") then
+			model:SetAttribute("LastHitBy", shooter.UserId)
+		end
+		hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
+		if isMagma then igniteHumanoid(hum, model, burnMult) end
+	end
+
 	-- area blast: hurt every enemy humanoid in range (esp. pirates floating in the sea),
 	-- never the player or units parented to the raft, + a visible explosion.
 	local function detonateSplash(pos)
@@ -804,8 +814,7 @@ local function watchBall(ball)
 				and not Players:GetPlayerFromCharacter(model)
 				and not (raft and model:IsDescendantOf(raft)) then
 				done[model] = true
-				hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
-				if isMagma then igniteHumanoid(hum, model, burnMult) end
+				hitPerson(hum, model)
 			end
 		end
 		local exp = Instance.new("Explosion")
@@ -838,8 +847,7 @@ local function watchBall(ball)
 		local hum, model = humanoidOf(hit)
 		if hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(model) then
 			used = true
-			hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
-			if isMagma then igniteHumanoid(hum, model, burnMult) end
+			hitPerson(hum, model)
 			detonateSplash(ball.Position)
 			-- маленький «пшик» при прямом попадании у неразрывных снарядов; пули с
 			-- флагом NoExplode (напр. револьвер) его пропускают — они не взрываются
