@@ -1,6 +1,6 @@
 local print, warn = (function() local RS = game:GetService("RunService") if RS:IsServer() then return print, warn end local P, W, Pl = print, warn, game:GetService("Players") local function ok() local p = Pl.LocalPlayer return p ~= nil and p:GetAttribute("DevLogs") == true end return function(...) if ok() then P(...) end end, function(...) if ok() then W(...) end end end)() -- DevLogs: клиентские логи видят только админы (флаг ставит DevLogFlag.server)
 -- TrackerCard: quest snapshots and existing world-hint controllers.
--- Layout, intro and condition-failure feedback live in QuestPresentation.
+-- Вид, вспышки и праздник награды — в QuestPresentation.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
@@ -22,22 +22,9 @@ local function waitForQuestStateEvent(timeoutSec)
 	return nil
 end
 
--- View from the approved quest prototype; hint controllers below stay authoritative.
-local TRACKER_W = 244
-local MARGIN_X, MARGIN_Y = 14, 10
-local FONT = Enum.Font.GothamBlack
-local function new(class, props, parent)
-	local o = Instance.new(class)
-	for k, v in pairs(props) do o[k] = v end
-	o.Parent = parent
-	return o
-end
 local view = require(ReplicatedStorage:WaitForChild("QuestPresentation")).new(localPlayer)
 local Sfx = require(ReplicatedStorage:WaitForChild("QuestSounds"))
-local screenGui, container = view.screen, view.root
-local title, timerLabel = view.objective, view.timer
-local helpBtn, helpWrap = view.help, view.helpWrap
-local fill, counter = view.fill, view.counter
+local timerLabel, helpBtn = view.timer, view.help
 
 local questStateEvent = waitForQuestStateEvent(30)
 if not questStateEvent then
@@ -388,48 +375,22 @@ _G.LogsGlowSetEnabled = function(on)
 end
 _G.LogsGlowEnabled = function() return logsGlowOn end
 
--- появление/уход: короткий слайд от ЛЕВОГО края (виджет теперь слева)
-local OPEN_INFO  = TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
-local CLOSE_INFO = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-local HIDDEN_X   = -(TRACKER_W + 24)
+view.hasHelp = function(id) return id == ONBOARDING_ID or HINTS[id] ~= nil end
 
-local function slideIn()
-	view.updateLayout()
-	-- Animate inside the allocated area; don't overwrite responsive root placement.
-	view.content.Position = UDim2.fromOffset(8,9)
-	TweenService:Create(view.content, OPEN_INFO,{Position=UDim2.fromOffset(8,4)}):Play()
-end
-
-local function slideOutAndHide()
-	local tween = TweenService:Create(view.content, CLOSE_INFO,
-		{ Position = UDim2.fromOffset(8,9) })
-	tween:Play()
-	tween.Completed:Connect(function()
-		if not trackedQuest then
-			screenGui.Enabled = false
-		end
-	end)
-end
-
-local wasVisible = false
-
--- Short startup grace; later snapshots update immediately.
+-- Первые доли секунды после входа снимки приходят один за другим: молчим и
+-- показываем уже устоявшееся задание.
 local BOOT_DELAY = 0.4
-local bootMuted  = true
+view.muted = true
 task.delay(BOOT_DELAY, function()
-	bootMuted = false
-	if trackedQuest then
-		screenGui.Enabled = true
-		slideIn()
-		wasVisible = true
-	end
+	view.muted = false
+	view:Render(trackedQuest)
 end)
 
 -- Звук цели: только когда полоска ЗАПОЛНИЛАСЬ (сравнение с прошлым снапшотом того же квеста).
--- Последнюю цель не озвучиваем «динем»: следом придёт награда со своим звуком
--- (RewardReveal), второй звук поверх него был бы лишним.
+-- Последнюю цель не озвучиваем «динем»: следом придёт праздник награды со своим
+-- звуком (QuestPresentation), второй поверх него был бы лишним.
 local function playProgressSounds(previous, q)
-	if bootMuted or not previous or not q or previous.id ~= q.id then return end
+	if view.muted or not previous or not q or previous.id ~= q.id then return end
 	local before = {}
 	for i, obj in ipairs(previous.objectives or {}) do before[i] = tonumber(obj.progress) or 0 end
 	local objs = q.objectives or {}
@@ -507,54 +468,9 @@ local function paint(q)
 	setHelpAura(logsGlowOn or anyHintOn())
 
 	if not q then
-		if wasVisible then
-			slideOutAndHide()
-			wasVisible = false
-		else
-			screenGui.Enabled = false
-		end
 		trackedDeadline = nil
 		return
 	end
-
-	if bootMuted then
-		-- «тихий» период после входа: карточку покажет task.delay выше
-		screenGui.Enabled = false
-		wasVisible = false
-	elseif not previous or previous.id ~= q.id then
-		screenGui.Enabled = true
-		slideIn()
-		wasVisible = true
-	else
-		screenGui.Enabled = true
-		wasVisible = true
-	end
-
-	-- на трекере — ЗАДАЧА, которую надо выполнить, а не название квеста. Задачи
-	-- отображаются ПО ОЧЕРЕДИ (первая незакрытая, потом следующая...), но сервер
-	-- засчитывает прогресс ВСЕМ одновременно: если закрыть вторую раньше первой,
-	-- к моменту её показа она уже будет полной и очередь перескочит дальше.
-	-- Бар и счётчик — прогресс ИМЕННО текущей показанной задачи, не сумма всех.
-	local objs = q.objectives or {}
-	local activeObj = objs[#objs] -- всё закрыто → остаётся последняя (строка не пустеет)
-	for _, obj in ipairs(objs) do
-		local p = tonumber(obj.progress) or 0
-		local g = tonumber(obj.goal) or 0
-		if p < g then
-			activeObj = obj
-			break
-		end
-	end
-	title.Text = (activeObj and (activeObj.label or activeObj.eventType)) or q.title or q.id or ""
-	local prog = activeObj and (tonumber(activeObj.progress) or 0) or 0
-	local goal = activeObj and (tonumber(activeObj.goal) or 0) or 0
-
-	-- заливка твинится (~0.35s из хендоффа), счётчик — «2/5»
-	local pct = (goal > 0) and math.clamp(prog / goal, 0, 1) or 0
-	TweenService:Create(fill,
-		TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = UDim2.new(pct, 0, 1, 0) }):Play()
-	counter.Text = string.format("%d/%d", prog, goal)
 
 	-- таймер — только для запущенных отслеживаемых испытаний
 	if q.kind == "challenge" and q.startedAt and q.secondsRemaining
@@ -568,29 +484,10 @@ local function paint(q)
 	end
 end
 
-local pendingReveals = {}
-local waitingForReveal = false
 questStateEvent.OnClientEvent:Connect(function(action, payload)
+	-- Сервер уже всё выдал: здесь только праздник на самой карточке.
 	if action == "reward" and type(payload) == "table" then
-		-- Свой звук здесь не играем: выдачу награды озвучивает RewardReveal
-		-- (его звук выбран владельцем), второй поверх него дублировал.
-		localPlayer.PlayerGui:SetAttribute("RewardRevealBusy", true)
-		table.insert(pendingReveals, payload)
-		if not waitingForReveal then
-			waitingForReveal = true
-			task.spawn(function()
-				local deadline = os.clock() + 30
-				while typeof(_G.ShowRewardReveal) ~= "function" and os.clock() < deadline do task.wait(0.1) end
-				if typeof(_G.ShowRewardReveal) == "function" then
-					for _, reward in ipairs(pendingReveals) do _G.ShowRewardReveal(reward) end
-				else
-					localPlayer.PlayerGui:SetAttribute("RewardRevealBusy", false)
-					warn("[TrackerCard] RewardReveal unavailable")
-				end
-				table.clear(pendingReveals)
-				waitingForReveal = false
-			end)
-		end
+		view:Complete(payload)
 		return
 	end
 	if action ~= "state" then return end
@@ -607,11 +504,9 @@ localPlayer.AttributeChanged:Connect(function(name)
 	if name:sub(1, #prefix) ~= prefix then return end
 	questStateEvent:FireServer("getState")
 	if localPlayer:GetAttribute(name) and trackedQuest and name == prefix .. trackedQuest.id then
-		screenGui.Enabled = true
 		view:Failure(trackedQuest.id == "poisoncove_pirate" and "Вас заметили" or "Условие не выполнено")
 	end
 end)
-localPlayer.CharacterRemoving:Connect(function() view:StopIntro() end)
 questStateEvent:FireServer("getState")
 
 -- The button toggles in-world hints only.
@@ -684,7 +579,6 @@ RunService.Heartbeat:Connect(function()
 	elseif islandClock then
 		islandClock = false
 	end
-	if not helpWrap.Visible and not trackedDeadline then helpWrap.Visible = true end
 	if not trackedQuest or not trackedDeadline then return end
 	if trackedQuest.rewardPending then return end
 	local remaining = trackedDeadline - os.clock()
