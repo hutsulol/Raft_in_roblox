@@ -1667,7 +1667,9 @@ local playHidden = false
 local savedTouchControls
 local guiService = game:GetService("GuiService")
 local function recheckMenus()
-	local want = anyMenuOpen()
+	local other = anyMenuOpen()
+	playerGui:SetAttribute("LobbyWindowBusy", other or modal.Visible)
+	local want = other or playerGui:GetAttribute("StarterOfferOpen") == true
 	if want ~= playHidden then
 		playHidden = want
 		playerGui:SetAttribute("LobbyMenuOpen", want)
@@ -1682,9 +1684,11 @@ local function recheckMenus()
 		refreshPlayVisible()
 	end
 end
+playerGui:GetAttributeChangedSignal("StarterOfferOpen"):Connect(recheckMenus)
+modal:GetPropertyChangedSignal("Visible"):Connect(recheckMenus)
 local function focusLobby()
 	if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad and barScreen.Enabled
-		and not guiService.SelectedObject and not anyMenuOpen() and not modal.Visible then
+		and not guiService.SelectedObject and not playHidden and not anyMenuOpen() and not modal.Visible then
 		guiService.SelectedObject = play.Visible and playBtn or menuItems[3].btn
 	end
 end

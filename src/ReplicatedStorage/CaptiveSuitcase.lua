@@ -7,36 +7,64 @@
 --------------------------------------------------------------------
 local M = {}
 local rgb, V = Color3.fromRGB, Vector3.new
-local LEATHER, DARK, BRASS, LINING = rgb(142, 84, 46), rgb(92, 52, 30), rgb(226, 178, 74), rgb(206, 178, 132)
+local TAN, HIDE, STRAP, BRASS, LINING, STITCH = rgb(176, 108, 58), rgb(150, 86, 44), rgb(84, 46, 28), rgb(232, 186, 84), rgb(196, 62, 54), rgb(226, 184, 124)
 
 -- имя, размер, место, цвет, группа (body / lid / out), форма
-local PARTS = {
-	{ "Bottom", V(2.4, .12, 1.6), V(0, .06, 0), LEATHER, "body" },
-	{ "Front", V(2.4, .5, .12), V(0, .31, -.74), LEATHER, "body" },
-	{ "Back", V(2.4, .5, .12), V(0, .31, .74), LEATHER, "body" },
-	{ "SideL", V(.12, .5, 1.36), V(-1.14, .31, 0), LEATHER, "body" },
-	{ "SideR", V(.12, .5, 1.36), V(1.14, .31, 0), LEATHER, "body" },
-	{ "Lining", V(2.16, .04, 1.36), V(0, .14, 0), LINING, "body" },
-	{ "BeltL", V(.2, .54, 1.66), V(-.65, .29, 0), DARK, "body" },
-	{ "BeltR", V(.2, .54, 1.66), V(.65, .29, 0), DARK, "body" },
-	{ "Lid", V(2.44, .3, 1.64), V(0, .71, 0), LEATHER, "lid" },
-	{ "LidLining", V(2.16, .04, 1.36), V(0, .55, 0), LINING, "lid" },
-	{ "LidBeltL", V(.2, .34, 1.68), V(-.65, .71, 0), DARK, "lid" },
-	{ "LidBeltR", V(.2, .34, 1.68), V(.65, .71, 0), DARK, "lid" },
-	{ "LockL", V(.26, .26, .08), V(-.65, .58, -.86), BRASS, "lid" },
-	{ "LockR", V(.26, .26, .08), V(.65, .58, -.86), BRASS, "lid" },
-	{ "HandleA", V(.1, .1, .24), V(-.26, .36, -.9), DARK, "body" },
-	{ "HandleB", V(.1, .1, .24), V(.26, .36, -.9), DARK, "body" },
-	{ "HandleC", V(.62, .12, .12), V(0, .36, -1.03), DARK, "body" },
-	-- снасти: удочка, катушка, моток сети, поплавок, баночка
-	{ "Rod", V(2, .09, .09), V(0, .24, .42), rgb(196, 140, 78), "out" },
-	{ "RodGrip", V(.5, .15, .15), V(-.78, .24, .42), rgb(60, 60, 66), "out" },
-	{ "Reel", V(.16, .34, .34), V(-.4, .3, .28), rgb(196, 204, 214), "out", "Cylinder" },
-	{ "Net", V(.62, .34, .62), V(.6, .32, -.2), rgb(70, 150, 120), "out", "Ball" },
-	{ "Float", V(.3, .3, .3), V(.05, .3, -.36), rgb(226, 62, 48), "out", "Ball" },
-	{ "Jar", V(.34, .3, .3), V(-.55, .3, -.3), rgb(110, 190, 230), "out" },
-}
-local HINGE = V(0, .56, .8)
+local PARTS = {}
+local function add(...) table.insert(PARTS, { ... }) end
+-- коробка со скруглёнными рёбрами: четыре валика по углам и стенки между ними
+local function shell(group, y, h, hide)
+	add("Front", V(2.1, h, .16), V(0, y, -.72), hide, group)
+	add("Back", V(2.1, h, .16), V(0, y, .72), hide, group)
+	add("SideL", V(.16, h, 1.24), V(-1.12, y, 0), hide, group)
+	add("SideR", V(.16, h, 1.24), V(1.12, y, 0), hide, group)
+	for _, x in ipairs({ -1.05, 1.05 }) do
+		for _, z in ipairs({ -.65, .65 }) do
+			add("Edge", V(h, .3, .3), V(x, y, z), hide, group, "Upright")
+			-- латунный уголок
+			add("Corner", V(.17, .34, .34), V(x, group == "body" and .1 or .97, z), BRASS, group, "Upright")
+		end
+	end
+end
+shell("body", .3, .58, TAN)
+add("Bottom", V(2.14, .1, 1.34), V(0, .07, 0), HIDE, "body")
+add("Lining", V(2.08, .04, 1.28), V(0, .14, 0), LINING, "body")
+add("Rim", V(2.3, .06, .07), V(0, .57, -.79), BRASS, "body")
+shell("lid", .81, .38, HIDE)
+add("Top", V(2.14, .1, 1.34), V(0, 1.02, 0), HIDE, "lid")
+add("LidLining", V(2.08, .04, 1.28), V(0, .95, 0), LINING, "lid")
+add("LidRim", V(2.3, .06, .07), V(0, .65, -.79), BRASS, "lid")
+-- ремни с пряжками и строчкой
+for _, x in ipairs({ -.62, .62 }) do
+	add("Belt", V(.24, .56, .08), V(x, .3, -.83), STRAP, "body")
+	add("BeltBack", V(.24, .56, .08), V(x, .3, .83), STRAP, "body")
+	add("BeltTop", V(.24, .07, 1.68), V(x, 1.09, 0), STRAP, "lid")
+	add("BeltLid", V(.24, .4, .08), V(x, .87, -.83), STRAP, "lid")
+	add("Buckle", V(.36, .3, .07), V(x, .5, -.89), BRASS, "lid")
+	add("BuckleHole", V(.2, .15, .08), V(x, .5, -.9), STRAP, "lid")
+end
+for _, z in ipairs({ -.5, .5 }) do add("Stitch", V(.86, .02, .05), V(0, 1.08, z), STITCH, "lid") end
+-- ручка дугой на латунных кольцах
+for _, x in ipairs({ -.3, .3 }) do
+	add("Ring", V(.08, .2, .2), V(x, .36, -.86), BRASS, "body", "Cylinder")
+	add("Grip", V(.13, .13, .26), V(x, .36, -.96), STRAP, "body")
+end
+add("Handle", V(.62, .17, .17), V(0, .36, -1.06), STRAP, "body", "Cylinder")
+-- снасти: удочка из двух колен с пробковой ручкой, катушка, поплавок с белым
+-- низом, моток верёвки и рыба на верхушке
+add("Rod", V(1.2, .07, .07), V(.4, .26, .4), rgb(120, 70, 40), "out", "Cylinder")
+add("RodCork", V(.62, .15, .15), V(-.5, .26, .4), rgb(222, 180, 122), "out", "Cylinder")
+add("RodCap", V(.08, .18, .18), V(-.84, .26, .4), BRASS, "out", "Cylinder")
+add("Reel", V(.2, .36, .36), V(-.16, .3, .2), rgb(70, 78, 92), "out", "Cylinder")
+add("ReelFace", V(.24, .22, .22), V(-.16, .3, .2), BRASS, "out", "Cylinder")
+add("Rope", V(.2, .52, .52), V(.62, .3, -.24), rgb(226, 196, 140), "out", "Upright")
+add("RopeHole", V(.21, .22, .22), V(.62, .3, -.24), rgb(140, 100, 62), "out", "Upright")
+add("Float", V(.3, .3, .3), V(-.02, .36, -.34), rgb(226, 52, 40), "out", "Ball")
+add("FloatLow", V(.27, .27, .27), V(-.02, .29, -.34), rgb(245, 245, 240), "out", "Ball")
+add("FloatPin", V(.18, .06, .06), V(-.02, .54, -.34), rgb(245, 245, 240), "out", "Upright")
+for i, d in ipairs(PARTS) do d[1] = d[1] .. i end   -- имена разные: деталь ищем по имени
+local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2)   -- цилиндр стоймя
+local HINGE = V(0, .61, .8)
 
 function M.build()
 	local m = Instance.new("Model")
@@ -46,11 +74,12 @@ function M.build()
 		p.Name, p.Size, p.Color = d[1], d[2], d[4]
 		p.Material = Enum.Material.SmoothPlastic
 		p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery = true, false, false, false
-		if d[6] then p.Shape = Enum.PartType[d[6]] end
-		p.CFrame = CFrame.new(d[3])
+		if d[6] then p.Shape = Enum.PartType[d[6] == "Upright" and "Cylinder" or d[6]] end
+		if d[4] == BRASS then p.Material = Enum.Material.Metal end
+		p.CFrame = CFrame.new(d[3]) * (d[6] == "Upright" and UPRIGHT or CFrame.new())
 		p.Parent = m
 	end
-	m.PrimaryPart = m:FindFirstChild("Bottom")
+	m.PrimaryPart = m:FindFirstChildWhichIsA("BasePart")
 	return m
 end
 
@@ -64,9 +93,9 @@ function M.pose(m, at, open, out)
 				place = lid * place
 			elseif d[5] == "out" then
 				local k = math.sin(math.clamp(out or 0, 0, 1) * math.pi / 2)
-				place = CFrame.new(d[3] * V(1 + .25 * k, 1, 1 + .25 * k) + V(0, 1.05 * k, -.15 * k)) * CFrame.Angles(.18 * k, 0, .1 * k)
+				place = CFrame.new(0, .95 * k, -.1 * k) * CFrame.Angles(math.rad(24) * k, 0, 0) * place
 			end
-			p.CFrame = at * place
+			p.CFrame = at * place * (d[6] == "Upright" and UPRIGHT or CFrame.new())
 		end
 	end
 end

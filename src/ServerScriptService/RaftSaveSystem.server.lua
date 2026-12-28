@@ -1282,6 +1282,10 @@ local function writeSnapshot(job)
 	local ok = retry(function()
 		Guard.write(raftStore, session.versions, job.key, job.data)
 	end)
+	if ok and job.data.starterPurchase and session.onStarterSaved then
+		local done, err = pcall(session.onStarterSaved)
+		if done then session.onStarterSaved = nil else warn("[Набор] Подтверждение", err) end
+	end
 	if ok and job.data.shop and _G.HourShopSaved then
 		_G.HourShopSaved(player, job.data.shop.delivered)
 	end
@@ -1339,6 +1343,7 @@ local function savePlayerData(player, forcedSlot, final, manual)
 		if not ok then warn("[RaftSave] Ошибка сбора: " .. tostring(job)) end
 		if not ok or not job then return false end
 		job.player, job.session, job.final = p, session, final
+		job.data.starterPurchase = session.starterPurchase
 		if session.shop then job.data.shop = Guard.copy(session.shop) end
 		table.insert(jobs, job)
 	end
@@ -1368,6 +1373,17 @@ local function savePlayerData(player, forcedSlot, final, manual)
 	end
 	pendingSaves -= 1
 	return success, true
+end
+
+-- Выдача только в уже загруженный слот. Сразу ставим снимок в общую очередь.
+_G.StarterPackRun = function(player)
+	local s = sessions[player]
+	if not raftStore or _G.__RaftSaveDisabled or not s or s.failed or s.final
+		or not player:GetAttribute("RaftSaveApplied") then return end
+	local slot = s.loadedSlot or autosaveSlot(player, RaftShared.AUTO_SLOT)
+	local key = playerIsRaftOwner[player] and RaftShared.slotKey(player.UserId, slot)
+		or guestKey(player.UserId, playerSaveOwner[player], slot)
+	return s, key, function() return savePlayerData(player, slot) end
 end
 
 local function readSnapshot(player, session, key, guest, userId)
@@ -2393,7 +2409,12 @@ local function restoreTools(player, saveData, storage)
 	end
 
 	for _, toolName in saveData.tools do
-		if placeableWeaponIcons[toolName] then
+		if toolName == "ППШ" then
+			-- У ArmTool нет шаблона в ReplicatedStorage. ArmId и патроны вернёт applyToolState.
+			local tool = Instance.new("Tool")
+			tool.Name, tool.RequiresHandle, tool.CanBeDropped = toolName, false, false
+			tool.Parent = backpack
+		elseif placeableWeaponIcons[toolName] then
 			local tool = makePlaceholderTool(toolName, placeableWeaponIcons[toolName])
 			tool.Parent = backpack
 			print("[RaftSave] Restored placeable weapon tool: " .. toolName)
@@ -2607,6 +2628,7 @@ local function restoreItems(player, session, data, isOwner)
 	end
 	if sessions[player] ~= session or not player.Parent then return end
 	if type(data.shop) == "table" then session.shop = Guard.copy(data.shop) end
+	session.starterPurchase = data.starterPurchase
 	if not restoreInventory(player, data) then session.failed = true end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not restoreTools(player, data) then session.failed = true end

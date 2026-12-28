@@ -5,6 +5,10 @@
     "$className": "DataModel",
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
+      "StarterPackConfig": { "$path": "../src/ReplicatedStorage/StarterPackConfig.lua" },
+      "StarterPackUI": { "$path": "../src/ReplicatedStorage/StarterPackUI.lua" },
+      "StarterPackRules": { "$path": "../src/ReplicatedStorage/StarterPackRules.lua" },
+      "ArmDefs": { "$path": "../src/ReplicatedStorage/ArmDefs.lua" },
       "WeaponUpgradeConfig": {
         "$path": "src/Shared/WeaponUpgradeConfig.lua"
       },
@@ -53,8 +57,11 @@
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
+      "StarterGrant": { "$path": "../src/ServerScriptService/StarterGrant.lua" },
+      "StarterReceipts": { "$path": "../src/ServerScriptService/StarterReceipts.lua" },
       "Lobby": {
         "$className": "Folder",
+        "LobbyProducts": { "$path": "src/Lobby/LobbyProducts.server.lua" },
         "LobbyServer": {
           "$path": "src/Lobby/LobbyServer.server.lua"
         },
@@ -81,6 +88,7 @@
         "$className": "StarterPlayerScripts",
         "Lobby": {
           "$className": "Folder",
+          "StarterOffer": { "$path": "src/Lobby/StarterOffer.client.lua" },
           "DailyRewardsUI": {
             "$path": "src/Lobby/DailyRewardsUI.client.lua"
           },

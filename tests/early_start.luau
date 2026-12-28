@@ -252,7 +252,7 @@ local function shot(phase, t, record)
 			face = phase == "walk" and "Tired" or phase == "talk" and "Happy" or (out > .3 and "Happy" or "Focused") }
 		for p, c in w do f.C[p.Name] = { c:GetComponents() } end
 		for _, p in case:GetChildren() do
-			table.insert(f.case, { cf = { p.CFrame:GetComponents() }, size = { p.Size.X, p.Size.Y, p.Size.Z }, color = { p.Color.R, p.Color.G, p.Color.B }, shape = p.Shape.Name })
+			table.insert(f.case, { cf = { p.CFrame:GetComponents() }, size = { p.Size.X, p.Size.Y, p.Size.Z }, color = { p.Color.R, p.Color.G, p.Color.B }, shape = p.Shape.Name, metal = p.Material == R.Enum.Material.Metal })
 		end
 		table.insert(frames, f)
 	end
