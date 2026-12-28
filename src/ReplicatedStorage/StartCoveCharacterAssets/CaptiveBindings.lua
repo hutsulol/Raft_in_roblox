@@ -197,8 +197,10 @@ function Binding:follow()
 		end
 	end
 	-- Centre and tilt measured on the imported cuffs, ignoring the chain links.
-	local left = c["Left Arm"].CFrame * CFrame.new(-0.093,-0.253,0.043) * CFrame.Angles(0,0,-0.16)
-	local right = c["Right Arm"].CFrame * CFrame.new(0.093,-0.253,0.043) * CFrame.Angles(0,0,0.16)
+	-- The new captive (CoveCrew) has plain R6 arms: straight cuffs just above the hands.
+	local plain = c:FindFirstChild("Skin_LeftArm") ~= nil
+	local left = c["Left Arm"].CFrame * (if plain then CFrame.new(0,-0.42,0) else CFrame.new(-0.093,-0.253,0.043) * CFrame.Angles(0,0,-0.16))
+	local right = c["Right Arm"].CFrame * (if plain then CFrame.new(0,-0.42,0) else CFrame.new(0.093,-0.253,0.043) * CFrame.Angles(0,0,0.16))
 	self.left:PivotTo(left)
 	self.right:PivotTo(right)
 	for i,cord in self.ties do
@@ -216,7 +218,7 @@ function Binding:follow()
 		cord.CFrame = basis
 		if i == 2 then self.knot:PivotTo(basis) end
 	end
-	self.boots:PivotTo(span(c["Left Leg"],c["Right Leg"],V(0.27,-0.51,0),V(0.07,-0.51,0)))
+	self.boots:PivotTo(span(c["Left Leg"],c["Right Leg"],if plain then V(0,-0.4,0) else V(0.27,-0.51,0),if plain then V(0,-0.4,0) else V(0.07,-0.51,0)))
 end
 
 -- Keep the fitted windings visible from the first frame, even when building

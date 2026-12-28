@@ -15,6 +15,7 @@ local Scene = require(ReplicatedStorage:WaitForChild("StartCoveCaptiveScene"))
 local Assets = ReplicatedStorage:WaitForChild("StartCoveCharacterAssets")
 local PirateFace = require(Assets:WaitForChild("PirateFace"))
 local PrisonerFace = require(Assets:WaitForChild("PrisonerFace"))
+local CoveCrew = require(ReplicatedStorage:WaitForChild("CoveCrew"))
 local RadioScene = require(ReplicatedStorage:WaitForChild("PoisonCoveRadioScene"))
 local RaidWatch = require(ReplicatedStorage:WaitForChild("RaidWatch"))
 
@@ -72,6 +73,7 @@ local function frameData()
 		throat = scene.fit.throatPoint, impact = scene.fit.kickPoint,
 		strike = strike,
 		anchor = scene.anchor,
+		wide = scene.pirate.skin, -- новая модель пирата шире, в треуголке
 	}
 end
 
@@ -97,6 +99,8 @@ end
 local function struggle(f, a)
 	local e = smooth(a)
 	local focus = f.anchor * V(-0.06, 1.77 + e*0.28, -1.64)
+	-- Прежняя точка попадает внутрь новой модели пирата: снимаем сбоку.
+	if f.wide then return f.anchor * V(-5.4 + e*0.5, 3.4 - e*0.3, -1.0 - e*0.5), focus + V(0, 0.7, 0), 44 end
 	return f.anchor * V(-1.28 - e*0.44, 5.85 - e*0.42, -3.48 + e*0.32), focus, 48
 end
 local function bladeRise(f, a)
@@ -404,8 +408,13 @@ local function bindIsland(model)
 	local pm, cm = folder:WaitForChild("Pirate_StationKeeper", 60), folder:WaitForChild("Captive_Prisoner", 60)
 	if not (pm and cm) then return end
 	for _, m in ipairs({ pm, cm }) do
-		for _, name in ipairs({ "HumanoidRootPart", "Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg", "FaceCarrier" }) do
+		for _, name in ipairs({ "HumanoidRootPart", "Torso", "Head", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
 			m:WaitForChild(name, 60)
+		end
+		-- у прежних моделей лицо на FaceCarrier, у новых — накладка FacePlate
+		for _ = 1, 600 do
+			if m:FindFirstChild("FaceCarrier") or (m:FindFirstChild("FacePlate") and m:FindFirstChild("Skin_Head")) then break end
+			task.wait(0.1)
 		end
 		for _ = 1, 600 do
 			local n = 0
@@ -427,9 +436,13 @@ local function bindIsland(model)
 
 	startedAt = model:GetAttribute("CaptiveSceneStartedAt")
 	scene = Scene.new(pm, cm, model)
+	local function actor(rig, m, role, old, emotion)
+		if CoveCrew.isNew(m) then return { rig = rig, face = CoveCrew.face(m, role) } end
+		return { rig = rig, face = old, gui = old.Face(m.Head, { Adornee = m.FaceCarrier, Emotion = emotion }) }
+	end
 	actors = {
-		{ rig = scene.pirate, face = PirateFace, gui = PirateFace.Face(pm.Head, { Adornee = pm.FaceCarrier, Emotion = "Focused" }) },
-		{ rig = scene.captive, face = PrisonerFace, gui = PrisonerFace.Face(cm.Head, { Adornee = cm.FaceCarrier, Emotion = "Sad" }) },
+		actor(scene.pirate, pm, "Pirate", PirateFace, "Focused"),
+		actor(scene.captive, cm, "Captive", PrisonerFace, "Sad"),
 	}
 	if kneeHit then kneeHit:Destroy() end
 	kneeHit = Instance.new("Sound")

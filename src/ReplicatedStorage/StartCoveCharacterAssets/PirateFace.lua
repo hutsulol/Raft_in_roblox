@@ -45,7 +45,7 @@ local profiles={
  Dead={0,6,-6,9,52},
 }
 M.Expressions={"Worried","Calm","Hopeful","Relieved","Happy","Fear","Focused","Effort","Sad","Tired","Sleep","Surprised","Dead"}
-local aliases={Idle="Calm",CaptiveIdle="Worried",Freed="Relieved",Talk="Hopeful",Walk="Calm",Run="Focused",WorkSort="Focused",Lift="Effort",CarryWalk="Effort",Place="Focused",WorkLever="Effort",Angry="Effort",Sleeping="Sleep",Confident="Calm"}
+local aliases={Pain="Effort",Idle="Calm",CaptiveIdle="Worried",Freed="Relieved",Talk="Hopeful",Walk="Calm",Run="Focused",WorkSort="Focused",Lift="Effort",CarryWalk="Effort",Place="Focused",WorkLever="Effort",Angry="Effort",Sleeping="Sleep",Confident="Calm"}
 M.ClipExpression={CaptiveIdle="Worried",Fear="Fear",Freed="Relieved",Idle="Calm",Talk="Hopeful",Walk="Calm",Run="Focused",WorkSort="Focused",Lift="Effort",CarryWalk="Effort",Place="Focused",WorkLever="Effort"}
 function M.Evaluate(emotion,t,talking)
  emotion=aliases[emotion] or emotion
