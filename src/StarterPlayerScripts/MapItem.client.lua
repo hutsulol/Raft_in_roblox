@@ -51,6 +51,7 @@ local KEY        = Enum.KeyCode.M
 -- ⚠️ ДЕНЬ ОТКРЫТИЯ. Пока тестируем — карта доступна сразу. Чтобы выдавать её с
 -- пятого дня, поставь 5 (и OPEN_FROM_DAY = 5 в MapButton.client.lua).
 local REQUIRE_DAY = nil
+local Early = require(game:GetService("ReplicatedStorage"):WaitForChild("EarlyStart"))   -- карту открывает освобождённый
 
 local OPEN_TIME  = 0.53   -- поднимает (длительность MapOpen)
 local CLOSE_TIME = 0.67   -- опускает (MapClose)
@@ -321,6 +322,7 @@ end
 -- вовсе (или наоборот). Точка входа теперь одна и делает обе вещи.
 local function toggle()
 	if REQUIRE_DAY and dayNow() < REQUIRE_DAY then return end
+	if Early.ENABLED and workspace:GetAttribute(Early.MAP_ATTR) ~= true then return end
 	local menuOpen = (typeof(_G.MapMenuIsOpen) == "function") and _G.MapMenuIsOpen() or false
 	if holding or menuOpen then
 		putAway()

@@ -387,6 +387,22 @@ addQuest({
 -- Все четыре — по событию (gated): квест ставит на трекер сам сюжет, у всех
 -- игроков на плоту сразу. Цели общие (shared): сделал один — засчитано всем.
 
+-- Первая постройка на монеты с пресса (EarlyStart): открывает сервер после
+-- «Первого дерева». Сеть покупают на табличке у пресса.
+addQuest({
+	id    = "early_first_building",
+	kind  = "story",
+	title = "Первая постройка",
+	body  = "Пресс на корме превращает хлам в монеты. Накопи на ловчую сеть.",
+	icon  = "rbxassetid://93617165412571",
+	objectives = {
+		{ eventType = "bought:EarlyNet", goal = 1, label = "Купи сеть у пресса", shared = true },
+	},
+	reward = { kind = "resource", name = "Plank", count = 6, icon = "rbxassetid://118108820731466" },
+	permanent = true,
+	gated = true,
+})
+
 -- Подарок торговца на 3-й день: поставить рыбацкое место
 addQuest({
 	id    = "story_fishing_place",

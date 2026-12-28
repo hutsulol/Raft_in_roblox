@@ -1042,8 +1042,11 @@ local function placeWithVelocityPreserved(raft, doPlace)
 	end)
 end
 
-placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
+-- игрок, которому прямо сейчас ставит клетку сам сервер (EarlyStart): без молотка и ресурсов
+local paidBuild = nil
+local function onPlaceBlock(player, buildType, ...)
 	if type(buildType) ~= "string" then return end
+	local paid = paidBuild == player
 
 	local char = player.Character
 	if not char or not char:FindFirstChild("HumanoidRootPart") then return end
@@ -1052,17 +1055,17 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 	if not raft or not raft.PrimaryPart then return end
 
 	local tool = char:FindFirstChildWhichIsA("Tool")
-	if not tool then return end
+	if not tool and not paid then return end
 
 	-- Anchor placement uses the Anchor_part tool (crafted at the
 	-- workbench). Every other buildType is hammer-driven.
 	-- ⚠️ Якорь принимаем под ОБОИМИ именами: рецепт теперь выдаёт Raft_anchor,
 	-- но у игрока в рюкзаке мог остаться старый Anchor_part с прошлой сессии.
 	local requiredTool = (buildType == "anchor")
-		and ((tool.Name == "Raft_anchor") and "Raft_anchor" or "Anchor_part")
+		and ((tool and tool.Name == "Raft_anchor") and "Raft_anchor" or "Anchor_part")
 		or (buildType == "dock3") and "Boat_3x"
 		or "Hammer"
-	if tool.Name ~= requiredTool then return end
+	if not paid and tool.Name ~= requiredTool then return end
 
 	local inv = _G.GetInventory and _G.GetInventory(player) or {}
 	--[[ АДМИН СТРОИТ БЕСПЛАТНО. Флаг DevLogs ставит сервер (DevLogFlag: Studio,
@@ -1070,7 +1073,7 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 	     подделает. Вместо инвентаря подсовываем таблицу, где любого ресурса
 	     «бесконечно», а списание пишется в неё же и до настоящего рюкзака не
 	     доходит: все проверки и списания ниже работают без правок. ]]
-	if player:GetAttribute("DevLogs") == true then
+	if paid or player:GetAttribute("DevLogs") == true then
 		inv = setmetatable({}, { __index = function() return math.huge end })
 	end
 
@@ -1992,7 +1995,55 @@ placeBlockEvent.OnServerEvent:Connect(function(player, buildType, ...)
 	end
 
 	placeBlockEvent:FireClient(player, "placed")
-end)
+end
+placeBlockEvent.OnServerEvent:Connect(onPlaceBlock)
+
+--[[ КЛЕТКИ ВОКРУГ ПЛОТА ДЛЯ ВЫБОРА СВЕРХУ (EarlyStart).
+     cells: { gx, gz, pos = место центра относительно PrimaryPart }.
+     Занятые другими правилами клетки (вода рыбака, яхта) сюда не попадают. ]]
+_G.RaftFreeCells = function()
+	local raft = getRaft()
+	if not raft or not raft.PrimaryPart then return {}, {} end
+	local offsets = getFloorOffsets(raft)
+	local rest = raft.PrimaryPart:GetAttribute("RestCFrame") or raft.PrimaryPart.CFrame
+	local flat = CFrame.Angles(0, raft.PrimaryPart:GetAttribute("RestYaw") or 0, 0)
+	local px, pz = getGridPhase(raft, GRID_SIZE)
+	local y = deckCenterRestY(raft)
+	local free, seen = {}, {}
+	for _, o in offsets do
+		for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local gx, gz = o.x + d[1], o.z + d[2]
+			local key = gx .. ":" .. gz
+			if not seen[key] and not isFloorOccupied(offsets, gx, gz) then
+				seen[key] = true
+				local pos = rest:VectorToObjectSpace(flat:VectorToWorldSpace(Vector3.new(gx * GRID_SIZE + px + FLOOR_FINE_X, 0, gz * GRID_SIZE + pz + FLOOR_FINE_Z)) + Vector3.new(0, y, 0))
+				local world = raft.PrimaryPart.CFrame:PointToWorldSpace(pos)
+				local busy = (typeof(_G.FishingFrontReserved) == "function" and _G.FishingFrontReserved(world))
+					or (typeof(_G.MerchantYachtBlocks) == "function" and _G.MerchantYachtBlocks(world))
+				if not busy then table.insert(free, { gx = gx, gz = gz, pos = pos }) end
+			end
+		end
+	end
+	return free, offsets
+end
+
+-- Поставить клетку пола ("raft") или сеть ("net") без молотка и ресурсов.
+-- Возвращает поставленную клетку или nil.
+_G.BuildRaftCell = function(player, kind, gx, gz)
+	local raft = getRaft()
+	if not raft or (kind ~= "raft" and kind ~= "net") then return nil end
+	local before = {}
+	for _, c in raft:GetChildren() do before[c] = true end
+	paidBuild = player
+	local ok, err = pcall(onPlaceBlock, player, kind, gx, gz)
+	paidBuild = nil
+	if not ok then warn("[Стройка] клетка по заказу сервера: " .. tostring(err)) end
+	for _, c in raft:GetChildren() do
+		if not before[c] and c:GetAttribute("GridX") == gx and c:GetAttribute("GridZ") == gz then return c end
+	end
+	return nil
+end
+
 -- ПОДБОР ОТВАЛИВШИХСЯ ДОСОК. Одна из стартовых досок лежала не ВНУТРИ модели Raft,
 -- а рядом в Workspace. Приваренная — плавает вместе с плотом и на вид ничем не
 -- отличается, — но ни один обход плота её не видел: клетка считалась ПУСТОЙ (в неё

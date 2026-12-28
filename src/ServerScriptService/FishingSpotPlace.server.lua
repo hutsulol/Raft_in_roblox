@@ -98,6 +98,28 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, hit, quarter)
 		:format(LOG, player.Name, quarter, base and base.CFrame.UpVector.Y or -9))
 end)
 
+-- Станция на готовую клетку без тула (EarlyStart): сама разворачивается к воде.
+_G.PlaceFishingSpot = function(player, tile)
+	local raft = workspace:FindFirstChild("Raft")
+	local tpl = AssetFind.find(G.NAME)
+	if not (raft and raft.PrimaryPart and tile and tpl) then return nil end
+	local model = tpl:Clone()
+	model.Name = G.NAME
+	for i = 0, 3 do
+		local quarter = (G.DEFAULT_QUARTER + i) % 4
+		local front = G.pose(model, raft, tile, quarter)
+		if front and not G.frontProblem(raft, front, { model }) then
+			model.Parent = raft
+			weldToRaft(model, raft)
+			if typeof(_G.OnQuestEvent) == "function" then pcall(_G.OnQuestEvent, player, "placed:FishingSpot", 1) end
+			print(("%s станция освобождённого встала (четверть %d)"):format(LOG, quarter))
+			return model
+		end
+	end
+	model:Destroy()
+	return nil
+end
+
 --[[ ДАТЧИК «ПЛОТ СТОИТ». После установки станции плот перестал плыть, а
      причина в шаблоне не нашлась (всё без коллизии и без массы). Если плот
      стоит, хотя его не держат ни якорь, ни посадка, ни рейс, — раз в 10 с

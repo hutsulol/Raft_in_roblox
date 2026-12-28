@@ -33,6 +33,9 @@ local Lighting = game:GetService("Lighting")
 local D = require(ReplicatedStorage:WaitForChild("SurvivorDefs"))
 local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 local Plan = require(script.Parent:WaitForChild("QuestPlan"))
+--[[ НОВОЕ НАЧАЛО (EarlyStart): торговец не приплывает. Рыбацкое место приносит
+     освобождённый с острова, а ферма и таверна продаются на табличке у пресса. ]]
+local Early = require(ReplicatedStorage:WaitForChild("EarlyStart"))
 local LOG = "[Сюжет торговца]"
 
 local FIRST_DAY = 3          -- первый визит
@@ -392,6 +395,27 @@ local function resumeStage(p)
 end
 
 _G.MerchantStoryExport = function() return table.clone(st) end
+
+-- Для EarlyStart: общий этап и запись нового начала (st.early едет в сейв плота).
+_G.MerchantStoryState = function() return st, loaded end
+_G.MerchantStorySettled = function()
+	if st.stage ~= "intro" then return end
+	st.stage = "farm"; st.nextDay = day()
+	workspace:SetAttribute(HammerTabs.BUILDINGS, true)
+	everyone(gateTeam)
+end
+-- товар этапа с таблички: проверка и выдача те же, что были в лавке
+_G.MerchantStoryBuy = function(player, kind, pay)
+	local o = kind == visitKind() and OFFERS[kind]
+	if not o then return false, "Пока недоступно" end
+	if typeof(_G.GetEmptySlotCount) == "function" and _G.GetEmptySlotCount(player) < (o.offer.slots or 1) then
+		return false, "Освободи место в панели инструментов"
+	end
+	if not pay() then return false, "Не хватает монет" end
+	o.offer.give(player)
+	task.spawn(_G.MerchantStoryOnBuy, player, o.offer)
+	return true
+end
 _G.MerchantStoryRestore = function(data)
 	if type(data) ~= "table" or type(data.stage) ~= "string" then return end
 	for k, v in pairs(data) do st[k] = v end
@@ -458,7 +482,7 @@ task.spawn(function()
 			local p = (t >= 6 and t < 18) and (t - 6) / 12 or nil
 			local kind = visitKind()
 			local wantVisit = (st.stage == "intro" or st.stage == "farm" or st.stage == "tavern") and kind ~= nil
-			if wantVisit and not present and day() >= st.nextDay and p and p >= VISIT_AT then
+			if wantVisit and not Early.ENABLED and not present and day() >= st.nextDay and p and p >= VISIT_AT then
 				local ok, why = _G.MerchantArrive(kind == "fishing" and STAY_GIFT or STAY_SALE)
 				print(("%s день %d: торговец с «%s» → %s"):format(LOG, day(), kind, ok and "плывёт" or ("нет: " .. tostring(why))))
 				if ok then wasPresent = true else st.nextDay = day() + 1 end

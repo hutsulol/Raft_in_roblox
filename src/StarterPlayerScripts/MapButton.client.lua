@@ -124,7 +124,9 @@ button.MouseEnter:Connect(function() Hud.dockHover(button, 1.05) end)
 button.MouseLeave:Connect(function() Hud.dockHover(button, 1) end)
 
 -- ── состояние по дню ──
-local unlocked = true
+-- карту островов открывает освобождённый (EarlyStart)
+local Early = require(ReplicatedStorage:WaitForChild("EarlyStart"))
+local unlocked = not Early.ENABLED
 
 local function currentDay()
 	local dc = ReplicatedStorage:FindFirstChild("DayCount")
@@ -132,7 +134,7 @@ local function currentDay()
 end
 
 local function refresh()
-	unlocked = currentDay() >= OPEN_FROM_DAY
+	unlocked = currentDay() >= OPEN_FROM_DAY and (not Early.ENABLED or workspace:GetAttribute(Early.MAP_ATTR) == true)
 	button.Image = unlocked and ICON_OPEN or ICON_LOCKED
 	-- закрытая приглушена: видно, что она есть, но ещё не работает
 	button.ImageTransparency = unlocked and 0 or 0.25
@@ -143,6 +145,7 @@ task.spawn(function()
 	local dc = ReplicatedStorage:WaitForChild("DayCount", 30)
 	refresh()
 	if dc then dc.Changed:Connect(refresh) end
+	workspace:GetAttributeChangedSignal(Early.MAP_ATTR):Connect(refresh)
 end)
 refresh()
 

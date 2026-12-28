@@ -142,6 +142,10 @@ _G.SurvivorWorkerTemplate = function(defId)
 			d:Destroy()
 		end
 	end
+	for _, name in ipairs(def and def.dropParts or {}) do
+		local p = m:FindFirstChild(name, true)
+		if p then p:Destroy() end
+	end
 	-- ⚠️ корень Cold Cap заякорен под демо-аниматор; работника двигает команда
 	local root = m:FindFirstChild("HumanoidRootPart")
 	if root and def and def.hdFace then root.Anchored = false end
@@ -413,7 +417,7 @@ end
 
 -- ═══════════ действия ═══════════
 local busy = {}
-rf.OnServerInvoke = function(player, action, a1, a2)
+local function act(player, action, a1, a2)
 	if action == "state" then return publicState(player) end
 	if not player:GetAttribute("RaftSaveApplied") then return { ok = false, why = "Сохранение не загружено" } end
 	if busy[player] then return { ok = false, why = "Подожди секунду" } end
@@ -485,6 +489,21 @@ rf.OnServerInvoke = function(player, action, a1, a2)
 	result.state = publicState(player)
 	return result
 end
+rf.OnServerInvoke = act
+
+-- Поставить жителя на станцию без окна «Команда» (EarlyStart: он сам её привёз).
+_G.SurvivorAssignTo = function(player, defId, hut)
+	local uid, id
+	for _, s in ipairs(crews[player] and crews[player].list or {}) do
+		if s.def == defId then uid = s.uid end
+	end
+	for _, b in ipairs(scanBuildings()) do
+		if b.hut == hut then id = b.id end
+	end
+	if not (uid and id) then return false, uid and "станции нет в списке" or "жителя нет в команде" end
+	local res = act(player, "assign", uid, id)
+	return res.ok == true, res.why
+end
 
 -- есть ли этот житель в команде (таверна не выдаёт того, кто уже есть)
 _G.SurvivorOwned = function(player, defId)
@@ -511,7 +530,7 @@ _G.GrantSurvivor = function(player, defId, silent)
 	changed:FireClient(player)
 	if not silent then unlocked:FireClient(player, defId) end
 	-- капитан навсегда на аккаунте (PirateProgression → PirateProgress_v1.captains)
-	if typeof(_G.SaveCaptain) == "function" then _G.SaveCaptain(player, defId) end
+	if typeof(_G.SaveCaptain) == "function" and not D.CATALOG[defId].story then _G.SaveCaptain(player, defId) end
 	-- отметка «в этом забеге уже выдан»: уволил — при перезаходе не вернётся
 	crew.daily = crew.daily or {}
 	crew.daily[defId] = true
@@ -531,7 +550,7 @@ _G.SyncAccountCaptains = function(player, owned)
 	crew.daily = crew.daily or {}
 	for _, s in ipairs(crew.list) do
 		crew.daily[s.def] = true
-		if not owned[s.def] and typeof(_G.SaveCaptain) == "function" then _G.SaveCaptain(player, s.def) end
+		if not owned[s.def] and not D.CATALOG[s.def].story and typeof(_G.SaveCaptain) == "function" then _G.SaveCaptain(player, s.def) end
 	end
 	for defId in pairs(owned) do
 		if D.CATALOG[defId] and not crew.daily[defId] then

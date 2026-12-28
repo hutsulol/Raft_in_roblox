@@ -58,6 +58,24 @@ D.CATALOG = {
 			{ sign = "$", value = "+25%", label = "Выручка за рыбу", type = "На работе", key = "fishIncome", amount = 0.25 },
 		},
 	},
+	--[[ ОСВОБОЖДЁННЫЙ — пленный с ядовитого острова: приходит на плот с чемоданом
+	     и сам ставит рыбацкое место (EarlyStart). Модель — MarineModels.Captive.
+	     story: он часть забега, на аккаунт навсегда не записывается. ]]
+	captive = {
+		name = "Освобождённый",
+		level = 1,
+		stars = 2,
+		head = "",
+		hp = 100,
+		salary = 10,
+		story = true,
+		model = { "@RS", "MarineModels", "Captive" },
+		dropParts = { "Shackle_L", "Shackle_R" },
+		faceTextures = true,
+		bonuses = {
+			{ sign = "$", value = "+10%", label = "Выручка за рыбу", type = "На работе", key = "fishIncome", amount = 0.1 },
+		},
+	},
 	--[[ ПИРАТ — из таверны (IslandHallConfig.RESIDENTS) или кнопкой в настройках.
 	     Модель — ReplicatedStorage.SurvivorPirate (обычный R6, хендофф
 	     Pirate_Animations_V2: шляпа, одежда, ремень, кушак). Мимика — общая
