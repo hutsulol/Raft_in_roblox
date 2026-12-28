@@ -14,4 +14,12 @@ local m,fire=node("x",{FaceTextures=true}),nil local hum={Health=100,HealthChang
 Crew.wire(m,hum,"Angry") assert(m.attr.FaceEmotion=="Angry") Crew.mood(m,"Rage") assert(m.attr.FaceEmotion=="Rage")
 hum.Health=80 fire(80) assert(m.attr.FaceEmotion=="Hit") Crew.mood(m,"Angry") assert(m.attr.FaceEmotion=="Hit","боль перебита") task.wait(.6) assert(m.attr.FaceEmotion=="Angry")
 hum.Health=0 fire(0) Crew.mood(m,"Rage") task.wait(.6) assert(m.attr.FaceEmotion=="Dead") Crew.wire(node("y"),hum,"Angry")
+-- Подключение может запоздать до смерти. Повторный запуск плавания не добавляет подписку.
+local late = node("late", {FaceTextures=true})
+Crew.wire(late, hum, "Angry")
+assert(late.attr.FaceEmotion == "Dead", "умер до подключения мимики")
+local live, connections = node("live", {FaceTextures=true}), 0
+local h = {Health=100, HealthChanged={Connect=function() connections += 1 end}}
+for _ = 1, 10 do Crew.wire(live, h, "Angry") end
+assert(connections == 1 and live.attr.FaceEmotion == "Angry")
 print("marine_crew: OK")

@@ -178,4 +178,48 @@ for i = 1, 100 do
 end
 assert(shots > 6 and pause >= Tactics.T.reload - .01)
 
+-- Двое за стеной помнят цель, но не должны запирать выстрел третьего.
+local openField = { tactics = Tactics, random = math.random,
+	los = function(a) return not a.blind end, safe = function() return true end }
+local errors = {}
+for _, ranged in {true, false} do
+	local squad3 = {pirate("A", -6, 12, ranged), pirate("B", 6, 12, ranged), pirate("C", 0, 30, ranged)}
+	local enemy = player(0, 0)
+	for i = 1, 2 do
+		local a = squad3[i]
+		a.blind, a.seen, a.pressing = true, {x=0, y=3, z=0, t=1, id=1}, true
+	end
+	squad3[3].lastShot = 1
+	Brain.step(openField, 2, squad3, {enemy}, {}, C)
+	if ranged and not squad3[3].order.fire then table.insert(errors, "заняты места стрелков") end
+	if not ranged and not squad3[3].pressing then table.insert(errors, "заняты места сабель") end
+end
+
+-- Стрелки вне дальности и со своим на линии не должны занимать оба места.
+local far = {pirate("A", -40, 80, true), pirate("B", 40, 80, true), pirate("C", 0, 30, true)}
+far[3].lastShot = 1
+Brain.step(openField, 2, far, {player(0, 0)}, {}, C)
+if not far[3].order.fire then table.insert(errors, "места заняты стрелками вне дальности") end
+for _, sign in {-1, 1} do
+	local ally = pirate("Свой", sign * 10, 10)
+	ally.disabled = true
+	table.insert(far, ally)
+end
+far[1].x, far[1].z, far[2].x, far[2].z = -30, 30, 30, 30
+Brain.step(openField, 4, far, {player(0, 0)}, {}, C)
+if not far[3].order.fire then table.insert(errors, "места заняты стрелками за спинами своих") end
+
+-- Два лагеря в одном отряде: приказ освободить круг не должен меняться каждый такт.
+local pair = {player(-30, 0), player(30, 0)}
+pair[2].id = 2
+local squad4 = {pirate("Powder", -30, 4), pirate("Powder", 30, 4)}
+local calls = 0
+for i = 1, 75 do
+	Brain.step(openField, i * C.tick, squad4, pair, {}, C)
+	for _, s in squad4 do if s.order.say == "bomb" then calls += 1 end end
+end
+if calls > 2 then table.insert(errors, "крики о бомбе без броска: " .. calls) end
+Brain.step(openField, 40, squad4, {}, {}, C)
+if next(squad4[1].squad.marks) then table.insert(errors, "остались метки ушедших игроков") end
+assert(#errors == 0, table.concat(errors, ", "))
 print("тактика отряда: OK")

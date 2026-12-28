@@ -179,15 +179,6 @@ local function eachNpc(fn)
 	for _, island in ipairs(Workspace:GetChildren()) do
 		if island:IsA("Model") and island:GetAttribute("CrewAnim") then
 			fn(island)
-		elseif island:IsA("Model") and island:FindFirstChild("Rebels") then
-			-- ⚠️ ЭКИПАЖ ПОСТРОЙКИ, А НЕ ОСТРОВА.
-			-- Рабочие нефтевышки живут в папке Rebels внутри самой станции, и
-			-- обход «только острова + одиночки в Workspace» их не находил —
-			-- отсюда и «анимаций нет». Папка та же, поэтому проверяем её у
-			-- любой модели в мире, а не только у островов.
-			for _, npc in ipairs(island.Rebels:GetChildren()) do
-				if npc:IsA("Model") then fn(npc) end
-			end
 		elseif Defs.isCrewIsland(island) then
 			-- Rebels — те, кто занял остров после зачистки: анимируются тем же
 			-- механизмом, что и гарнизон, просто клипы у них свои (Rebel*)
@@ -228,18 +219,20 @@ RunService.RenderStepped:Connect(function(dt)
 		local onceT = npc:GetAttribute("ClipOnceT")
 		if once and onceT and onceT ~= p.lastOnceT then
 			p.lastOnceT = onceT
-			p:once(once)
+			p:once(once, math.max(0, Workspace:GetServerTimeNow() - onceT))
 		end
 
 		-- НАЛОЖЕНИЕ: удар на бегу. Клип кладётся только на руку, поэтому бег под
 		-- ним продолжается — пират не встаёт столбом ради взмаха.
 		local ov = npc:GetAttribute("ClipOverlay")
 		local ovT = npc:GetAttribute("ClipOverlayT")
-		if ov and ovT and ovT ~= p.lastOverlayT and p.overlay then
+		if not ov and p.ovClip then
+			p.ovClip, p.ovJoints = nil, nil
+		elseif ov and ovT and ovT ~= p.lastOverlayT and p.overlay then
 			p.lastOverlayT = ovT
 			local both = ov:match("^Reload") or ov:match("^Signal") or ov:match("^Shout")
 				or ov:match("^Hit") or ov:match("^Taunt")
-			p:overlay(ov, both and UPPER or ARM_ONLY)
+			p:overlay(ov, both and UPPER or ARM_ONLY, math.max(0, Workspace:GetServerTimeNow() - ovT))
 		end
 		local sayAt = npc:GetAttribute("SayAt")
 		if sayAt and sayAt ~= p.lastSay then
@@ -250,7 +243,7 @@ RunService.RenderStepped:Connect(function(dt)
 
 		local loopName = npc:GetAttribute("Clip")
 		if loopName then
-			if p.setState then p:setState(loopName) else p:play(loopName) end
+			if p.setState then p:setState(loopName) else p:play(loopName, npc:GetAttribute("ClipT")) end
 		end
 
 		p:step(dt)
@@ -262,7 +255,7 @@ task.spawn(function()
 	while true do
 		task.wait(5)
 		for model in pairs(players) do
-			if not model.Parent then players[model] = nil end
+			if not model:IsDescendantOf(Workspace) then players[model] = nil end
 		end
 	end
 end)

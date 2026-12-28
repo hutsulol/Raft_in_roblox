@@ -857,7 +857,9 @@ function Pirate:die()
 	local bar = self.model:FindFirstChild("PirateHP", true)
 	if bar then bar:Destroy() end
 
-	if _G.SpawnPirateCoins and best then _G.SpawnPirateCoins(pos, best, self.boat.spec.drop) end
+	-- монеты тому, кто добил; ближайшему только если автора нет
+	local owner = Players:GetPlayerByUserId(tonumber(self.model:GetAttribute("LastHitBy")) or 0) or best
+	if _G.SpawnPirateCoins and owner then _G.SpawnPirateCoins(pos, owner, self.boat.spec.drop) end
 	Debris:AddItem(self.model, 6)
 	dbg(("пост %s убит"):format(self.post.name))
 end
@@ -1272,7 +1274,6 @@ function Boat:witnessHit(victim)
 	c.lastShot = now
 	local id = victim.model:GetAttribute("LastHitBy")
 	if not id then return end
-	victim.model:SetAttribute("LastHitBy", nil)
 	if now < (c.shoutUntil or 0) or self:aliveCrew() == 0 then return end
 	local player = Players:GetPlayerByUserId(id)
 	local char = player and player.Character

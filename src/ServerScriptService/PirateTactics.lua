@@ -78,10 +78,13 @@ end
 
 -- Где игрока видели и давно ли он не двигался. Считаем только увиденное.
 local function watch(q, crew, now)
+	for id, mark in q.marks do
+		if now - mark.last > 8 then q.marks[id] = nil end
+	end
 	for _, s in crew do
 		for _, p in s.visible do
 			local m = q.marks[p.id]
-			if not m or now - m.last > 8 or flat(m, p) > T.campSpan then
+			if not m or flat(m, p) > T.campSpan then
 				q.marks[p.id] = { x = p.x, z = p.z, since = now, last = now }
 			else
 				m.last = now
@@ -115,6 +118,7 @@ function Tactics.plan(env, now, crew)
 		groups[id] = groups[id] or {}
 		table.insert(groups[id], s)
 	end
+	if q.clear and (now > q.clear.untilT or not groups[q.clear.id]) then q.clear = nil end
 	if #fighting == 0 then
 		q.full, q.broken, q.rally = 0, nil, nil
 		return
@@ -146,11 +150,11 @@ function Tactics.plan(env, now, crew)
 		local swords, guns = {}, {}
 		for _, s in group do table.insert(s.ranged and guns or swords, s) end
 		table.sort(swords, function(a, b)
+			if (a.target == nil) ~= (b.target == nil) then return a.target ~= nil end
 			return flat(a, spot) - (a.pressing and 6 or 0) < flat(b, spot) - (b.pressing and 6 or 0)
 		end)
 		-- перед броском свои отходят из круга и ждут взрыва
-		if q.clear and (now > q.clear.untilT or q.clear.id ~= id and not groups[q.clear.id]) then q.clear = nil end
-		if open and q.clear and not q.clear.thrown then q.clear = nil end      -- окно важнее бомбы
+		if open and q.clear and q.clear.id == id and not q.clear.thrown then q.clear = nil end
 		local clear = q.clear and q.clear.id == id
 		for i, s in swords do
 			s.pressing = not clear and i <= (open and T.rush or T.press)
@@ -158,7 +162,11 @@ function Tactics.plan(env, now, crew)
 			s.slot = clear and i or i - T.press
 		end
 		-- Стрелки меняются: первым бьёт тот, кто дольше молчал.
-		table.sort(guns, function(a, b) return (a.lastShot or 0) < (b.lastShot or 0) end)
+		table.sort(guns, function(a, b)
+			if a.canFire ~= b.canFire then return a.canFire end
+			if (a.target == nil) ~= (b.target == nil) then return a.target ~= nil end
+			return (a.lastShot or 0) < (b.lastShot or 0)
+		end)
 		for i, s in guns do
 			s.role = i <= T.guns and "gun" or "angle"
 			s.slot = i - T.guns
@@ -171,7 +179,7 @@ function Tactics.plan(env, now, crew)
 				say(group[1], now, "flank")
 			end
 		end
-		if camped and not open and now >= (q.bombAt or 0) then
+		if camped and not open and (not q.clear or clear) and now >= (q.bombAt or 0) then
 			local thrower, near
 			for _, s in group do
 				local d = flat(s, spot)

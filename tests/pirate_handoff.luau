@@ -34,9 +34,9 @@ local function model()
 	return m, hum
 end
 
-local coins, cases, kills = {}, 0, 0
+local coins, owners, cases, kills = {}, {}, 0, 0
 local api = {
-	SpawnPirateCoins = function(_, _, amount) table.insert(coins, amount) end,
+	SpawnPirateCoins = function(_, owner, amount) table.insert(coins, amount) table.insert(owners, owner.id) end,
 	SpawnAmmoCase = function(cf, mode)
 		assert(mode == "sea" and cf.Position == r.Vector3.yAxis)
 		cases += 1
@@ -52,7 +52,8 @@ local env = {
 	Pirate = Pirate, Workspace = world, task = { defer = noop }, dbg = noop,
 	typeof = function(v) return if type(v) == "table" and v.Humanoid then "Instance" else typeof(v) end,
 	game = { GetService = function() return { AddItem = noop } end },
-	nearestPlayer = function() return {} end, warnOnce = noop,
+	nearestPlayer = function() return { id = "рядом" } end,
+	Players = { GetPlayerByUserId = function(_, id) return if id == 7 then { id = "добил" } else nil end }, warnOnce = noop,
 	PIRATE_HP = 100, HarpoonFlight = { KILL_UNDER = 500 },
 }
 local ensure, wire = luau.load(
@@ -77,11 +78,13 @@ for _, landed in { false, true } do
 		wire(guard, hum, hum.RootPart, 2)
 	end
 	assert(hum.Health == 37 and hum.MaxHealth == 144)
+	if landed then guard:SetAttribute("LastHitBy", 7) end
 	hum.Health = 0
 	hum.HealthChanged.fire(0)
 	hum.Died.fire()
 end
 assert(kills == 2 and #coins == 2 and coins[1] == 3 and coins[2] == 3 and cases == 0)
+assert(owners[1] == "рядом" and owners[2] == "добил")
 
 for _, retreat in { false, true } do
 	local swimmer, hum = model()

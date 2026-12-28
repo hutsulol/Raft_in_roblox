@@ -273,7 +273,8 @@ local function wireDeath(pirate, hum, hrp, drop)
 		if pirate:GetAttribute("Retreat") then pirate:Destroy() return end
 		if _G.NightSummary then _G.NightSummary:kill(pirate) end
 		local pos = hrp.Position
-		local plr = nearestPlayer(pos)
+		-- монеты тому, кто добил; ближайшему только если автора нет
+		local plr = Players:GetPlayerByUserId(tonumber(pirate:GetAttribute("LastHitBy")) or 0) or nearestPlayer(pos)
 		-- fling away from the attacker (damage from the front → gibs fly backward)
 		local away = Vector3.new(math.random(-10, 10) / 10, 0, math.random(-10, 10) / 10)
 		local php = plr and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")

@@ -276,7 +276,7 @@ local function transition(from, to)
 	local list = {}
 	for _, motor in motors do
 		table.insert(list, { Name = motor, IsA = function(_, class) return class == "Motor6D" end,
-			Transform = CFrame.identity })
+			IsDescendantOf = function() return true end, Transform = CFrame.identity })
 	end
 	local actor = crew.attach({ Name = "Pirate", GetDescendants = function() return list end,
 		GetAttribute = function() end })

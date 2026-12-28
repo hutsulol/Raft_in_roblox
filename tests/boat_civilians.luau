@@ -125,7 +125,7 @@ local combat, flyBy = run("local M, burst, chips = {}, function() end, function(
 	.. section(raider, "local function hurt", "local function chips")
 	.. section(raider, "function M.bulletImpact", "function M.flood")
 	.. section(raider, "local function flyBy", "RS.Heartbeat:Connect") .. "return M, flyBy")
-local hitPerson = run("local creatorVal, HUMANOID_DAMAGE, dmgMult = { Value = Players:GetPlayerByUserId(42) }, 100, .2\n"
+local hitPerson = run("local shooterId, HUMANOID_DAMAGE, dmgMult = 42, 100, .2\n"
 	.. section(fs.readFile(server .. "ShipCombat.server.lua"), "local function hitPerson", "-- area blast")
 	.. "return hitPerson")
 local harpoon = run("local Flight = {KILL_UNDER=500}\n"
@@ -159,7 +159,7 @@ for _, id in {"Cargo", "Patrol", "RaiderL0"} do
 		hitPerson(c.hum, c.model)
 	end
 	assert(c.hum.Health == b.spec.hp-20 and shouts == before and not b.aggro)
-	assert(not c.model:GetAttribute("LastHitBy"))
+	assert(c.model:GetAttribute("LastHitBy") == 42)
 	assert(c.model:GetAttribute("FaceEmotion") == "Hit")
 	now = 6
 	b:updateCivilian(.5)

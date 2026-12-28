@@ -155,8 +155,9 @@ function CrewClips.attach(model: Instance)
 	local self = setmetatable({}, Player)
 	self.model = model
 	self.motors = {}
+	local descendants = model:GetDescendants()
 	for part, motorName in pairs(MOTOR_OF) do
-		for _, d in ipairs(model:GetDescendants()) do
+		for _, d in ipairs(descendants) do
 			if d:IsA("Motor6D") and d.Name == motorName then
 				self.motors[part] = d
 				break
@@ -177,7 +178,7 @@ function CrewClips.attach(model: Instance)
 		local found = 0
 		for _ in pairs(self.motors) do found += 1 end
 		local names = {}
-		for _, d in ipairs(model:GetDescendants()) do
+		for _, d in ipairs(descendants) do
 			if d:IsA("Motor6D") then table.insert(names, d.Name) end
 		end
 		if found < 6 then
@@ -192,23 +193,22 @@ function CrewClips.attach(model: Instance)
 	return self
 end
 
--- Зациклённая поза. Повтор того же имени ничего не сбрасывает — можно звать каждый кадр.
-function Player:play(name: string)
-	if self.loopName == name and not self.onceClip then return end
+-- Пловец передаёт и разовые удары через Clip. Новый ClipT перезапускает только их.
+function Player:play(name: string, startedAt: number?)
 	local clip = CLIPS[name]
-	if not clip then return end
-	self.loopName = name
+	if not clip or (self.loopName == name and (clip.loop or self.startedAt == startedAt)) then return end
+	self.loopName, self.startedAt = name, startedAt
 	if not self.onceClip then
 		self.clip, self.t, self.fade = clip, 0, FADE
 	end
 end
 
 -- Событие: доиграет и вернётся к текущему циклу.
-function Player:once(name: string)
+function Player:once(name: string, elapsed: number?)
 	local clip = CLIPS[name]
-	if not clip then return end
+	if not clip or (elapsed and elapsed >= clip.length) then return end
 	self.onceClip = clip
-	self.clip, self.t, self.fade = clip, 0, FADE * 0.5
+	self.clip, self.t, self.fade = clip, elapsed or 0, FADE * 0.5
 end
 
 -- ── НАЛОЖЕНИЕ КЛИПА НА ЧАСТЬ ТЕЛА ──
@@ -216,11 +216,11 @@ end
 -- на перечисленные суставы (обычно правая рука). Раньше атака подменяла позу
 -- целиком, и пират ради взмаха останавливался столбом.
 --   p:overlay("SabreSwing", { ["Right Arm"] = true })
-function Player:overlay(name: string, joints)
+function Player:overlay(name: string, joints, elapsed: number?)
 	local clip = CLIPS[name]
-	if not clip then return end
+	if not clip or (elapsed and elapsed >= clip.length) then return end
 	self.ovClip = clip
-	self.ovT = 0
+	self.ovT = elapsed or 0
 	self.ovJoints = joints
 end
 
@@ -228,18 +228,21 @@ function Player:overlayDone()
 	return self.ovClip == nil
 end
 
--- Суставы могли ПОЯВИТЬСЯ ПОЗЖЕ привязки: сервер строит их при спавне, а клиентский
--- attach() успевает раньше, чем Motor6D доедут по репликации. Кэш с пустым списком
--- раньше жил вечно — «0 из 6» оставалось навсегда. Теперь пустой список
--- перепроверяется раз в секунду, пока суставы не найдутся.
+-- При стриминге могут исчезнуть и вернуться отдельные суставы.
 function Player:rescan()
 	self.rescanT = (self.rescanT or 0)
 	if self.rescanT > 0 then return end
 	self.rescanT = 1
-	local found = 0
+	local found, descendants = 0, nil
 	for part, motorName in pairs(MOTOR_OF) do
+		local motor = self.motors[part]
+		if motor and not motor:IsDescendantOf(self.model) then
+			self.motors[part] = nil
+			if self.conv then self.conv[part] = nil end
+		end
 		if not self.motors[part] then
-			for _, d in ipairs(self.model:GetDescendants()) do
+			descendants = descendants or self.model:GetDescendants()
+			for _, d in ipairs(descendants) do
 				if d:IsA("Motor6D") and d.Name == motorName then
 					self.motors[part] = d
 					break
@@ -265,11 +268,8 @@ function Player:relax()
 end
 
 function Player:step(dt: number)
-	if not next(self.motors) then
-		self.rescanT = (self.rescanT or 0) - dt
-		self:rescan()
-		if not next(self.motors) then return end
-	end
+	self.rescanT = (self.rescanT or 0) - dt
+	if self.rescanT <= 0 then self:rescan() end
 	if not self.clip then return end
 	self.t += dt
 
@@ -296,6 +296,8 @@ function Player:step(dt: number)
 	-- Считаем ПОСЛЕ основной позы и просто перекрываем в ней нужные записи:
 	-- бег продолжает вести ноги и корпус, а рука в это время бьёт.
 	if self.ovClip then
+		-- Последний кадр разового клипа принадлежит общей таблице.
+		if finished then pose = table.clone(pose) end
 		self.ovT += dt
 		local ovPose, ovDone = sample(self.ovClip, self.ovT)
 		-- на въезде и выезде смешиваем с базой, иначе рука дёргается на стыке

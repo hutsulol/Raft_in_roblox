@@ -72,7 +72,7 @@ local function isCrewHit(b,inst)
  return false
 end
 local function hurt(b,p,amount,player)
- if b.civilian and player and player:IsA('Player') then p.model:SetAttribute('LastHitBy',player.UserId) end
+ p.model:SetAttribute('LastHitBy',if player and player:IsA('Player') then player.UserId else nil)
  p.hum:TakeDamage(amount)
 end
 function M.impact(b,hit,pos,mult,player)

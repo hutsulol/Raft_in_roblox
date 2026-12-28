@@ -763,7 +763,7 @@ local function igniteShip(ship, hitPart, hitPos, firer, burnMult)
 	end)
 end
 
-local function igniteHumanoid(hum, model, burnMult)
+local function igniteHumanoid(hum, model, burnMult, shooterId)
 	if not model then return end
 	local torso = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChild("Torso")
 		or model:FindFirstChild("UpperTorso") or model:FindFirstChildWhichIsA("BasePart", true)
@@ -773,7 +773,9 @@ local function igniteHumanoid(hum, model, burnMult)
 		local t = 0
 		while t < MAGMA_CANNON_BURN_TIME and hum.Parent and hum.Health > 0 do
 			task.wait(1)
+			if not hum.Parent or hum.Health <= 0 then break end
 			t += 1
+			model:SetAttribute("LastHitBy", shooterId)
 			hum:TakeDamage(MAGMA_CANNON_HUM_DPS * (burnMult or 1))
 		end
 		for _, inst in ipairs(vfx) do if inst.Parent then inst:Destroy() end end
@@ -786,6 +788,9 @@ local function watchBall(ball)
 	if not BALL_NAMES[ball.Name] and not ball:FindFirstChild("creator") then return end
 	local creatorVal = ball:FindFirstChild("creator")
 	local firer = (creatorVal and creatorVal.Value) or nearestPlayer(ball.Position)
+	-- Для личного зачёта нужен автор снаряда, ближайший мог просто стоять рядом.
+	local shooterId = if creatorVal and creatorVal:IsA("ObjectValue") and creatorVal.Value
+		and creatorVal.Value:IsA("Player") then creatorVal.Value.UserId else nil
 	local isMagma = ball:GetAttribute("Magma") == true -- fired by a magma cannon → ignites targets
 	local dmgMult = ball:GetAttribute("DmgMult") or 1  -- Big_Magma_Cannon = 2×, etc.
 	local burnMult = ball:GetAttribute("BurnMult") or 1
@@ -793,13 +798,9 @@ local function watchBall(ball)
 	local used = false
 
 	local function hitPerson(hum, model)
-		-- Свидетелю нужен настоящий стрелок, ближайший игрок мог не стрелять.
-		local shooter = creatorVal and creatorVal.Value
-		if model.Parent and model.Parent:GetAttribute("HasCivilian") and shooter and shooter:IsA("Player") then
-			model:SetAttribute("LastHitBy", shooter.UserId)
-		end
+		model:SetAttribute("LastHitBy", shooterId)
 		hum:TakeDamage(HUMANOID_DAMAGE * dmgMult)
-		if isMagma then igniteHumanoid(hum, model, burnMult) end
+		if isMagma then igniteHumanoid(hum, model, burnMult, shooterId) end
 	end
 
 	-- area blast: hurt every enemy humanoid in range (esp. pirates floating in the sea),
