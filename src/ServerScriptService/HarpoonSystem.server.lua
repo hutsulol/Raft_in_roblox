@@ -140,6 +140,7 @@ Run.Heartbeat:Connect(function(dt)
 		-- того, кто уже вплотную, и цепляет борт плота раньше пловца за ним.
 		local hit = workspace:Raycast(s.pos, step, rp)
 		local length = hit and hit.Distance or step.Magnitude
+		if _G.BoatHarpoonPass then _G.BoatHarpoonPass(s.pos, hit and hit.Position or to) end
 		local wide = OverlapParams.new()
 		wide.FilterType, wide.FilterDescendantsInstances = Enum.RaycastFilterType.Exclude, ignore
 		local part, at, hum, model = nil, nil, nil, nil

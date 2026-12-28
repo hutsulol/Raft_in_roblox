@@ -19,7 +19,7 @@
 ]]
 
 local Face = {}
-Face.Names = { "Idle", "Happy", "Focused", "Surprised", "Sad", "Angry", "Tired", "FallingAsleep", "Sleeping", "WakingUp", "Rage", "Hit", "Dead", "Scared" }
+Face.Names = { "Idle", "Happy", "Focused", "Surprised", "Sad", "Angry", "Tired", "FallingAsleep", "Sleeping", "WakingUp", "Rage", "Hit", "Dead", "Scared", "Yawning" }
 local valid = {}
 for _, name in ipairs(Face.Names) do valid[name] = true end
 
@@ -52,6 +52,7 @@ end
 -- чистая раскладка по времени: спрайт, степень век 0–3, можно ли моргать
 function Face.Evaluate(name, elapsed)
 	elapsed = math.max(0, elapsed)
+	if name == "Yawning" then return "Yawning", 1, false end
 	if name == "FallingAsleep" then
 		if elapsed < .7 then return "Tired", 0, false end
 		if elapsed < 1.6 then return "Yawning", 1, false end

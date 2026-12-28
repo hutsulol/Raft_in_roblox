@@ -2107,10 +2107,11 @@ end
 local function payFarmerIncome(farm, day, quiet)
 	if farm.paidDay == day then return end
 	local owner = farm.owner
+	if farm.workerOwner then owner = game:GetService("Players"):GetPlayerByUserId(farm.workerOwner) or owner end
 	if not (owner and owner.Parent and typeof(_G.AddPirate) == "function") then return end
 	farm.paidDay = day
 	if typeof(_G.PassiveIncomeAdd) == "function" then
-		_G.PassiveIncomeAdd(owner, Defs.DAILY_PIRATES, 0)   -- выдастся на границе часа
+		_G.PassiveIncomeAdd(owner, Defs.DAILY_PIRATES, 0, farm.model)   -- выдастся на границе часа
 	else
 		pcall(_G.AddPirate, owner, Defs.DAILY_PIRATES)
 	end
@@ -2183,6 +2184,13 @@ local function registerFarm(model, owner, rec)
 	farm.crew.Name = "Rebels"    -- эту папку анимирует клиентский проигрыватель поз
 	farm.crew.Parent = model
 	model:SetAttribute("FarmId", farm.id)
+	if owner then
+		farm.workerOwner = rec and tonumber(rec.workerOwner) or owner.UserId
+		require(script.Parent.WorkerSites).register(model, islandAt(model:GetPivot().Position), "farm", farm.workerOwner, rec and rec.workerSite, function()
+			if not farmerRecord(farm) then return 0, 0, "Нет фермера" end
+			return Defs.DAILY_PIRATES / 24, 0
+		end)
+	end
 	--[[ ⚠️ КАЖДЫЙ ШАГ СБОРКИ — В pcall. Ошибка в одном (например, в разборе
 	     новой модели) раньше роняла всю регистрацию: ферма стояла в мире, но в
 	     реестре её не было, и дом отвечал «сначала построй ферму» (владелец). ]]
@@ -2354,7 +2362,7 @@ _G.FarmExport = function()
 				elseif f.carry.kind == "water" then water += f.carry.amount
 				elseif f.carry.kind == "wool" then waiting += f.carry.amount end
 			end
-			table.insert(out, { cf = f.model:GetPivot(), id = f.id, hay = hay, water = water, wool = f.wool,
+			table.insert(out, { cf = f.model:GetPivot(), id = f.id, workerSite = f.model:GetAttribute("WorkerSite"), workerOwner = f.workerOwner, hay = hay, water = water, wool = f.wool,
 				feeder = f.feeder, trough = f.trough, clean = f.clean, woolWaiting = waiting, sheep = sheep, paidDay = f.paidDay })
 		end
 	end

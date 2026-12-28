@@ -32,6 +32,7 @@ if not remote then
 	remote.Parent = ReplicatedStorage
 end
 
+local WorkerSites = require(script.Parent.WorkerSites)
 local pending = {}   -- [player] = { money = float, oil = float }
 
 local function pool(player)
@@ -40,8 +41,9 @@ local function pool(player)
 	return p
 end
 
-_G.PassiveIncomeAdd = function(player, money, oilMl)
+_G.PassiveIncomeAdd = function(player, money, oilMl, building)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then return false end
+	if building and WorkerSites then money, oilMl = WorkerSites.apply(player, building, money, oilMl) end
 	local p = pool(player)
 	p.money += (tonumber(money) or 0) * (player:GetAttribute("Rebirth_trade") or 1)
 	p.oil += tonumber(oilMl) or 0
@@ -88,7 +90,7 @@ local function payHour(quiet)
 	local cape = Workspace:FindFirstChild("LightkeepIsle_SCENE")
 	local rate = cape and cape:GetAttribute("BeaconIncome")
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if rate and rate > 0 then _G.PassiveIncomeAdd(plr, rate, 0) end
+		if rate and rate > 0 then _G.PassiveIncomeAdd(plr, rate, 0, cape) end
 		flush(plr, quiet)
 	end
 end

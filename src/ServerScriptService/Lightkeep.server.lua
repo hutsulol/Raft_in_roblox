@@ -23,6 +23,11 @@ local function mount(island)
 	end
 	if island.Name ~= "LightkeepIsle_SCENE" then return end
 	local tower, wreck = island.Lighthouse, island.Wreck
+	require(script.Parent.WorkerSites).register(island, island, "light", nil, island:GetAttribute("WorkerSite"), function()
+		local coins = island:GetAttribute("BeaconIncome") or 0
+		if coins == 0 then return 0, 0, "Маяк не горит" end
+		return coins, 0
+	end)
 	local chest = tower.Supplies
 	local index = "LightkeepStage"
 	local stage = island:GetAttribute(index) or 0

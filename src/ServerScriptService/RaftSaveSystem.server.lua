@@ -480,7 +480,7 @@ local function collectWorldData(player)
 			recruitIn = m:GetAttribute("BastionNext"),
 			seen = m:GetAttribute("MapSeen") == true,
 			prisonersFreed = m:GetAttribute("PrisonersFreed") == true or nil,
-			lightkeep = m:GetAttribute("LightkeepStage"),
+			lightkeep = m:GetAttribute("LightkeepStage"), workerSite = m:GetAttribute("WorkerSite"),
 			keep = m:GetAttribute("KeepAlive") == true or nil,
 			-- высота центра суши: пивот модели после клона может встать иначе, а суша
 			-- обязана лечь на ту же высоту к воде
@@ -500,7 +500,7 @@ local function collectWorldData(player)
 	local rigs = {}
 	for _, r in ipairs(typeof(_G.OilRigExport) == "function" and _G.OilRigExport() or {}) do
 		local i, rel = relTo(r.cf)
-		table.insert(rigs, { cf = serializeCFrame(r.cf), isle = i, rel = rel })
+		table.insert(rigs, { cf = serializeCFrame(r.cf), isle = i, rel = rel, workerSite = r.workerSite, workerOwner = r.workerOwner })
 	end
 	-- фермы: положение относительно своего острова плюс состояние (запасы, овцы)
 	local farms = {}
@@ -569,7 +569,7 @@ local function restoreWorldData(player, world, flags)
 				stationDisabled = rec.stationDisabled or flags.PlanStationDone,
 				burntCrops = rec.burntCrops, burns = flags.PlanOutpostBurns,
 				attrs = { MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
-					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep },
+					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep, WorkerSite = rec.workerSite },
 			})
 			if ok and island then
 				placed[i] = island
@@ -610,7 +610,7 @@ local function restoreWorldData(player, world, flags)
 			if typeof(_G.HouseRestore) == "function" and pcall(_G.HouseRestore, worldCF(rec), rec) then nh += 1 end
 		end
 		for _, rec in ipairs(world.rigs or {}) do
-			if typeof(_G.OilRigRestore) == "function" and pcall(_G.OilRigRestore, worldCF(rec), player) then nr += 1 end
+			if typeof(_G.OilRigRestore) == "function" and pcall(_G.OilRigRestore, worldCF(rec), player, rec) then nr += 1 end
 		end
 		-- фермы — ПОСЛЕ домов: жители с профессией «Фермер» уже восстановлены, и
 		-- ферма при подъёме найдёт своего работника по сохранённому id

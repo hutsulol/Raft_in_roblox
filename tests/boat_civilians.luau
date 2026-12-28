@@ -50,6 +50,18 @@ env.require = function() return face end
 env.task = {delay = function(_, fn) env.resume = fn end}
 env.MarineCrew = run(fs.readFile(shared .. "MarineCrew.lua"))
 env.Logic = run(fs.readFile(server .. "PatrolLogic.lua"))
+env.script = {Parent = {WaitForChild = function(_, name) return name end}}
+env.require = function(key) return assert(env[key], key) end
+for _, name in {"WorkerClips","WorkerMotion","WorkerDeck","WorkerBrain","WorkerRescue"} do
+	env[name] = run(fs.readFile(server .. name .. ".lua"))
+end
+local observer = child("Model", "Observer", storage)
+child("Part","HumanoidRootPart",observer).Position = V.new(0,0,-100)
+child("Humanoid","Humanoid",observer).Health = 100
+env.Players.GetPlayers = function() return {{Character = observer}} end
+for _, name in {"PromptButtonHoldBegan","PromptButtonHoldEnded","Triggered"} do
+	rb.implementProperty("ProximityPrompt", name, function() return {Connect = function() end} end)
+end
 env.Civilian = run(fs.readFile(server .. "BoatCivilian.lua"))
 local specs, Boat = run(section(boat, "local CARGO_POSTS", "local MARINES")
 	.. section(boat, "local BODY =", "local warned")
@@ -67,12 +79,14 @@ local function template(folder, name, prop, hand)
 		local motor = ({"RootJoint","Neck","Left Shoulder","Right Shoulder","Left Hip","Right Hip"})[i]
 		local j = child("Motor6D", motor, torso)
 		j.Part0, j.Part1 = i == 1 and root or torso, i == 1 and torso or child("Part", limb, m)
+		j.Part1.Size = i == 1 and V.new(2,2,1) or i == 2 and V.new(2,1,1) or V.new(1,2,1)
 		j.C0, j.C1 = table.unpack(std[motor])
 		j.Part1.CFrame = j.Part0.CFrame * j.C0 * j.C1:Inverse()
 		j.Part1.Position = j.Part1.CFrame.Position
 	end
 	-- Нарочно ближе к торсу, чем к руке.
 	local item = child("Part", prop, m)
+	item.Size = prop == "Crate" and V.new(1.25,1.27,1.28) or V.new(.18,.46,2.02)
 	item.CFrame = CF.new(0, 0, -.5)
 	local weld = child("WeldConstraint", "Grip", item)
 	weld.Part0, weld.Part1 = item, m[hand]

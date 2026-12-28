@@ -63,7 +63,7 @@ function series(players) {
    raftDps:sum(ships,'dps'),contact:men.length*contact*dmK(d)};
  });
 }
-console.log(JSON.stringify({days:[series(1),series(2)],profile:P[profile],UP,MULT,count}));
+console.log(JSON.stringify({days:[series(1),series(2),null,series(4)],profile:P[profile],UP,MULT,count}));
 ]=]})
 assert(result.ok, result.stderr)
 local plan = serde.decode("json", result.stdout)
@@ -583,6 +583,77 @@ put("У WaveDirector есть бои в ночи 3 и 5–9. После девя
 put("")
 put("Шторм 1 / 3 / 5 даёт множители HP и урона 1,15 / 1,45 / 1,75 с дня 4. При максимумах урона и корпуса делим HP противника на 1,20, нагрузку на плот на 1,30. В combat_balance урон по игрокам учитывается отдельно и от усиления плота не уменьшается.")
 put("")
+do
+	local rules = require("../src/ServerScriptService/WorkerRules")
+	local rig = load(fs.readFile(R.."OilRigDefs.lua"))
+	local field = load(fs.readFile(R.."FarmDefs.lua"))
+	local map = load(fs.readFile(R.."MapDefs.lua"))
+	local beacon = map.SOURCES_BY_SIZE.medium * map.INCOME_PER_SOURCE * 24
+	local cans = rig.WORK_SECONDS / rig.DRILL_TIME
+	local solo, duo, four = actual[1], actual[2], simulate(4)
+	local start, every = constant(boat,"SPAWN_FIRST_DAY"), constant(boat,"SPAWN_EVERY_DAYS")
+	local patrolDay, chance = constant(boat,"PATROL_FROM_DAY"),constant(boat,"PATROL_CHANCE")
+	local dist, encounters = {[0] = 1},0
+	local function encounter(mechanic)
+		local nextDist = {}
+		local function add(k,p) nextDist[k] = (nextDist[k] or 0) + p end
+		for k,p in dist do
+			add(k,p*.5)
+			if k%100 + math.floor(k/100) < rules.limit then
+				add(k+100,p*.5*mechanic)
+				add(k+1,p*.5*(1-mechanic))
+			else add(k,p*.5) end
+		end
+		encounters += 1
+		dist = nextDist
+	end
+	put("## Освобождённые рабочие")
+	put("")
+	put("На весь плот один дневной катер раз в %d дня с дня %d, с дня %d шанс механика %.0f%%. В ночи 8 и 9 ещё один и два L3. После девятой ночи в WAVES нет строк. Без конвоя, пропусков и резервных катеров. Для открытого задания конвоя попытка ежедневная, только грузчик.",every,start,patrolDay,chance*100)
+	put("")
+	put("Сценарий, не статистика. В половине встреч спасаем рабочего, освобождает строитель. Распределение двух профессий считаем с лимитом %d. К началу 5-го дня есть островная ферма, с 10-го вышка с одной полной сменой, с 20-го горит общий маяк. На вышку первыми идут механики, на ферму и маяк грузчики. Считаем полные сутки по составу на рассвете. В базе доход симуляции плота и этих построек, без затрат, дропа и разовой компенсации. За маяк база каждому, бонус один раз. В последней тройке прирост монет за сутки и доля от базы для 1 / 2 / 4 игроков.",rules.limit)
+	put("")
+	put("| День | Встреч за день | Спасений в день в среднем с начала | Рабочих утром | +мл/сут | Соло | Дуэт | Четверо |")
+	put("|---:|---:|---:|---:|---:|---:|---:|---:|")
+	for d=1,30 do
+		local count = d>=start and (d-start)%every==0 and 1 or 0
+		local wave = waveFor(d)
+		local nightCount = 0
+		for _,level in wave and wave.levels or {} do if level==3 then nightCount+=1 end end
+		if d==5 or d==10 or d==20 or d==30 then
+			local money, oil, members = 0,0,0
+			for k,prob in dist do
+				local m,l = math.floor(k/100),k%100
+				members += prob*(m+l)
+				local function staff(kind,base,ml)
+					local jobs = {}
+					for _=1,rules.places do
+						if m+l==0 then break end
+						local mech = m>0 and (kind=="rig" or l==0)
+						if mech then m-=1 else l-=1 end
+						table.insert(jobs,{worker={trade=mech and "mechanic" or "loader"}})
+					end
+					local c,o = rules.bonus({kind=kind,jobs=jobs})
+					money += prob*base*c/100
+					oil += prob*ml*o/100
+				end
+				if d>=10 then staff("rig",cans*rig.COINS_PER_CAN,cans*(rig.ML_MIN+rig.ML_MAX)/2) end
+				staff("farm",field.DAILY_PIRATES,0)
+				if d>=20 then staff("light",beacon,0) end
+			end
+			local function bonusFor(run,n)
+				local base = run.days[d].coins+field.DAILY_PIRATES+(d>=10 and cans*rig.COINS_PER_CAN or 0)+(d>=20 and beacon*n or 0)
+				local percent = 100*money/base
+				assert(percent<=15, ("день %d, %d игроков, %.2f%%"):format(d,n,percent))
+				return ("+%.1f (%.1f%%)"):format(money,percent)
+			end
+			put("| %d | %d | %.2f | %.2f | %.1f | %s | %s | %s |",d,count+nightCount,(encounters+count+nightCount)*.5/d,members,oil,bonusFor(solo,1),bonusFor(duo,2),bonusFor(four,4))
+		end
+		if count>0 then encounter(d>=patrolDay and chance or 0) end
+		for _=1,nightCount do encounter(1) end
+	end
+	put("")
+end
 put("## Как повторить и что проверить")
 put("")
 put("Из корня — `./bin/lune.exe run tests/balance_30_days.luau`. Нужен локальный Node без пакетов. Скрипт берёт [data.json](../gamedesign/plan30/data.json), выполняет расчётную часть [sim.js](../gamedesign/plan30/sim.js) в памяти с исходными семенами и сверяет 30 дней соло и победы и потери в 6 точках дуэта с [sim.json](../gamedesign/plan30/sim.json). Перезаписывает только этот отчёт. При переносе строк в исходниках проверить ссылки вручную.")
