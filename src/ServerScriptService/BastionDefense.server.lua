@@ -226,6 +226,12 @@ local function watch(base)
 				stationed += 1
 			end
 			base:SetAttribute("BastionOnDeck",stationed)
+			local reserve = {}
+			for index, name in ROSTER do
+				if #reserve >= count-stationed then break end
+				if not active[index] then table.insert(reserve, name) end
+			end
+			base:SetAttribute("BoatReserve", table.concat(reserve, ","))
 		end
 		if next(active) then
 			local enemies = attackers()

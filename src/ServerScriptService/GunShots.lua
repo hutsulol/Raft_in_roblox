@@ -109,6 +109,10 @@ local function impactStatus(t,d,full,dir)
 	end
 end
 
+function Shots.harpoon(model)
+	impactStatus({key=model}, Guns.byId.Ballista, true)
+end
+
 local function updateStatus(now)
 	for m,s in status do
 		if not m.Parent then status[m]=nil continue end

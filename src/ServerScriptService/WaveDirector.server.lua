@@ -221,6 +221,7 @@ local function spawnWave(nightNumber)
 		local ships = {}
 		local launches = {}
 		local boats = 0
+		Workspace:SetAttribute("RaidGoal", 0)
 		for _ = 1, (wave.ships or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnEnemyShip then
@@ -247,6 +248,7 @@ local function spawnWave(nightNumber)
 					wave.levels[i], profile, boats == 0, ammo and boats == 0)
 				if typeof(boat) == "Instance" then
 					boats += 1
+					Workspace:SetAttribute("RaidGoal", Workspace:GetAttribute("RaidGoal") + (boat:GetAttribute("RaidGoal") or 0))
 					if launch then table.insert(launches, launch) end
 					trackWaveEnemy(boat)
 					if glow then highlightEnemy(boat) end
