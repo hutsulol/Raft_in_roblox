@@ -4,6 +4,7 @@ local Players=game:GetService("Players")
 local Run=game:GetService("RunService")
 local Lighting=game:GetService("Lighting")
 local Defs=require(RS:WaitForChild("AllyBoatDefs"))
+local Guns=require(RS.GunDefs)
 local Patrol=require(script.Parent.PatrolLogic)
 local A=require(script.Parent.AllyBoatLogic)
 local Rig=require(script.Parent.AllyBoatRig)
@@ -18,6 +19,9 @@ local flip=CFrame.Angles(0,math.pi,0)
 local flat=Vector3.new(1,0,1)
 local function sync()
 	for _,id in Defs.order do
+		for _,key in Defs.slots do
+			event:SetAttribute(id..key,owned[id] and owned[id].guns[key] or nil)
+		end
 		event:SetAttribute(id,owned[id] and owned[id].stars or 0)
 		event:SetAttribute(id.."HP",owned[id] and math.ceil(owned[id].hp) or nil)
 	end
@@ -32,9 +36,10 @@ local function selectBoat(id)
 end
 
 _G.GiveBoat=function(id)
+	id=Defs.legacy[id] and Defs.legacy[id][1] or id
 	local d=Defs.byId[id]
 	if not d or not owned then return false end
-	owned[id]=owned[id] or {stars=1,hp=d.hull}
+	owned[id]=owned[id] or {stars=1,hp=d.hull,guns={}}
 	selectBoat(id)
 	preview=0
 	sync()
@@ -50,7 +55,7 @@ _G.AllyBoatCover=function(origin,point)
 		if b.item.hp<=0 or b.show or not b.folder.Parent then continue end
 		local p=b.originCF.Position
 		local gap=(p-origin).Magnitude
-		local shield=b.id=="Turtle" and A.segment(origin,point,p,b.halfHull+12)
+		local shield=b.id=="Patrol" and A.segment(origin,point,p,b.halfHull+12)
 		if gap<100 and (shield or gap<dist and gap<(point-origin).Magnitude+8) then
 			best,dist=b.folder.PrimaryPart,gap
 			if shield then break end
@@ -113,6 +118,24 @@ event.OnServerEvent:Connect(function(player,action,value)
 		if not seat.Occupant then seat:Sit(hum) end
 	elseif table.find(Defs.commands,action) then
 		command=action
+		sync()
+	elseif table.find(Defs.slots,action) then
+		local item,b=owned[value],active[value]
+		if not item or item.hp<=0 or (b and (b.show or not b.docked)) then return end
+		local old=item.guns[action]
+		if old then
+			if not _G.GiveGun then return end
+			item.guns[action]=nil
+			if not _G.GiveGun(old,player) then item.guns[action]=old return end
+		else
+			local tool=char:FindFirstChildWhichIsA("Tool")
+			if not tool or not Defs.fits(Guns.byId[tool.Name]) then return end
+			item.guns[action]=tool.Name
+			tool:Destroy()
+			if _G.SendInventory then _G.SendInventory(player) end
+		end
+		if _G.RefreshToolSnapshot then _G.RefreshToolSnapshot(player) end
+		if b then Rig.equip(b) end
 		sync()
 	elseif action=="Купить" then
 		if not owned[value] and _G.SpendPirate and _G.SpendPirate(player,Defs.byId[value].price) then
@@ -260,7 +283,7 @@ Run.Heartbeat:Connect(function(dt)
 		helm=Defs.helm(raft)
 		if not owned or owned~=_G.OwnedBoats then
 			for _,b in active do remove(b) end
-			owned,watch=A.read(Defs,_G.OwnedBoats or {},_G.BoatWatch or {})
+			owned,watch=A.read(Defs,_G.OwnedBoats or {},_G.BoatWatch or {},Guns)
 			_G.OwnedBoats,_G.BoatWatch=owned,watch
 		end
 		sync()
@@ -307,7 +330,7 @@ Run.Heartbeat:Connect(function(dt)
 			spawnAt(b,center,front,radius,b.water,now)
 			continue
 		end
-		local enemy=night and not b.show and A.target(b.id,b.originCF.Position,center,enemies)
+		local enemy=night and not b.show and A.target(b.role,b.originCF.Position,center,enemies)
 		local driver=m.DriverSeat.Occupant
 		local input=driver and (if b.driver==driver and now<b.untilTime then b.input else Vector3.zero)
 		local pos=A.course(b,dt,center,front,radius,islands,nearby,dusk,enemy,command,recall and recall.Position*flat,input)
@@ -320,7 +343,7 @@ Run.Heartbeat:Connect(function(dt)
 		b.docked=(pos-center).Magnitude<=radius+b.halfHull+6 and (command=="К борту" or A.retreat(b.item,b.def))
 		local gunner=m.GunnerSeat.Occupant
 		if gunner then
-			enemy=enemy and gunner==b.gunner and now<b.fireUntil and A.target(b.id,pos,center,enemies,b.aim)
+			enemy=enemy and gunner==b.gunner and now<b.fireUntil and A.target(b.role,pos,center,enemies,b.aim)
 		end
 		if enemy and not A.retreat(b.item,b.def) and (command~="К борту" or gunner) then
 			Fire.aim(b,enemy,dt,now,center,radius,watch,day,event)

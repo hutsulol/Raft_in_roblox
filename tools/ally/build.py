@@ -9,14 +9,16 @@ out.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
 fleet, models={},{}
+# Длина, ширина, палуба, высота борта, полушироты, полоса, руль, ось места на баке.
 specs={
- 'Chaika':(17,8.6,[.05,.54,.83,.97,1,.99,.94,.87,.79],'ffbe17','ed8121',4.6,-4.8),
- 'Harpooner':(26,8,[.04,.38,.72,.92,1,.98,.89,.65,.25],'11d6c1','116486',4,-7.9),
- 'Turtle':(20,15,[.32,.74,.92,.99,1,.98,.91,.72,.34],'47c862','13665b',3.8,-6.4),
- 'Raskat':(21,14,[.72,.97,1,1,1,1,1,.98,.86],'ff7158','b74765',4.5,-5.8),
- 'Flagship':(29,12,[.08,.5,.81,.97,1,1,.99,.94,.76],'9950e4','4d368e',1,-8.7)}
-colors=dict(ink='223557',metal='49638a',gold='ffb32b',sun='ffdf60',cream='fff1cc',white='fffdf3',
- wood='d88336',plank='f7b65f',dark='925026',blue='42cfe7',lime='c5ef62',bore='14233c',mint='adfff4',skin='ffca54')
+ 'OpenBoat':(17,7.4,1.06,2.14,[.055,.43,.70,.87,.96,1,1,.98,.93],'234569',4.35,-4.95),
+ 'RIB':(20,8.5,1.14,2.02,[.14,.55,.79,.94,.99,1,1,1,.98],'853831',4,-5.7),
+ 'Launch':(22,9,1.45,2.66,[.05,.41,.65,.82,.95,1,1,.98,.92],'2d5368',4.25,-6.8),
+ 'Cutter':(26,10.6,1.65,3.18,[.08,.46,.74,.91,.98,1,1,.99,.97],'546952',1.68,-8.25),
+ 'Patrol':(32,11.8,1.85,3.35,[.04,.37,.60,.79,.93,.99,1,.99,.94],'213e5c',2,-10.65)}
+colors=dict(ink='1e2935',metal='7d8b94',steel='b8c2c6',rubber='303a40',cream='f5f2e7',white='e2e7e5',
+ wood='aa7245',plank='ca9564',dark='524339',glass='244555',rope='dbc49b',red='d74d29',deck='959fa1',
+ skin='e5ad6b',shade='62727a',paint='284154')
 I=M.Identity(3)
 X,Y,Z=V((1,0,0)),V((0,1,0)),V((0,0,1))
 def R(a,axis='Z'): return M.Rotation(a,3,axis)
@@ -48,7 +50,8 @@ def atlas(name):
 
 def box(p,size,c,r=I,n=0,bv=.065,g='Hull'):
     p=V(p)
-    if g!='Scale': d['parts'].append([g,colors[c],n,*p,*size,*[v for row in r for v in row]])
+    if g not in ('Scale','Preview'): d['parts'].append([g,colors[c],n,*p,*size,*[v for row in r for v in row]])
+    if proxy: return
     bm=bmesh.new()
     if n: bmesh.ops.create_cone(bm,cap_ends=True,segments=n,radius1=.5,radius2=.5,depth=1)
     else: bmesh.ops.create_cube(bm,size=1)
@@ -75,182 +78,294 @@ def beam(a,b,w,h,c,g='Hull',bv=.035):
     a,b=V(a),V(b)
     box((a+b)/2,((b-a).length+.035,w,h),c,(b-a).to_track_quat('X','Z').to_matrix(),0,bv,g)
 
+
+# Обшивка непрерывная. Вариант без загрузки MeshId повторяет эти же шпангоуты деталями.
+def face(points,c):
+    verts,faces,uv=groups.setdefault('Hull',([],[],[]))
+    faces.append(list(range(len(verts),len(verts)+len(points))))
+    verts.extend([V(p) for p in points])
+    k=list(colors).index(c)
+    for u,v in [(0,0),(1,0),(1,1),(0,1)][:len(points)]: uv.extend(((k%4+.08+.84*u)/4,(k//4+.08+.84*v)/4))
+
+def width(t):
+    i=min(7,int(t*8))
+    return (w[i]+(w[i+1]-w[i])*(8*t-i))*B*.5
+
 def hull():
-    def width(t):
-        k=min(int(t*8),7)
-        return (w[k]+(w[k+1]-w[k])*(8*t-k))*B/2
+    global proxy
+    rib=name=='RIB'
+    path=[]
+    for i in range(9):
+        t=i/8
+        path.append((width(t)*(.79 if rib else 1),L*(t-.5),H+(1.15 if L>=22 else .68)*max(0,1-t*2.35)**2))
+    path+=[(-x,y,z) for x,y,z in reversed(path)]
+    def section(x,y,z):
+        bow=max(0,-y*2/L)**4
+        def at(f,h,inset=0): return V((x*f,y+inset*bow,h))
+        return [at(.49,-1.34,2),at(.83,-.4,1.5),at(.91,.18,1.05),at(.965,z*.57,.48),
+                at(.984,z*.73,.27),at(1,z-.18,.04),at(1.012,z-.12),at(1.012,z+.04),at(.99,z+.11),
+                V((.905*x,y*.981,z+.11)),V((.895*x,y*.98,z)),V((.86*x,y*.98+.44*bow,D-.02))]
+    for i,((x,y,z),(xx,yy,zz)) in enumerate(zip(path,path[1:]+path[:1])):
+        a,b=section(x,y,z),section(xx,yy,zz)
+        paint=['ink','shade','white','paint','white','rubber','ink','rubber','cream','white','white']
+        for j,c in enumerate(paint):
+            face([a[j],b[j],b[j+1],a[j+1]],c)
+        v=V((xx-x,yy-y,0))
+        mid=(V((x,y,z))+V((xx,yy,zz)))*.5
+        d['collision'].append(['Side'+str(i),mid.x,mid.y,(D+mid.z)/2,v.length+.1,.44,mid.z-D+.21,atan2(v.y,v.x)])
+        proxy=True
+        for left,right,c in [(0,2,'shade'),(2,3,'white'),(3,4,'paint'),(4,5,'white'),(5,8,'ink'),(8,10,'cream')]:
+            beam((a[left]+a[right])*.5,(b[left]+b[right])*.5,.34 if left!=8 else .49,
+                 max(.13,a[right].z-a[left].z+.03),c,bv=0)
+        proxy=False
+        # На переходе между открытой палубой и баком закрываем торцы обшивки.
+        if i in (2,14):
+            s=1 if i==2 else -1
+            u=width(.375)*(.79 if rib else 1)
+            box((s*u*.848,-L*.125*.98,(D+fore)*.5),(.22,.15,fore-D),'cream')
+        if i==17:
+            box((0,y+.04,z-.07),(max(.21,abs(x)*2),.2,.19),'ink')
+        if rib and i!=8:
+            u=V((x*1.17,y,z-.32));v=V((xx*1.17,yy,zz-.32))
+            axis=(v-u).normalized()
+            tube(u-axis*.11,v+axis*.11,.91,'shade',n=12,bv=.06)
+            if i not in (0,16,17):
+                tube(u-axis*.1,u+axis*.1,.945,'rubber',n=12)
+            if i<8 or 8<i<17:
+                side=X*(1 if x>0 else -1)
+                beam(u+side*.9,v+side*.9,.12,.27,'paint',bv=.03)
+                if i in (3,5,11,13):
+                    tube(u+Z*.83,v+Z*.83,.067,'rope',n=6)
+    for i in range(8):
+        x,y,_=path[i]
+        xx,yy,_=path[i+1]
+        for z,f,c in [(D,.88,'plank' if name=='OpenBoat' else 'deck'),(-1.34,.49,'shade')]:
+            if z==D and i<3: continue
+            ya,yb=(y*.98,yy*.98) if z==D else (y+2*max(0,-y*2/L)**4,yy+2*max(0,-yy*2/L)**4)
+            pts=[(-x*f,ya,z),(x*f,ya,z),(xx*f,yb,z),(-xx*f,yb,z)]
+            face(pts if z==D else pts[::-1],c)
+        if i<3:
+            face([(-x*.89,y*.98,fore),(x*.89,y*.98,fore),(xx*.89,yy*.98,fore),(-xx*.89,yy*.98,fore)],'white')
+    x,y,_=path[3]
+    face([(-x*.88,y*.98,D),(-x*.89,y*.98,fore),(x*.89,y*.98,fore),(x*.88,y*.98,D)],'cream')
+    proxy=True
+    for j in range(28):
+        t=(j+.5)/28
+        height=fore if t<.375 else D
+        box((0,(t-.5)*L,height-.21),(width(t)*(1.43 if rib else 1.8),L/28+.01,.42),'white' if t<.375 else ('wood' if name=='OpenBoat' else 'deck'))
+    proxy=False
     for j in range(1,64):
         t=(j+.5)/64
-        d['collision'].append(['Floor'+str(j),0,(t-.5)*L,1.22,2*width(t)-.12,L/64+.035,.5,0])
-    for j in range(L):
-        box((0,j+.5-L/2,1.31),(max(.12,2*min(width(j/L),width((j+1)/L))-.05),.98,.32),'wood' if j%3==0 else 'plank',bv=.024)
-    pts=[(B*v/2,(i-4)*L/8) for i,v in enumerate(w)]
-    path=pts+[(-x,y) for x,y in reversed(pts)]+pts[:1]
-    for i,((x,y),(xx,yy)) in enumerate(zip(path,path[1:])):
-        height=2.58+(.47 if name in ['Chaika','Harpooner','Flagship'] else .12)*max(0,(3-min(i,17-i))/3)
-        v=V((xx-x,yy-y,0))
-        d['collision'].append(['Side'+str(i),(x+xx)/2,(y+yy)/2,2,v.length+.1,.39,1.3,atan2(v.y,v.x)])
-        for z,h,thick,c in [(-.72,1.06,.53,'shade'),(-.01,.4,.52,'cream'),(height/2+.065,height-.14,.48,'white' if name=='Chaika' else 'paint'),(height-.23,.22,.53,'paint' if name=='Chaika' else 'shade'),(height,.24,.63,'gold' if name in ['Flagship','Chaika'] else 'cream')]:
-            beam((x,y,z),(xx,yy,z),thick,h,c,bv=.036 if z==height else 0)
-    for x,y in pts[:1]+pts[-1:]:
-        for s in [-1,1]:
-            tube((s*x,y,-1.23),(s*x,y,2.73),.31,'gold',n=8)
-    for j in range(8):
-        box((0,(j-3.5)*L/8,-.98),(min(w[j],w[j+1])*B,L/8,.49),'shade',bv=.09)
-    for s in [-1,1]:
-        for y in ([] if name in ['Turtle','Raskat'] else [-1.6,1.6]):
-            x=(width(.5+y/L)+.2)*s
-            for lo,hi,r,c in [(-.14,.19,.56,'gold'),(.18,.23,.39,'ink'),(.23,.26,.27,'blue')]:
-                tube((x+lo*s,y,1.44),(x+hi*s,y,1.44),r,c,n=12)
-        for i in range(4):
-            q=R(i*pi/2,'X')
-            p=V((s*(B/2+.27),0,1.4))+q@Z*.28
-            box(p,(.11,.38,.8),'gold' if name=='Chaika' else 'cream',q@R(pi/4,'X'),bv=.024)
-        tube((s*(B/2+.27),0,1.4),(s*(B/2+.39),0,1.4),.27,'sun',n=8)
-        x=s*w[6]*B*.49
-        tube((x,L/4,2.52),(x,L/4,3.54),.24,'ink')
-        tube((x,L/4,2.81),(x,L/4,3.38),.32,'sun','Lantern')
-        tube((x,L/4,3.37),(x,L/4,3.52),.35,'gold')
-    y=L/2+.42
-    box((0,y,2.55),(2.12,1.55,1.9),'shade',bv=.32)
-    box((0,y,2.84),(2.19,1.62,.27),'cream')
-    box((0,y,.27),(.84,.9,3.3),'metal')
-    tube((0,y,-.92),(0,y+.87,-.92),.28,'gold')
-    for i in range(3):
-        q=R(i*2*pi/3,'Y')
-        box(V((0,y+.72,-.92))+q@Z*.51,(.36,.16,.9),'ink',q)
-    d['attrs'].update(MotorPivot=[0,y,2.55],PropPivot=[0,y+.72,-.92],WheelPivot=[0,helm-1.62,3.65],WheelAxis=[0,1,0],DriverExit=[-2.6,helm,3.6])
-    for key,sy in [('DriverSeat',helm),('GunnerSeat',gun+3.45)]:
-        d[key]=[0,sy,2.65]
-        tube((0,sy,1.44),(0,sy,2.53),.4,'ink')
-        box((0,sy,2.5),(2.2,1.85,.35),'shade')
-        box((0,sy+.84,3.15),(2.18,.34,1.57),'paint',bv=.15)
-    box((0,helm-2.38,2.48),(2.5,1.22,2.05),'paint',bv=.16)
-    box((0,helm-2.38,3.5),(2.65,1.3,.24),'ink')
-    def rim(q): return (.79*sin(q),helm-1.62,3.65+.79*cos(q))
-    for i in range(8):
-        a,b=i*pi/4,(i+1)*pi/4
-        tube(rim(a),rim(b),.1,'dark',n=6,bv=0)
-        if i%2==0: tube((0,helm-1.62,3.65),rim(a),.065,'gold',n=6,bv=0)
-    tube((0,helm-2.15,3.65),(0,helm-1.5,3.65),.23,'gold')
+        d['collision'].append(['Floor'+str(j),0,(t-.5)*L,D-.25,width(t)*(1.47 if rib else 1.81),L/64+.035,.5,0])
+    d['collision'].append(['Foredeck',0,-L*.295,(fore+D)/2,B*.56,L*.31,fore-D,0])
+    if name=='OpenBoat':
+        for i in range(11):
+            box((0,-1.5+i*.88,D+.018),(width(.5+(-1.5+i*.88)/L)*1.67,.84,.05),'wood' if i%2 else 'plank',bv=.01)
+    if rib:
+        for side in [-1,1]:
+            x=side*width(1)*.92
+            tube((x,L/2-.2,H-.32),(x,L/2+.92,H-.32),.86,'shade')
+            tube((x,L/2+.9,H-.32),(x,L/2+1.14,H-.32),.71,'rubber')
+            beam((x,L/2+.8,H),(x*.59,L/2,H-.1),.31,.32,'ink')
 
-def flag(x,y,h,size):
-    tube((x,y,1.44),(x,y,h+.18),.13,'dark')
-    tube((x,y,h),(x,y,h+.33),.23,'gold')
-    def at(j): return V((x+size*.043*sin(j*1.1),y+size*j/4,h-size*.32+.09*sin(j)))
-    for j in range(4):
-        a,b=at(j),at(j+1)
-        beam(a,b,.1,size*.64,'cream')
-        for s in [-1,1]: beam(a+s*Z*size*.263,b+s*Z*size*.263,.125,size*.09,'paint',bv=0)
-    for s in [-1,1]:
-        a=at(2)+X*s*.072
-        for j in [-1,1]: beam(a,at(2+j)+X*s*.073+Z*.13*size,.11,.095*size,'shade',bv=.02)
+def mount(y,height,idx):
+    # Один и тот же фланец диаметром 3 на всех судах. Верх фланца — плоскость крепления.
+    p=V((0,y,height))
+    tube(p-Z*.04,p+Z*.12,1.5,'metal',n=24)
+    tube(p+Z*.12,p+Z*.18,1.29,'ink',n=24)
+    tube(p+Z*.18,p+Z*.21,1.11,'steel',n=24)
+    for i in range(10):
+        v=p+R(i*pi/5)@X*1.375
+        tube(v+Z*.12,v+Z*.19,.085,'steel',n=6,bv=.012)
+    d['mounts'].append(list(p+Z*.21))
+    d['collision'].append(['Socket'+str(idx),0,y,height+.09,2.8,2.8,.22,0])
 
+def motor(x):
+    y=L/2+.77
+    box((x,y-.52,H-.46),(1.54,1.16,1.37),'metal',bv=.15)
+    box((x,y,H+.19),(1.88,1.8,2.22),'ink',bv=.38)
+    box((x,y+.01,H+.02),(1.92,1.83,.19),'steel',bv=.055)
+    box((x,y+.58,H+.69),(1.39,.71,.52),'rubber',bv=.14)
+    box((x,y,-.55),(.8,1.09,2.51),'rubber',bv=.2)
+    tube((x,y-.7,-1.54),(x,y+.79,-1.54),.31,'metal')
+    for j in range(3):
+        q=R(j*2*pi/3,'Y')
+        box(V((x,y+.59,-1.54))+q@Z*.55,(.4,.15,.92),'steel',q@R(.35),bv=.09)
 
-def gunmount(y,suffix=''):
-    g='TurretPitch'+suffix
-    u='TurretYaw'+suffix
-    h=4.75 if name!='Turtle' else 4.07
-    a=V((0,y,h))
-    tube((0,y,1.46),(0,y,1.85),1.42,'shade')
-    tube((0,y,1.85),(0,y,h-.28),.75,'metal',u)
-    tube((0,y,h-1.05),(0,y,h-.8),1.02,'gold',u)
-    d['collision'].append(['GunBase'+suffix,0,y,2.42,1.8,1.8,2,0])
-    if name=='Harpooner':
-        box(a,(1.25,5.1,.94),'wood',g=g)
-        for s in [-1,1]:
-            p=a+V((s*3,-1.12,0))
-            tip=a+V((s*5.45,.14,0))
-            beam(a-Y*1.5,p,.74,.7,'shade',g)
-            beam(p,tip,.61,.57,'paint',g)
-            tube(tip-Z*.41,tip+Z*.41,.32,'gold',g)
-            tube(tip,a+Y*2.35,.067,'cream',g,6,0)
-            box(a+V((s*.31,-3.3,.62)),(.36,1.64,.36),'mint',R(s*.46),g=g)
-        tube(a+V((0,2,.61)),a+V((0,-4,.61)),.18,'gold',g)
-        muzzle=a+V((0,-4.1,.61))
-    elif name=='Raskat':
-        axis=V((0,-.63,.777)).normalized()
-        for f,t,r,c in [(-1,1.6,1.63,'shade'),(-.6,1.6,1.69,'paint'),(1.46,2.28,1.99,'lime'),(2.27,2.32,1.55,'bore'),(2.31,2.34,1.2,'ink')]:
-            tube(a+axis*f,a+axis*t,r,c,g,16,.09)
-        for s in [-1,1]:
-            p=a+axis*1.95+V((s*1.24,1.33,1.16))
-            tube(p-axis*.52,p+axis*.38,.79,'lime',g)
-            tube(p+axis*.38,p+axis*.48,.49,'white',g)
-            tube(p+axis*.48,p+axis*.53,.29,'ink',g)
-        muzzle=a+axis*2.4
+def buoy(x,y,z):
+    o=V((x,y,z))
+    for j in range(16):
+        a,b=j*pi/8,(j+1)*pi/8
+        tube(o+V((0,sin(a),cos(a)))*.9,o+V((0,sin(b),cos(b)))*.9,.215,
+             'cream' if j%4==0 else 'red',n=7,bv=0)
+
+def railing(s):
+    prev=None
+    for j,t in enumerate([.14,.21,.29,.39,.5]):
+        h=H+max(0,1-t*2.35)**2*1.15
+        foot=V((s*width(t)*.96,L*(t-.5),h))
+        top=foot+Z*(.65 if name=='Launch' else .79)
+        tube(foot,top,.062,'steel',n=7,bv=0)
+        if prev: tube(prev,top,.078,'steel',n=7,bv=0)
+        prev=top
+
+def fittings():
+    if name in ('OpenBoat','RIB','Patrol'):
+        for x in ([-1.28,1.28] if name=='Patrol' else [0]): motor(x)
     else:
-        small=name=='Chaika'
-        r=.29 if small else .58
-        box(a,(1.62 if small else 2.98,2.47,1.36 if small else 1.99),'paint',bv=.29,g=g)
-        box(a+Z*(.69 if small else 1),(1.6 if small else 2.97,2.28,.21),'cream',g=g)
-        for f,t,rad,c in [(1.09,3.69,r,'metal'),(1.17,1.64,r*1.38,'gold'),(3.21,4,r*1.26,'ink'),(3.92,4.16,r*1.36,'gold'),(4.15,4.2,r*.91,'bore')]:
-            tube(a+Y*f*(1 if suffix else -1),a+Y*t*(1 if suffix else -1),rad,c,g,12)
+        box((0,L/2+.29,.48),(B*.64,.91,.24),'wood')
         for s in [-1,1]:
-            for j in [-1,0,1]:
-                box(a+V((s*(.82 if small else 1.5),j*.46,.08)),(.065,.25,.71),'sun',R(-.26,'X'),g=g)
-        muzzle=a+Y*(4.25 if suffix else -4.25)
-    for k,v in [('TurretYawPivot',a-Z*.9),('TurretPitchPivot',a),('Muzzle',muzzle)]:
-        d['attrs'][k+suffix]=list(v)
+            beam((s*B*.21,L/2,-.4),(s*B*.21,L/2+.61,.48),.17,.13,'steel')
+    for s in [-1,1]:
+        if L>=22: railing(s)
+        for t in [.25,.9]:
+            y=L*(t-.5)
+            x=width(t)*s*(.92 if name!='RIB' else .7)
+            z=H+.19+max(0,1-t*2.35)**2*(1.15 if L>=22 else .68)
+            box((x,y,z),(.23,.48,.21),'metal')
+            box((x,y,z+.13),(.23,.96,.15),'steel')
+        if L>=22:
+            for t in ([.43,.79] if L<30 else [.48,.73,.89]):
+                y=L*(t-.5)
+                p=V(((width(t)+.34)*s,y,H-.94))
+                tube(p+Z*1.04-X*s*.41,p+Z*.66,.057,'rope',n=6,bv=0)
+                tube(p-Z*.74,p+Z*.71,.305,'cream',bv=.12)
+                for k in [-1,1]: tube(p+Z*k*.55,p+Z*k*.69,.315,'ink')
+    if name=='Launch':
+        box((0,8.83,D+.62),(5.9,1.67,1.27),'white',bv=.12)
+        box((0,8.83,D+1.33),(5.98,1.77,.25),'rubber',bv=.1)
+    # Бухта на баке, кнехт и канистра на корме.
+    for j in range(12):
+        v=V((B*.205,mountY+1.57,fore+.083))
+        tube(v+R(j*pi/6)@X*.49,v+R((j+1)*pi/6)@X*.49,.087,'rope',n=6,bv=0)
+    if name not in ('Patrol','Launch'):
+        x,y=-B*.246,L/2-(.98 if L==17 else 1.42)
+        box((x,y,D+.68),(1.17,1.53,1.36),'red',bv=.16)
+        box((x,y,D+1.42),(.3,.81,.19),'ink')
+        tube((x,y+.53,D+1.33),(x,y+.53,D+1.52),.17,'rubber')
+    if name!='RIB' and name!='Patrol' and L>=22: buoy(B*.5+.22,L*.285,H-.48)
+    if name=='RIB': buoy(-1.17,1.94,D+1.53)
+    if name=='Patrol': buoy(3.83,3.6,D+1.54)
 
-def details():
-    if name=='Chaika':
-        flag(-2.28,5.9,7.66,3.29)
+def flag(x,y,z,h):
+    tube((x,y,z),(x,y,z+h),.081,'metal',n=8)
+    for i in range(4):
+        def at(j): return (x+.13*sin(j*1.35),y+.63*j,z+h-.87+sin(j)*.09)
+        beam(at(i),at(i+1),.067,1.48,'cream',bv=.012)
+
+def console():
+    for s,key in [(-1,'GunnerSeat'),(1,'DriverSeat')]:
+        x=s*1.22
+        d[key]=[x,helm,D+1.23]
+        tube((x,helm,D),(x,helm,D+1.08),.19,'metal')
+        box((x,helm,D+1.07),(2.14,1.72,.35),'dark' if L==17 else 'rubber',bv=.14)
+        if L>17: box((x,helm+.77,D+1.83),(2.11,.34,1.65),'rubber',R(-.12,'X'),bv=.15)
+    y=helm-2.25
+    d['attrs'].update(MotorPivot=[0,L/2,H],PropPivot=[0,L/2+.8,-1.54],WheelPivot=[1.22,y+.56,D+2.28],WheelAxis=[0,1,0],DriverExit=[0,helm+1.75,D+3])
+    if L==17:
+        for dy in [-.5,helm,6.34]:
+            box((0,dy,D+1.03),(5.93,1.16,.19),'plank')
+            for x in [-2.64,2.64]: box((x,dy,D+.52),(.23,1.13,1.04),'wood')
+        beam((0,L/2-.23,H),(1.24,helm+1.2,D+1.6),.2,.22,'ink')
+        flag(-2.87,6.87,H,4.27)
+        return
+    box((.39,y,D+1.04),(3.1,1.08,2.14),'white',bv=.19)
+    box((.39,y,D+2.15),(3.23,1.24,.23),'ink')
+    for j in range(9):
+        def rim(q): return (1.22+sin(q)*.63,y+.8,D+2.34+cos(q)*.63)
+        a=j*2*pi/9
+        tube(rim(a),rim(a+2*pi/9),.073,'rubber',n=6,bv=0)
+        if j%3==0: tube((1.22,y+.8,D+2.34),rim(a),.044,'steel',n=6,bv=0)
+    tube((1.22,y+.4,D+2.34),(1.22,y+.94,D+2.34),.135,'metal')
+    if L==20:
+        box((.39,y-.32,D+2.98),(3.06,.12,1.62),'glass',R(-.22,'X'))
+        for x in [-1.22,2.0]:
+            beam((x,y-.53,D+2.19),(x,y-.14,D+3.89),.11,.13,'steel')
+        box((.39,y-.14,D+3.89),(3.33,.16,.12),'steel')
         for s in [-1,1]:
-            beam((0,-10,2.85),(s*2.36,-6.27,2.79),.65,.72,'gold')
-            beam((s*2.32,-6.26,2.83),(s*3.71,-4.09,3.52),.54,.48,'white')
-    elif name=='Harpooner':
-        flag(1.52,8.35,10.6,4)
-        for x in [-1.53,1.53]:
-            box((x,8,2.32),(.47,1.55,1.81),'shade')
-            tube((x-.13,8,3.25),(x+.13,8,3.25),1.37,'gold',n=14)
-        for j in range(11):
-            tube((-1.4+j*.25,8,3.25),(-1.16+j*.25,8,3.25),1.05,'cream' if j%2 else 'plank',n=12)
-        for s in [-1,1]:
-            for j in range(3):
-                x=s*(2.58+.39*j)
-                tube((x,.2,2.6),(x,6.6,3.1),.18,'wood')
-                tube((x,-.55,2.54),(x,.28,2.61),.22,'mint')
-    elif name=='Turtle':
-        flag(0,7.8,10.3,3.3)
-        for s in [-1,1]:
-            for y in [-1.7,5.2]:
-                tube((s*3.38,y,1.42),(s*3.38,y,6.78),.27,'shade')
-        for j in range(7):
-            a=j*pi/3
-            p=V((0,1.75,7.65)) if j==6 else V((4.04*cos(a),1.75+4.04*sin(a),6.94))
-            q=R(pi/6) if j==6 else R(a)@R(.31,'Y')@R(pi/6)
-            for z,r,h,c in [(0,2.39,.51,'gold'),(.31,2.13,.37,'paint' if j%2 else 'shade'),(.55,.53,.2,'lime')]:
-                box(p+q@Z*z,(2*r,2*r,h),c,q,6,.06)
-        d['collision'].append(['Roof',0,1.75,7,10,9,.68,0])
-        for part,x,y,z,length,_,_,angle in d['collision']:
-            if not part.startswith('Side') or abs(y)<2 or abs(y)>9: continue
-            q=R(angle-pi/2)@R(pi/2,'Y')
-            p=V((x,y,1.43))+q@Z*.34
-            box(p,(2.25,2.98,.65),'shade',q,8,.1)
-            box(p+q@Z*.37,(1.71,2.35,.29),'lime',q,8)
-    elif name=='Raskat':
-        flag(-4.4,6.78,8.6,3.96)
-        for s in [-1,1]:
-            box((s*6.53,0,.49),(2.66,19.5,3.25),'shade',bv=.8)
-            for y in [-7,0,7]: box((s*6.56,y,.49),(2.8,1.02,3.35),'gold',bv=.36)
-            for j in range(3):
-                y=1+j*2
-                tube((s*4,y,1.4),(s*4,y,2.67),.87,'ink')
-                tube((s*4,y,2.61),(s*4,y,2.94),.87,'lime')
-        box((0,8.41,2.32),(6.21,2.48,1.81),'wood',bv=.19)
-        for x in [-2,2]: box((x,8.41,2.34),(.44,2.62,1.95),'gold')
+            tube((s*2.35,7.63,D),(s*2.35,7.63,5.55),.102,'metal')
+            tube((s*2.35,8.94,D),(s*2.35,7.63,5.12),.093,'metal')
+        tube((-2.35,7.63,5.55),(2.35,7.63,5.55),.12,'metal')
+        flag(-1.84,7.63,5.55,2.38)
+        return
+    # Скос ветрового стекла. Канал между сиденьями и проход за ними остаются свободны.
+    wide=3.62 if L==32 else 3.09
+    front=y-1.42
+    back=helm+2.01
+    low=D+2.4
+    roof=D+(4.36 if L==22 else 5.79)
+    slope=.21
+    rise=roof-low-.22
+    shift=rise*.21
+    box((0,front+.18,D+1.21),(wide*2,.47,2.42),'white',bv=.15)
+    d['collision'].append(['Console',0,front+.27,(D+roof)/2,wide*2,.49,roof-D,0])
+    for s in [-1,1]:
+        box((s*wide*.5,front+shift*.5,low+rise*.5),(wide-.15,.19,rise*1.023),'glass',R(-slope,'X'))
+        tube((s*wide*.49,front-.13,low+.1),(s*wide*.28,front+shift*.55-.16,low+rise*.59),.047,'rubber',n=6,bv=0)
+        tube((s*wide*.28,front+shift*.3-.16,low+rise*.36),(s*wide*.28,front+shift*.88-.16,low+rise*.88),.058,'rubber',n=6,bv=0)
+    for x in [-wide,0,wide]:
+        box((x,front+shift*.5,low+rise*.5),(.19,.28,rise*1.05),'cream',R(-slope,'X'))
+    box((0,front+shift,roof-.18),(2*wide+.21,.32,.21),'white')
+    for s in [-1,1]:
+        x=s*wide
+        span=back-front
+        length=span if L>22 else 2.92
+        box((x,front+length*.5,D+1.18),(.26,length,2.39),'white')
+        box((x,front+(length+shift)*.5,low+rise*.5),(.163,length-shift,rise),'glass')
+        for t in ([shift,length*.57,length] if L>22 else [shift,length]):
+            box((x,front+t,low+rise*.5),(.29,.215,rise+.14),'white')
+        box((x,front+(length+shift)*.5,roof-.18),(.28,length-shift+.25,.22),'white')
+        d['collision'].append(['CabinSide'+str(s),x,front+length/2,(D+roof)/2,.23,length,roof-D,0])
+        if L==22:
+            box((x*.97,front-1.25,D+.88),(.19,2.61,1.84),'white')
+            tube((x,front-1.37,D+1),(x+s*.21,front-1.37,D+1),.46,'ink',n=12)
+            tube((x+s*.21,front-1.37,D+1),(x+s*.24,front-1.37,D+1),.32,'glass')
+        else:
+            box((x*.69,back,(D+roof)*.5),(wide*.62,.24,roof-D),'white')
+            box((x*.69,back+.13,roof-1.48),(wide*.47,.11,1.92),'glass')
+    if L==22:
+        box((0,front-1.31,D+1.85),(wide*2,2.79,.24),'cream',bv=.11)
+        box((0,front-2.59,D+.9),(wide*1.97,.2,1.82),'white')
+        box((0,front-1.4,D+2.04),(2.25,1.53,.22),'metal')
+        d['collision'].append(['Cuddy',0,front-1.35,D+.94,wide*2,2.75,1.88,0])
+        flag(-3.52,L/2-1.18,H,4.69)
     else:
-        flag(-3.7,4.3,13.8,6.63)
-        gunmount(9,'2')
-        for z,t,r,c in [(1.44,4.5,1.62,'shade'),(4.5,9.84,1.27,'paint'),(8,8.61,1.31,'cream'),(9.59,10.15,1.5,'gold'),(10.13,10.19,1.12,'ink')]:
-            tube((0,4.6,z),(0,4.6,t),r,c,n=14)
-        for s in [-1,1]:
-            for y in [-2.7,2.46]: tube((s*3.12,y,1.4),(s*3.12,y,7.16),.16,'gold')
-            for j in range(3): beam((s*6.32,2+j*1.54,.69),(s*6.32,3+j*1.54,1.98),.16,.31,'gold')
-        box((0,0,7.15),(7.69,6.38,.49),'cream',bv=.15)
-        box((0,0,6.86),(7.45,6.23,.29),'gold')
-        d['collision'].append(['Roof',0,0,7.1,7.6,6.3,.6,0])
+        mid=(front+back)*.5
+        box((0,mid,roof-.13),(2*wide+.66,span+.56,.29),'ink')
+        box((0,mid,roof+.1),(2*wide+.92,span+.86,.35),'cream',bv=.14)
+        d['collision'].append(['Roof',0,mid,roof,2*wide+.8,span+.6,.53,0])
+        if L==32:
+            box((0,back,D+2.67),(2.83,.24,5.43),'metal')
+            box((0,back+.16,D+3.83),(2.15,.12,2.22),'glass')
+            box((.98,back+.32,D+1.79),(.16,.18,.61),'steel')
+            d['collision'].append(['Rear',0,back,D+2.7,wide*2,.23,5.42,0])
+            for s in [-1,1]:
+                beam((s*1.27,mid+.67,roof+.23),(s*.36,mid+1.37,roof+3.56),.23,.25,'metal')
+                tube((s*2.65,mid+1.12,roof+.2),(s*2.92,mid+1.57,roof+4.42),.052,'ink',n=6)
+            box((0,mid+1.4,roof+3.58),(2.35,1.39,.24),'metal')
+            tube((0,mid+1.4,roof+3.62),(0,mid+1.4,roof+4.32),.58,'cream',n=12)
+            box((0,mid+1.4,roof+4.44),(5.09,.61,.47),'white',bv=.12)
+            tube((0,mid-.91,roof+.13),(0,mid-.91,roof+1.04),1.08,'white',n=16,bv=.19)
+            flag(-2.87,back,roof,5.25)
+        else:
+            flag(-2.2,back,roof,3.55)
+            tube((1.73,mid,roof+.11),(1.73,mid,roof+2.43),.34,'rubber')
+            tube((1.73,mid,roof+2.39),(1.73,mid+.77,roof+2.68),.35,'ink')
+            for s in [-1,1]:
+                tube((s*2.88,6.6,6.53),(s*2.92,10.48,7.63),.117,'metal')
+                tube((s*2.88,6.6,4.05),(s*2.92,10.48,7.63),.056,'steel')
+                tube((s*2.92,10.48,7.63),(s*2.92,10.48,5.26),.05,'rope')
+                tube((s*2.92,10.48,5.26),(s*2.92,10.48,4.88),.17,'metal')
+            for x in [-2.93,2.93]:
+                tube((x,6.6,D),(x,6.6,6.59),.119,'metal')
+                tube((x,7.78,D),(x,6.6,6.19),.084,'steel')
 
+            tube((-2.93,6.6,6.59),(2.93,6.6,6.59),.12,'steel')
+            for x in [-1.4,1.4]:
+                box((x,10.01,D+.72),(2.71,2.31,1.44),'wood')
+                for t in [-.81,.81]: box((x+t,10.01,D+.72),(.15,2.37,1.5),'dark')
+    for x in [-wide,wide]:
+        tube((x,front+shift,roof-.05),(x,front+shift,roof+.33),.17,'cream','Lantern')
 def finish():
     objects=[]
     total=0
@@ -267,29 +382,46 @@ def finish():
         objects.append(o)
         total+=len(mesh.loop_triangles)
         xyz=np.array(verts)
-        if group!='Scale': d['mesh'][key]=[group,*((xyz.min(0)+xyz.max(0))/2),*(xyz.max(0)-xyz.min(0))]
+        if group not in ('Scale','Preview'): d['mesh'][key]=[group,*((xyz.min(0)+xyz.max(0))/2),*(xyz.max(0)-xyz.min(0))]
     print(name,total,'triangles',flush=True)
     assert total<=14000
     return objects
 
-for name,(L,B,w,paint,shade,helm,gun) in specs.items():
-    colors.update(paint=paint,shade=shade)
+
+proxy=False
+for name,(L,B,D,H,w,paint,helm,mountY) in specs.items():
+    fore=H-.18
+    colors['paint']=paint
     groups={}
-    d=fleet[name]=dict(parts=[],attrs={},collision=[],length=L,beam=B,mesh={})
+    d=fleet[name]=dict(parts=[],attrs={},collision=[],length=L,beam=B,mesh={},mounts=[])
     mat=atlas(name)
     hull()
-    gunmount(gun)
-    details()
+    mount(mountY,fore,1)
+    if name=='Patrol': mount(10.21,D,2)
+    console()
+    fittings()
+    if L<22:
+        tube((0,-L/2,fore-.05),(0,-L/2,H+.71),.12,'metal')
+        tube((0,-L/2,H+.66),(0,-L/2,H+.98),.16,'cream','Lantern')
     objects=models[name]=finish()
     bpy.ops.object.select_all(action='DESELECT')
     for o in objects: o.select_set(True)
+    markers=[]
+    for i,p in enumerate(d['mounts']):
+        o=bpy.data.objects.new('GunMount'+('2' if i else ''),None)
+        sc.collection.objects.link(o)
+        o.location=p
+        o.rotation_euler.z=0 if i else pi
+        o.select_set(True)
+        markers.append(o)
     bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),use_selection=True,export_extras=True)
+    for o in markers: bpy.data.objects.remove(o,do_unlink=True)
 (out/'assembly.json').write_text(json.dumps(fleet),encoding='utf8')
 groups={}
 for x in [-.5,.5]:
     box((x,0,1),(1,1,2),'ink',g='Scale')
     box((x*3,0,3),(1,1,2),'skin',g='Scale')
-box((0,0,3),(2,1,2),'blue',g='Scale')
+box((0,0,3),(2,1,2),'paint',g='Scale')
 for x in [-.22,.22]: box((x,-.55,4.7),(.1,.07,.19),'ink',g='Scale')
 tube((0,0,4),(0,0,5.16),.6,'skin','Scale',12)
 name='R6'

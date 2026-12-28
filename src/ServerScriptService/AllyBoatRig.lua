@@ -4,6 +4,8 @@ local templates = storage:WaitForChild("AllyBoatModels")
 local skins = Instance.new("Folder")
 skins.Name, skins.Parent = "AllyBoatVisuals", RS
 local Rig = {}
+local Defs = require(RS.AllyBoatDefs)
+local Guns = require(RS.GunDefs)
 local Combat = require(script.Parent.CombatBoat)
 local flip = CFrame.Angles(0,math.pi,0)
 
@@ -63,20 +65,44 @@ function Rig.new(b)
 	core.CFrame,core.Parent=CFrame.new(0,.84,0),m.Collision
 	board(m.DriverSeat,Enum.KeyCode.E,"За руль")
 	board(m.GunnerSeat,Enum.KeyCode.F,"К турели")
+	Rig.equip(b)
+	return m
+end
+
+function Rig.equip(b)
+	local m=b.folder
 	b.turrets={}
-	for i=1,(b.id=="Flagship" and 2 or 1) do
+	b.role,b.distance=b.id,42
+	for i=1,b.def.mounts do
 		local suffix=if i==1 then "" else "2"
-		local axis=if i==1 then flip else CFrame.identity
-		local function socket(name) return axis:VectorToObjectSpace(m:GetAttribute(name..suffix)) end
-		local t={base=socket("TurretYawPivot"), axle=socket("TurretPitchPivot"), tip=socket("Muzzle"),
-			yaw=0,pitch=0,moving={},axis=axis,suffix=suffix,tolerance=.06,low=math.rad(-22)}
-		if b.id=="Raskat" then
-			t.restPitch=math.atan2(t.tip.Y-t.axle.Y,t.axle.Z-t.tip.Z)
-			t.low,t.high=math.rad(-18),math.rad(38)
+		local key=Defs.slots[i]
+		local id=b.item.guns and b.item.guns[key]
+		m:SetAttribute(key,id)
+		for _,name in {"TurretYaw","TurretPitch","TurretYawPivot","TurretPitchPivot","Muzzle"} do
+			m:SetAttribute(name..suffix,nil)
+		end
+		if not id then continue end
+		local gun=table.clone(Guns.byId[id])
+		gun.yaw=Defs.arc
+		local marker=m.PrimaryPart[key].CFrame
+		local axis=marker.Rotation
+		local base=axis:VectorToObjectSpace(marker.Position)
+		local function socket(a)
+			return base+(Vector3.new(table.unpack(a))+Vector3.new(0,-.685,.45))*Defs.scale
+		end
+		local rest=gun.rest or 0
+		local t={gun=gun,base=base,axle=socket(gun.axis),tip=socket(gun.muzzle),
+			yaw=0,pitch=0,moving={},axis=axis,suffix=suffix,tolerance=.06,yawLimit=math.rad(gun.yaw),
+			restPitch=math.rad(rest),low=math.rad(gun.low-rest),high=math.rad(gun.high-rest)}
+		m:SetAttribute("TurretYawPivot"..suffix,marker.Position)
+		m:SetAttribute("TurretPitchPivot"..suffix,axis:VectorToWorldSpace(t.axle))
+		m:SetAttribute("Muzzle"..suffix,axis:VectorToWorldSpace(t.tip))
+		if #b.turrets==0 and b.id~="Patrol" then
+			b.role=gun.effect
+			b.distance=math.min(gun.range*.64,gun.effect=="lob" and 92 or 48)
 		end
 		table.insert(b.turrets,t)
 	end
-	return m
 end
 
 function Rig.roster(owner)

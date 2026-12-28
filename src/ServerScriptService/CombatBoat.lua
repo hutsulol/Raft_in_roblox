@@ -103,17 +103,18 @@ function Combat.bind(t, parts)
 end
 
 function Combat.turn(t, dt, point)
+	local limit = t.yawLimit or yawLimit
 	local d = point - t.axle
 	local yaw = math.atan2(-d.X, -d.Z)
 	local pitch = math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude) - (t.restPitch or 0)
 	local minPitch, maxPitch = t.low or low, t.high or high
-	t.yaw += math.clamp(math.clamp(yaw, -yawLimit, yawLimit)-t.yaw, -dt*1.9, dt*1.9)
+	t.yaw += math.clamp(math.clamp(yaw, -limit, limit)-t.yaw, -dt*1.9, dt*1.9)
 	t.pitch += math.clamp(math.clamp(pitch, minPitch, maxPitch)-t.pitch, -dt*1.2, dt*1.2)
 	local swivel = CFrame.new(t.base) * CFrame.Angles(0, t.yaw, 0) * CFrame.new(-t.base)
 	local barrel = swivel * CFrame.new(t.axle) * CFrame.Angles(t.pitch, 0, 0) * CFrame.new(-t.axle)
 	for _, m in t.moving do m.entry.rel = (m.yawOnly and swivel or barrel) * m.rest end
 	t.swivel, t.muzzle, t.barrel = swivel, barrel:PointToWorldSpace(t.tip), barrel
-	return math.abs(yaw) <= yawLimit and pitch >= minPitch and pitch <= maxPitch
+	return math.abs(yaw) <= limit and pitch >= minPitch and pitch <= maxPitch
 		and math.abs(t.yaw-yaw) < (t.tolerance or .01) and math.abs(t.pitch-pitch) < (t.tolerance or .01)
 end
 

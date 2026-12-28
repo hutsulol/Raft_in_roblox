@@ -1,16 +1,30 @@
 -- Цены в «Пиратах». За один корпус отвечает весь плот.
 local D = {
-	order = {"Chaika", "Harpooner", "Turtle", "Raskat", "Flagship"},
+	order = {"OpenBoat","RIB","Launch","Cutter","Patrol"},
 	commands = {"Кругом", "Ко мне", "В атаку", "К борту"},
 	byId = {
-		Chaika = {title="Чайка", price=450, hull=95, speed=39, distance=35, reload=.38, gun="Pulemet_lvl_1"},
-		Harpooner = {title="Гарпунёр", price=700, hull=135, speed=35, distance=54, reload=3.1, gun="Ballista"},
-		Turtle = {title="Черепаха", price=900, hull=340, speed=28, distance=27, reload=2.2, gun="Cannon"},
-		Raskat = {title="Раскат", price=1100, hull=165, speed=29, distance=92, reload=4, gun="Mortar"},
-		Flagship = {title="Флагман", price=1600, hull=220, speed=32, distance=48, reload=1.8, gun="Cannon"},
+		OpenBoat = {title="Моторка", price=450, hull=95, speed=39, length=17, beam=7.4, crew=2, mounts=1},
+		RIB = {title="РИБ", price=700, hull=120, speed=42, length=20, beam=8.5, crew=2, mounts=1},
+		Launch = {title="Катер", price=900, hull=165, speed=35, length=22, beam=9, crew=2, mounts=1},
+		Cutter = {title="Сейнер", price=1100, hull=240, speed=28, length=26, beam=10.6, crew=2, mounts=1},
+		Patrol = {title="Патрульный", price=1600, hull=340, speed=32, length=32, beam=11.8, crew=2, mounts=2},
 	},
+	-- Только для импорта старого сохранения. Новая покупка всегда без оружия.
+	legacy = {
+		Chaika={"OpenBoat","Pulemet_lvl_1",95}, Turtle={"RIB","Cannon",340},
+		Raskat={"Launch","Mortar",165}, Harpooner={"Cutter","Ballista",135},
+		Flagship={"Patrol","Cannon",220},
+	},
+	slots = {"GunMount","GunMount2"},
+	scale = .74,
+	arc = 110,
 	returnPrice = 60,
 }
+
+function D.fits(gun)
+	-- Тяжёлый «Вулкан» требует усиленного основания.
+	return gun~=nil and gun.model~="Big_Magma_Cannon"
+end
 
 function D.limit(day)
 	return if day >= 20 then 2 else 1

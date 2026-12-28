@@ -27,6 +27,11 @@ for id, d in serde.decode("json",fs.readFile("out/assembly.json")) do
 	m:SetAttribute("Length",d.length)
 	m:SetAttribute("Beam",d.beam)
 	for k,a in d.attrs do m:SetAttribute(k,xyz(a,1)) end
+	m:SetAttribute("MountCount",#d.mounts)
+	for i,a in d.mounts do
+		local marker = new("Attachment",i==1 and "GunMount" or "GunMount2",m.PrimaryPart)
+		marker.CFrame = C.new(xyz(a,1))*C.Angles(0,i==1 and math.pi or 0,0)
+	end
 	local visual = new("Folder","Visual",m)
 	for _,a in d.parts do
 		local cf = C.new(xyz(a,4))*basis*C.new(0,0,0,table.unpack(a,10))
