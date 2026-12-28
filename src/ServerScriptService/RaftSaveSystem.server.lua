@@ -474,6 +474,7 @@ local function collectWorldData(player)
 			name = m.Name,
 			stationDisabled = disabled,
 			burntCrops = m:GetAttribute("BurntCrops"),
+			searched = m:GetAttribute("SearchedFurniture"),
 			cf = serializeCFrame(m:GetPivot()),
 			cleared = m:GetAttribute("Cleared") == true,
 			guards = m:GetAttribute("BastionGuards"),
@@ -568,7 +569,7 @@ local function restoreWorldData(player, world, flags)
 				name = rec.name, cframe = cf, cleared = rec.cleared == true, keepAlive = rec.keep == true,
 				stationDisabled = rec.stationDisabled or flags.PlanStationDone,
 				burntCrops = rec.burntCrops, burns = flags.PlanOutpostBurns,
-				attrs = { MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
+				attrs = { SearchedFurniture = rec.searched, MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
 					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep },
 			})
 			if ok and island then

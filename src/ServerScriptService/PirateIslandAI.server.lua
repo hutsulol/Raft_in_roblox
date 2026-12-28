@@ -580,12 +580,13 @@ end
 -- C.hearRadius, ещё НЕ обнаружившие игрока, запоминают её и идут проверять —
 -- проверка в PirateIslandBrain. Радиус небольшой: один хлопок с краю не
 -- должен поднимать весь остров. Часы те же, что у step (os.clock).
-_G.PirateIslandShot = function(pos)
+_G.PirateIslandShot = function(pos, radius)
 	if typeof(pos) ~= "Vector3" then return end
+	local range = math.min(radius or C.hearRadius, C.hearRadius)
 	local now = os.clock()
 	for _, island in ipairs(Workspace:GetChildren()) do
 		if BastionCrew.owns(island) then
-			BastionCrew.heard(island, pos, C.hearRadius)
+			BastionCrew.heard(island, pos, range)
 		elseif Defs.isCrewIsland(island) then
 			local enemies = island:FindFirstChild(Defs.ENEMIES_FOLDER)
 			if enemies then
@@ -595,7 +596,7 @@ _G.PirateIslandShot = function(pos)
 						local hrp = (hum and hum.RootPart)
 							or npc:FindFirstChild("HumanoidRootPart", true)
 						if hum and hum.Health > 0 and hrp
-							and (hrp.Position - pos).Magnitude <= C.hearRadius then
+							and (hrp.Position - pos).Magnitude <= range then
 							npc:SetAttribute("HeardX", pos.X)
 							npc:SetAttribute("HeardZ", pos.Z)
 							npc:SetAttribute("HeardT", now)
