@@ -56,6 +56,16 @@ Catalog.Weapons = {
 	--   droppable = false → «особая», не выпадает из ящика.
 }
 
+local guns = require(script.Parent:WaitForChild("GunDefs"))
+for _, item in require(script.Parent:WaitForChild("RewardRollPool")).ITEMS do
+	local d = guns.byId[item.name]
+	if d.extra then
+		table.insert(Catalog.Weapons, {id=d.model, name=d.title, icon=d.icon, stars=d.stars,
+			rarity=d.robux and "epic" or "blue", droppable=true, donate=d.robux ~= nil,
+			dropChance=item.chance, description=d.title})
+	end
+end
+
 -- id → weapon lookup
 Catalog.ById = {}
 for _, w in ipairs(Catalog.Weapons) do

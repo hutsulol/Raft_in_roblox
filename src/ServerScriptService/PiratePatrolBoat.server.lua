@@ -2064,7 +2064,7 @@ function Boat:update(dt)
 	local protected = self.phase == "DERELICT" and Civilian.protected(self.civilian, os.clock())
 	local grace = self.phase == "DERELICT" and self.civilian and self.age-(self.derelictAt or self.age)<45
 	local floodDepth,floodRoll,floodPitch,speedFactor=RaiderCombat.flood(self,(protected or grace) and 0 or dt)
-	local newPos = self:advance(speed * speedFactor, dt)
+	local newPos = self:advance(speed * speedFactor * (self.folder:GetAttribute("GunSpeed") or 1), dt)
 
 	-- волна: вертикальная качка, крен и небольшой дифферент — чисто визуально
 	local heave = math.sin(self.t * 1.15) * 0.9 + math.sin(self.t * 0.47) * 0.5

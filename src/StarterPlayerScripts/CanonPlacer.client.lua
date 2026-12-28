@@ -19,7 +19,10 @@ local mouse = player:GetMouse()
 local GamepadInput = require(game:GetService("ReplicatedStorage"):WaitForChild("GamepadInput"))
 local camera = workspace.CurrentCamera
 
-local AssetFind = require(ReplicatedStorage:WaitForChild("AssetFind"))
+local Guns = require(ReplicatedStorage:WaitForChild("GunDefs"))
+local Mount = require(ReplicatedStorage:WaitForChild("GunMount"))
+local PlaceCheck = require(ReplicatedStorage:WaitForChild("PlaceCheck"))
+local Upgrade = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 
 --[[ ⚠️ ПОСТАНОВКА НА ТЕЛЕФОНЕ ИДЁТ ЧЕРЕЗ ОБЩИЙ МОДУЛЬ.
      Прицел здесь один на все постройки — луч из курсора. Курсора на телефоне
@@ -75,15 +78,10 @@ end
 local cupActionEvent = ReplicatedStorage:WaitForChild("CupAction")
 
 -- tool name → ReplicatedStorage template model name (add more to make them placeable)
-local BUILDINGS = {
-	Cannon = "Cannon",
-	Deffender = "Deffender",
-	MagmaCannon = "MagmaCannon",
-	Big_Magma_Cannon = "Big_Magma_Cannon",
-	Pulemet_lvl_1 = "Pulemet_lvl_1", -- пулемёт: ставится призраком+циферблатом, как пушки
-	Pulemet_lvl_2 = "Pulemet_lvl_2", -- эпический пулемёт
-}
-local WHEEL_STEP = 10 -- degrees per mouse-wheel notch
+local BUILDINGS = {}
+for id in Guns.byId do BUILDINGS[id] = id end
+local WHEEL_STEP = 90
+local function turns(angle) return math.round(angle/(math.pi/2))%4 end
 local DIAL_R = 52     -- knob orbit radius (px)
 
 -- объявлена заранее: её зовёт createGhost (сеанс TouchPlace), а определена она в конце файла
@@ -111,7 +109,7 @@ local dial = new("TextButton", {
 	BackgroundColor3 = Color3.fromRGB(20, 24, 32), BackgroundTransparency = 0.35, Text = "", AutoButtonColor = false,
 }, dialGui)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, dial)
-new("UIStroke", { Color = Color3.fromRGB(120, 170, 230), Thickness = 2, Transparency = 0.2 }, dial)
+new("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(120, 170, 230), Thickness = 2, Transparency = 0.2 }, dial)
 local readout = new("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(70, 28),
 	BackgroundTransparency = 1, Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = Color3.fromRGB(255, 255, 255), Text = "0°",
@@ -121,7 +119,7 @@ local knob = new("TextButton", {
 	BackgroundColor3 = Color3.fromRGB(120, 200, 255), Text = "", AutoButtonColor = false,
 }, dial)
 new("UICorner", { CornerRadius = UDim.new(1, 0) }, knob)
-new("UIStroke", { Color = Color3.fromRGB(20, 40, 70), Thickness = 2 }, knob)
+new("UIStroke", { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = Color3.fromRGB(20, 40, 70), Thickness = 2 }, knob)
 local hint = new("TextLabel", {
 	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -6), Size = UDim2.fromOffset(180, 18),
 	BackgroundTransparency = 1, Font = Enum.Font.GothamMedium, TextSize = 12, TextColor3 = Color3.fromRGB(210, 220, 235),
@@ -199,32 +197,13 @@ local function updateDial()
 end
 
 -- ── ghost ──
--- ⚠️ findPrefix, а не find — иначе призрак собирался из одной детали крепления
--- турели вместо всей модели. Тот же случай, что на сервере (CanonSystem).
-local function findTemplate(name)
-	return AssetFind.findPrefix(name)
-end
-
 local function createGhost(templateName)
-	if ghost then ghost:Destroy(); ghost = nil end
-	local template = findTemplate(templateName)
-	if not template then return end
-	ghost = template:Clone()
+	if ghost then ghost:Destroy() end
+	ghost = Mount.make(Guns.byId[templateName], Upgrade.starsOf(player, templateName))
 	ghost.Name = "BuildGhost"
-	if ghost:IsA("Model") then
-		-- ⚠️ PrimaryPart НАДО СНЯТЬ, ИНАЧЕ WorldPivot НИЧЕГО НЕ ЗНАЧИТ.
-		-- У модели с заданным PrimaryPart пивот — это сам PrimaryPart, а WorldPivot
-		-- движок игнорирует. У пушек он стоит далеко от центра (ствол, лафет), и
-		-- призрак вращался вокруг точки где-то в стороне, а по клику уезжал туда же:
-		-- PivotTo ставит в точку прицела ПИВОТ, а не геометрию.
-		-- Снимаем — и пивотом становится наш центр габарита.
-		ghost.PrimaryPart = nil
-		local bbCF = ghost:GetBoundingBox()
-		ghost.WorldPivot = CFrame.new(bbCF.Position)
-	end
 	for _, part in ghost:GetDescendants() do
 		if part:IsA("BasePart") then
-			part.Transparency = 0.5
+			if part.Transparency < 1 then part.Transparency = 0.5 end
 			part.CanCollide = false
 			part.Anchored = true
 			part.Color = Color3.fromRGB(80, 255, 80)
@@ -299,50 +278,6 @@ local function setGhostColor(valid)
 	end
 end
 
---[[ ⚠️ ЧТО СЧИТАЕТСЯ ЗАНЯТОЙ КЛЕТКОЙ. СПИСОК ОДИН И ТОТ ЖЕ ВО ВСЕХ СТАВИЛКАХ.
-     Здесь ИМЕНА МОДЕЛЕЙ В МИРЕ, а не имена тулов, и списки успели разъехаться:
-     у каждой ставилки был свой, отставший на разное число построек. Грядка
-     давно ставится моделью Raft_planter, кровать — Raft_bed_leaf, а монолита,
-     ремонтной станции, плавильни и мангала-бочки не знал почти никто. Что не
-     названо — то не «занято», поэтому мангал спокойно вставал в бочку с водой,
-     а грядка — в монолит.
-     Добавляя новую постройку, впиши её сюда — и во ВСЕ файлы разом (общий
-     модуль под это завести нельзя: новый файл до запущенной сессии Rojo
-     доезжает не всегда, на этом уже обожглись с постановкой). ]]
-local PLACED_NAMES = {
-	-- старые имена: часть моделей ещё встречается в сохранениях
-	WorkBench = true, Purifier = true, Garden = true, Bed_T = true,
-	Bed = true, Destitalor = true, bush = true, Sawmill = true,
-	Furnace = true, FireCamp = true,
-	-- нынешние модели построек плота
-	Raft_planter = true, Raft_bed_leaf = true, Raft_smelter = true, Raft_scarecrow = true,
-		Raft_chair = true, Raft_chair_leaf = true, Raft_table_leaves = true,   -- декор (DecorPlace)
-	Raft_grill = true, Raft_grill_barrel = true, Raft_collector = true,
-	-- переносимые: перекрывать их тоже нельзя
-	Monolit_Aquamen = true, Raft_repair_station = true,
-}
-
-local function isPlacementBlocked(placeCF, ghostSize)
-	local raft = workspace:FindFirstChild("Raft")
-	if not raft then return true end
-	local overlapParams = OverlapParams.new()
-	overlapParams.FilterType = Enum.RaycastFilterType.Exclude
-	overlapParams.FilterDescendantsInstances = { ghost, player.Character }
-	local parts = workspace:GetPartBoundsInBox(placeCF, ghostSize * 0.7, overlapParams)
-	for _, part in parts do
-		if part:IsDescendantOf(raft) then
-			local current = part
-			while current and current ~= raft do
-				if current:IsA("Model") and (PLACED_NAMES[current.Name] or current.Name:sub(1, 10) == "Deffender_") then
-					return true
-				end
-				current = current.Parent
-			end
-		end
-	end
-	return false
-end
-
 local function updateGhost()
 	if not ghost then return end
 	local raft = workspace:FindFirstChild("Raft")
@@ -358,16 +293,11 @@ local function updateGhost()
 	if not result or not result.Instance then setGhostColor(false); return end
 	local hitOnRaft = result.Instance:IsDescendantOf(raft)
 	local hitPos = result.Position
-	local ghostSize = ghost:GetExtentsSize()
-	local restYaw = raft.PrimaryPart:GetAttribute("RestYaw") or 0
-	local placeCF = CFrame.new(hitPos.X, hitPos.Y + ghostSize.Y / 2, hitPos.Z) * CFrame.Angles(0, restYaw + rotationAngle, 0)
-	ghost:PivotTo(placeCF)
-	if hitOnRaft then
-		lastGhostRaftOffset = raft.PrimaryPart.CFrame:ToObjectSpace(placeCF)
-		setGhostColor(not isPlacementBlocked(placeCF, ghostSize))
-	else
-		setGhostColor(false)
-	end
+	local cells, flat = Mount.cells(raft)
+	local placeCF = hitOnRaft and Mount.snap(cells, flat, hitPos, turns(rotationAngle))
+	ghost:PivotTo(placeCF or CFrame.new(hitPos))
+	lastGhostRaftOffset = placeCF and raft.PrimaryPart.CFrame:ToObjectSpace(placeCF)
+	setGhostColor(placeCF ~= nil and not PlaceCheck.blocked(ghost,raft) and not PlaceCheck.outOfBounds(ghost,raft,player))
 end
 
 -- ── start / stop placing ──
@@ -458,7 +388,7 @@ end)
 function onPlaceClick()
 	if not placing or not ghost or not currentName then return end
 	if not lastGhostValid or not lastGhostRaftOffset then return end
-	cupActionEvent:FireServer("placeBuilding", currentName, lastGhostRaftOffset)
+	cupActionEvent:FireServer("placeBuilding", currentName, lastGhostRaftOffset, turns(rotationAngle))
 	local folder = (SoundService:FindFirstChild("Building") or SoundService:FindFirstChild("Building", true))
 	local snd = folder and folder:FindFirstChild("Place_Block")
 	if snd then snd:Play() end
@@ -474,6 +404,10 @@ end
      прицел), а ставит кнопка «ПОСТАВИТЬ». Условие про сеанс, а не про телефон
      вообще: без ставящегося тула в руках тап работает как прежде. ]]
 UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if placing and (input.KeyCode == Enum.KeyCode.R or input.KeyCode == Enum.KeyCode.ButtonY) then
+		rotationAngle += math.pi/2
+		return
+	end
 	if gameProcessed then return end -- press was consumed by UI (e.g. the dial)
 	if GamepadInput.isPrimary(input) then
 		--[[ ⚠️ ПАЛЕЦ НЕ СТАВИТ НИКОГДА, ПОКА ВИСИТ ПРИЗРАК.

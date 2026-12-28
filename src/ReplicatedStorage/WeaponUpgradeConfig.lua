@@ -14,6 +14,7 @@
 -- ключ "player_<UserId>", данные { pirate, upgrades = {[id]=stars}, savedAt }.
 
 local Config = {}
+Config.Guns = if script then require(script.Parent:WaitForChild("GunDefs")) else require("./GunDefs")
 
 Config.DATASTORE_NAME = "PirateProgress_v1"
 Config.KEY_PREFIX     = "player_"
@@ -109,8 +110,23 @@ Config.Weapons = {
 	},
 }
 
+for _, id in Config.Guns.order do
+	local d = Config.Guns.byId[id]
+	if d.extra then
+		table.insert(Config.Weapons, {id=id, name=d.title, icon=d.icon, baseStars=d.stars, basePrice=d.price,
+			rarity=d.robux and "epic" or "blue", rarityName=d.robux and "ЭПИЧЕСКИЙ" or "РЕДКИЙ",
+			color=d.robux and "#e86bc7" or "#3fa7e8", statDmg=d.damage,
+			baseDmgPct=math.floor(d.damage/2), baseRofPct=math.min(100, math.floor(65*d.count/d.reload))})
+	end
+end
+
 Config.ById = {}
 for _, w in ipairs(Config.Weapons) do
+	local d = Config.Guns.byId[w.id]
+	if d then
+		w.basePrice, w.baseStars = d.price, d.stars
+		if d.damage>0 then w.statDmg = d.damage end
+	end
 	Config.ById[w.id] = w
 end
 
@@ -139,14 +155,25 @@ Config.Unlocks = {
 	  description = "Стреляет раскалённой магмой." },
 }
 
+for _, w in Config.Weapons do
+	local d = Config.Guns.byId[w.id]
+	if d and d.unlock and d.extra then
+		local item = table.clone(w)
+		item.price, item.description = d.unlock, d.title
+		table.insert(Config.Unlocks, item)
+	end
+end
 Config.UnlockById = {}
 for _, u in ipairs(Config.Unlocks) do
+	u.price = Config.Guns.byId[u.id].unlock
 	Config.UnlockById[u.id] = u
 end
 
 -- true, если пушка доступна игроку: либо она вообще не требует разблокировки,
 -- либо разблокировка куплена. Используют и лобби (витрина), и игра (рулетка).
 function Config.isUnlocked(player, weaponId)
+	local gun = Config.Guns.byId[weaponId]
+	if gun and gun.robux then return player ~= nil and player:GetAttribute("Donate_" .. weaponId) == true end
 	if not Config.UnlockById[weaponId] then return true end -- не заблокирована в принципе
 	if not player then return false end
 	return (tonumber(player:GetAttribute(Config.UNLOCK_ATTR_PREFIX .. weaponId)) or 0) >= 1

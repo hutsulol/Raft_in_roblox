@@ -23,7 +23,8 @@ local rExit  = ReplicatedStorage:WaitForChild("TurretExit")
 local rInput = ReplicatedStorage:WaitForChild("TurretInput")
 local rFire  = ReplicatedStorage:WaitForChild("TurretFire")
 
-local FIRE_INTERVAL = 0.12 -- как FIRE_COOLDOWN на сервере
+local turret = require(ReplicatedStorage:WaitForChild("GunDefs")).byId.Pulemet_lvl_1
+local FIRE_INTERVAL = turret.reload / turret.count
 local DEFAULT_SPEED = 200
 -- НЕЛИНЕЙНАЯ скорость: горизонтальная составляющая затухает exp(-DRAG*t) — пуля
 -- резко вылетает и замедляется к концу. Сервер отдаёт нам владение своими пулями

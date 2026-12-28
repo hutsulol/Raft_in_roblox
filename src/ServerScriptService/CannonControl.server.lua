@@ -31,6 +31,10 @@ if not ctrlEvent then
 	ctrlEvent.Parent = ReplicatedStorage
 end
 
+local MountControl = require(script.Parent:WaitForChild("CannonMountControl"))
+MountControl.start(ctrlEvent)
+local Guns = require(ReplicatedStorage:WaitForChild("GunDefs"))
+
 local controlling = {} -- [player] = cannon
 local recOf = {}       -- [cannon] = { cannon, main, carriage, motor, prompt, yaw, pitch }
 
@@ -199,7 +203,7 @@ local function exitAim(plr)
 end
 
 local function enterAim(plr, cannon)
-	if controlling[plr] then return end
+	if controlling[plr] or plr:GetAttribute("_CannonControl") then return end
 	local rec = ensureRec(cannon)
 	if not rec then return end
 	local char = plr.Character
@@ -305,10 +309,14 @@ ctrlEvent.OnServerEvent:Connect(function(plr, action, a, b, c)
 	local rec = recOf[cannon]
 	if not rec then return end
 	if action == "aim" then
-		if typeof(a) == "number" and typeof(b) == "number" then aim(rec, a, b) end
+		if typeof(a) == "number" and typeof(b) == "number" and a==a and b==b then aim(rec, a, b) end
 	elseif action == "fire" then
 		-- ("fire", power, yaw, pitch) — lock in the final aim, then fire from the muzzle
-		if typeof(b) == "number" and typeof(c) == "number" then aim(rec, b, c) end
+		if typeof(b) ~= "number" or typeof(c) ~= "number" or b~=b or c~=c or a~=a then return end
+		if os.clock() < (rec.ready or 0) then return end
+		local _, id = cannonKind(cannon)
+		rec.ready = os.clock() + Guns.byId[id].reload
+		aim(rec,b,c)
 		local power = (typeof(a) == "number") and math.clamp(a, MIN_POWER, MAX_POWER) or MIN_POWER
 		fireCannon(rec, plr, power)
 		exitAim(plr)
@@ -371,6 +379,13 @@ local function underEnemyShip(inst)
 	return false
 end
 local function scan(inst)
+	if inst:IsA("Model") then
+		local d = Guns.byId[inst:GetAttribute("GunId")]
+		if d then
+			if not d.seat and d.effect ~= "aa" then MountControl.register(inst) end
+			return
+		end
+	end
 	if (inst:IsA("BasePart") or inst:IsA("Model")) and cannonKind(inst) ~= nil and not underEnemyShip(inst) then
 		takeover(inst)
 	end

@@ -705,7 +705,9 @@ local function runPirate(pirate, waterY, startOnDeck, launch)
 				step = Brain.alongEdge(delta, rp:GetVelocityAtPosition(near), dt)
 				speed = SWIM_SPEED
 			end
-			if current then current:AdjustSpeed(speed / SWIM_SPEED) end
+			local factor = pirate:GetAttribute("GunSpeed") or 1
+			step *= factor
+			if current then current:AdjustSpeed(speed * factor / SWIM_SPEED) end
 			faceMove(hrp, pos.X + step.X, swimY, pos.Z + step.Z, step)
 		end
 		if not alive() then return end

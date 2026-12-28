@@ -889,6 +889,8 @@ local function watchBall(ball)
 end
 
 workspace.DescendantAdded:Connect(watchBall)
+-- Снаряды гнёзд существуют как серверные траектории. Не заводим для них Touched.
+require(script.Parent:WaitForChild("GunShots")).bind(shipOf, applyHit)
 for _, d in ipairs(workspace:GetDescendants()) do
 	watchBall(d)
 end
@@ -1585,6 +1587,7 @@ local function launchMagmaBall(startPos, velocity, ship, level, waterY, opts)
 	else
 		ball.CFrame = CFrame.new(startPos)
 	end
+	ballPart:SetAttribute("IncomingShell",true)
 	ball.Parent = workspace
 	ballPart.AssemblyLinearVelocity = velocity -- дальше его ведёт гравитация
 	CombatSounds.play("magma", startPos)
@@ -1663,6 +1666,7 @@ local function launchMagmaBall(startPos, velocity, ship, level, waterY, opts)
 		local prev = ballPart.Position
 		while not done and ball.Parent and t < 8 do
 			t += task.wait()
+			if not ballPart.Parent then ball:Destroy() return end
 			local now = ballPart.Position
 			local ignore = { ball }
 			if ship then table.insert(ignore, ship) end
@@ -2036,6 +2040,8 @@ local function launchIcicle(spawnPos, dir, waterY, volley)
 
 	local fxList, fxBurst, plume = addFrostFlightFX(ice, size) -- морозный шлейф (включим на выныривании)
 
+	local iceRoot = ice:IsA("BasePart") and ice or ice.PrimaryPart
+	if iceRoot then iceRoot:SetAttribute("IncomingShell",true) end
 	ice.Parent = workspace
 	Debris:AddItem(ice, 7) -- бэкстоп на случай сбоя цикла
 	-- вода расступается прямо в точке рождения — видно, что сосулька выходит ИЗ воды
@@ -2049,6 +2055,7 @@ local function launchIcicle(spawnPos, dir, waterY, volley)
 		local prevStep = nil   -- откуда шагнули в этом кадре: по нему проверяем преграду
 		while ice.Parent do
 			local dt = RunService.Heartbeat:Wait()
+			if not ice.Parent or (iceRoot and not iceRoot.Parent) then ice:Destroy() return end
 			elapsed += dt
 			-- 1) поднимается ИЗ-ПОД воды на месте (emergeT), пробивая поверхность; 2) потом летит вперёд
 			local riseFrac = math.min(elapsed / emergeT, 1)                -- всплытие: startLevel → breachPeak
@@ -2403,7 +2410,7 @@ local function chaseLoop(ship)
 					local d = toTarget.Magnitude
 					local newPos = pos
 					if d > 0.01 then
-						local step = math.min(SHIP_CHASE_SPEED * dt, d) -- never overshoot the station
+						local step = math.min(SHIP_CHASE_SPEED * (ship:GetAttribute("GunSpeed") or 1) * dt, d) -- never overshoot the station
 						-- ОБХОД ОСТРОВОВ: если прямой путь к станции упирается в сушу острова,
 						-- рулевой довернёт курс, и корабль обойдёт остров, а не протаранит его.
 						-- Смотрим вперёд на корпус + запас; своё (корабль/плот) исключаем.
@@ -2419,6 +2426,8 @@ local function chaseLoop(ship)
 						local out = (off.Magnitude > 0.01) and off.Unit or -raftFwd
 						newPos = Vector3.new(center.X, 0, center.Z) + out * holdDist
 					end
+					local push = ship:GetAttribute("GunPush")
+					if push then newPos += push*dt end
 					newPos = Vector3.new(newPos.X, pos.Y, newPos.Z) -- hold its float height
 					pcall(function()
 						ship:PivotTo(CFrame.new(newPos) * CFrame.fromAxisAngle(Vector3.yAxis, turn) * pivot.Rotation)
