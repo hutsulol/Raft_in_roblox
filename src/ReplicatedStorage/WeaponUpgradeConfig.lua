@@ -173,6 +173,7 @@ end
 -- либо разблокировка куплена. Используют и лобби (витрина), и игра (рулетка).
 function Config.isUnlocked(player, weaponId)
 	local gun = Config.Guns.byId[weaponId]
+	if gun and gun.receiptOnly then return gun.productId>0 and player~=nil and player:GetAttribute("VerifiedGun_"..weaponId)==true end
 	if gun and gun.robux then return player ~= nil and player:GetAttribute("Donate_" .. weaponId) == true end
 	if not Config.UnlockById[weaponId] then return true end -- не заблокирована в принципе
 	if not player then return false end

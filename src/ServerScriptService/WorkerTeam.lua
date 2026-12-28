@@ -17,6 +17,11 @@ function Team.start(crews, changed, unlocked)
 		Rules.reconcile(Sites.all, teams, _G.RaftEconomyReady and _G.RaftEconomyReady())
 		for _, team in teams do
 			local p = team.player
+			if _G.DefenseBusy then
+				for _,w in team.list do
+					if not w.site and _G.DefenseBusy(p,w.uid) then team.free-=1 end
+				end
+			end
 			if p:GetAttribute("FreeWorkers") ~= team.free then
 				p:SetAttribute("FreeWorkers", team.free)
 			end
@@ -43,6 +48,7 @@ function Team.start(crews, changed, unlocked)
 	Team.refresh = refresh
 	function Team.assign(player, uid, id, resident)
 		if not crews[player] or (id ~= nil and type(id) ~= "string") then return {ok = false, why = "Неверное назначение"} end
+		if _G.DefenseBusy and _G.DefenseBusy(player,uid) then return {ok=false,why="Занят в защите"} end
 		refresh()
 		local list = resident and crews[player].list or crews[player].workers
 		local ok, why = Rules.assign(list, player.UserId, Sites.all, uid, id)

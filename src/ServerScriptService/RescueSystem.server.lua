@@ -181,7 +181,7 @@ local function letGo(s)
 end
 
 local function pickUp(s, player)
-	if s.busy or s.carrier or carrying[player] or player == s.player or not healthy(player) then return end
+	if s.busy or s.carrier or carrying[player] or player:GetAttribute("CarryingSoldier") or player == s.player or not healthy(player) then return end
 	if s.state ~= "land" and s.state ~= "water" then return end
 	local char, hum, root = parts(player)
 	if (root.Position - s.root.Position).Magnitude > PICK_DIST + 5 then return end
@@ -322,6 +322,10 @@ local function nearBed(pos)
 	end
 	return best
 end
+
+-- Общие правила поднятия и кровати. У бойца нет Player и таймера смерти.
+_G.CrewRescueRules={nearBed=nearBed,healthy=healthy,pick=PICK_DIST,time=BED_TIME,fraction=REVIVE_HEALTH,slow=CARRY_SPEED,
+	available=function(p) return healthy(p) and not carrying[p] end}
 
 local function revive(s, bed)
 	local c = s.carrier

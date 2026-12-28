@@ -281,6 +281,8 @@ local function swapPurifierModel(purifier)
 	purifier.Name = "Purifier"
 end
 
+_G.RefreshPurifier = swapPurifierModel
+
 local function startPurification(purifier)
 	purifier:SetAttribute("PurifyStartTime", tick())
 

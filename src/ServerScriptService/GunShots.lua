@@ -85,13 +85,14 @@ function Shots.closest(from, dir, d, show, cone)
 		local value=v.Unit:Dot(dir)-.14*v.Magnitude/d.range
 		if value>score then best,score=t,value end
 	end
-	if d.effect=="aa" then
+	if d.effect=="aa" or d.intercept then
 		for p in Shots.shells do
 			if p.Parent and (p:GetAttribute("ShowShell")==true)==show and (reserved[p] or 0)<=os.clock() then
 				consider({key=p,part=p,pos=p.Position,velocity=p.AssemblyLinearVelocity})
 			end
 		end
-	else
+	end
+	if d.effect~="aa" and not best then
 		for _,t in targets(show) do consider(t) end
 	end
 	return best
@@ -135,7 +136,12 @@ local function updateStatus(now)
 	end
 end
 
+function Shots.isBoat(model)
+	return Raider.getBoat(model)~=nil
+end
+
 local function damage(t,amount,q)
+	if q.d.miss then return false end
 	local m,p=t.key,q.player
 	if not m.Parent or not hostile(m) or (m:GetAttribute("GunTarget")==true)~=q.show then return false end
 	if q.show then
@@ -171,7 +177,8 @@ local function hit(q,t,pos,water)
 	local d=q.d
 	local did=false
 	local function apply(v)
-		if not damage(v,d.damage*q.mult,q) then return end
+		local amount=d.receiptOnly and Guns.power(d,_G.GetDayCount and _G.GetDayCount() or 1) or d.damage
+		if not damage(v,amount*q.mult,q) then return end
 		did=true
 		impactStatus(v,d,q.full,q.dir)
 	end
@@ -179,7 +186,7 @@ local function hit(q,t,pos,water)
 	if d.radius then
 		around(pos,d.radius,q,function(v) if not t or t.key~=v.key then apply(v) end end)
 	end
-	if d.burn and #burns<48 then
+	if not d.miss and d.burn and #burns<48 then
 		local ride=t and t.part
 		table.insert(burns,{next=os.clock()+1,left=d.ticks,q=q,at=pos,ride=ride,
 			offset=ride and ride.CFrame:PointToObjectSpace(pos),target=t})
@@ -246,6 +253,11 @@ end
 function Shots.launch(model,d,player,from,dir,index,mult,full)
 	if #active>=128 or not shipOf then return end
 	local show=model:GetAttribute("NoSave")==true
+	if d.intercept and index<=d.intercept then
+		local aa=table.clone(d)
+		aa.effect,aa.turn,aa.spread="aa",8,0
+		if Shots.closest(from,dir,aa,show,48) then d=aa end
+	end
 	if d.turn then
 		local prefix=d.effect=="aa" and "Wooden_Snaryad_" or "Rocket_"
 		local ammo=model:FindFirstChild(prefix..index,true)
@@ -254,7 +266,8 @@ function Shots.launch(model,d,player,from,dir,index,mult,full)
 	local seek=d.turn and Shots.closest(from,dir,d,show,d.effect=="aa" and 48 or 24)
 	if seek and d.effect=="aa" then reserved[seek.part]=os.clock()+.55 end
 	local spread=if d.turn then (index-(d.count+1)/2)*d.spread else (math.random()*2-1)*d.spread
-	if d.effect~="ice" then
+	local boatAA=Guns.defense and Guns.defense.enabled and d.effect=="aa" and model:GetAttribute("Friendly")
+	if d.effect~="ice" and not boatAA then
 		dir=(CFrame.lookAt(from,from+dir)*CFrame.Angles(math.rad(d.effect=="fan" and 7 or 0),math.rad(spread),0)).LookVector
 	end
 	-- Для корабельного ПВО источником служит сам катер. Его родитель — весь Workspace.
@@ -266,7 +279,7 @@ function Shots.launch(model,d,player,from,dir,index,mult,full)
 	overlap.MaxParts=192
 	serial+=1
 	local q={id=serial,d=d,model=model,player=player,from=from,pos=from,dir=dir,age=0,show=show,
-		target=seek and seek.part,params=params,overlap=overlap,mult=mult,full=full,index=index,
+		boatAA=boatAA,target=seek and seek.part,params=params,overlap=overlap,mult=mult,full=full,index=index,
 		level=model:GetAttribute("GunLevel") or 0,water=platform.PrimaryPart.Position.Y}
 	event:FireAllClients("shot",q.id,model,d.model,from,dir,index,q.target)
 	if d.effect=="ice" or d.effect=="chain" then instant(q) else table.insert(active,q) end
@@ -278,7 +291,7 @@ local function step(q,dt)
 	local old=q.pos
 	q.age+=dt
 	if d.turn then
-		if p and p.Parent then
+		if p and p.Parent and (not q.boatAA or (old-q.from).Magnitude>=9) then
 			q.dir=Guns.seek(q.dir,p.Position-old,d.turn*dt)
 		end
 		q.pos+=q.dir*d.speed*dt

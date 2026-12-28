@@ -16,17 +16,20 @@ local function weapons(m,v)
 		if v[key]==id then continue end
 		local suffix=i==1 and "" or "2"
 		local yaw,pitch="TurretYaw"..suffix,"TurretPitch"..suffix
+		if v.spins then v.spins[key]=nil end
 		for _,k in {yaw,pitch} do
 			if v.groups[k] then v.groups[k]:Destroy() v.groups[k]=nil end
 		end
 		local marker=m.PrimaryPart:FindFirstChild(key)
 		if id and not marker then continue end
 		v[key]=id
+		local stand=v.groups["Pedestal"..i]
+		if stand then stand.Parent=if guns.defense.pedestal(id) then v.folder else nil end
 		if not id then continue end
-		local model=Mount.make(guns.byId[id],0)
+		local model=Mount.make(guns.byId[id],0,true)
 		model.Nest:Destroy()
 		model:ScaleTo(defs.scale)
-		local base=marker.CFrame*CFrame.new(Vector3.new(0,-.685,.45)*defs.scale)
+		local base=guns.defense.marker(marker.CFrame,id)*CFrame.new(Vector3.new(0,-.685,.45)*defs.scale)
 		for _,k in {yaw,pitch} do
 			local group=Instance.new("Model")
 			group.Name,group.Parent=k,v.folder
@@ -39,6 +42,11 @@ local function weapons(m,v)
 			local lower=n=="carriage" or n=="main" or n:match("^Wheel")
 			p.CanQuery,p.CFrame=false,base*p.CFrame
 			p.Parent=v.groups[lower and yaw or pitch]
+			if id=="Phalanx" and n=="Barrels" then
+				v.spins=v.spins or {}
+				local axis=base*CFrame.new(0,3.32*defs.scale,-1.25*defs.scale)
+				v.spins[key]={p=p,axis=axis,rel=axis:ToObjectSpace(p.CFrame),pitch=pitch,untilTime=0}
+			end
 		end
 		model:Destroy()
 		v.groups[yaw].WorldPivot,v.groups[pitch].WorldPivot=CFrame.identity,CFrame.identity
@@ -90,7 +98,9 @@ end)
 for _,m in workspace:GetChildren() do attach(m) end
 
 local burstAt={}
-event.OnClientEvent:Connect(function(id,p,velocity,gravity,duration)
+event.OnClientEvent:Connect(function(id,p,velocity,gravity,duration,source,key)
+	local v=views[source]
+	if v and v.spins and v.spins[key] then v.spins[key].untilTime=os.clock()+.18 end
 	local gun=guns.byId[id]
 	local part=Mount.shell(gun)
 	part:PivotTo(CFrame.new(p))
@@ -209,8 +219,12 @@ refresh=function()
 	if empty then note.Text="○ Без пушки катер не стреляет. Нажмите имя." return end
 	note.Text="Имя — пушки  |  Ремонт 2 доски + 1 руда  |  Подъём "..defs.returnPrice
 end
-event.AttributeChanged:Connect(refresh)
-refresh()
+if guns.defense.enabled then
+	ui.Enabled=false
+else
+	event.AttributeChanged:Connect(refresh)
+	refresh()
+end
 Input.TouchTapInWorld:Connect(function(position,used)
 	if used then return end
 	local hum=me.Character and me.Character:FindFirstChildOfClass("Humanoid")
@@ -237,7 +251,7 @@ local function controls(now)
 		elseif Input:IsMouseButtonPressed(Enum.UserInputType.MouseButton1) then
 			event:FireServer("Огонь",mouse.Hit.Position)
 		end
-	elseif now>=tickAt then
+	elseif not guns.defense.enabled and now>=tickAt then
 		tickAt=now+.25
 		local raft=workspace:FindFirstChild("Raft")
 		local helm=raft and defs.helm(raft)
@@ -252,6 +266,7 @@ Run:BindToRenderStep("AllyBoatVisuals",Enum.RenderPriority.First.Value+1,functio
 	controls(os.clock())
 	for m,v in views do
 		if not m.Parent or not m.PrimaryPart then
+			for _,group in v.groups do group:Destroy() end
 			v.folder:Destroy()
 			v.exhaust:Destroy()
 			views[m]=nil
@@ -260,6 +275,12 @@ Run:BindToRenderStep("AllyBoatVisuals",Enum.RenderPriority.First.Value+1,functio
 		weapons(m,v)
 		local cf=m.PrimaryPart.CFrame
 		for key,group in v.groups do group:PivotTo(cf*(m:GetAttribute(key) or CFrame.identity)) end
+		if v.spins then
+			for _,spin in v.spins do
+				local angle=os.clock()<spin.untilTime and os.clock()*28 or 0
+				spin.p.CFrame=cf*(m:GetAttribute(spin.pitch) or CFrame.identity)*spin.axis*CFrame.Angles(0,0,angle)*spin.rel
+			end
+		end
 		local lit=m:GetAttribute("Lanterns")==true
 		for _,light in v.lights do
 			light.Enabled=lit

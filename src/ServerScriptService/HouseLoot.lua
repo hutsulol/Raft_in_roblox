@@ -21,6 +21,7 @@ Loot.notes = {
 	SmugglerIsle_SCENE="Последнюю партию спрятали за бочками. Дозорный с берега видит только ворота склада.",
 }
 
+Loot.pirate = pirate
 local pools = {
 	Night    = {material="Plastic", food="Coconut", ammo=.08},
 	Wardrobe = {material="Rope", food="Banana", ammo=.12},

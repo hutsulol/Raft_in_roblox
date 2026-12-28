@@ -5,6 +5,8 @@ local Shots=require(script.Parent.GunShots)
 local Guns=require(RS.GunDefs)
 local Upgrade=require(RS.WeaponUpgradeConfig)
 local Raider=require(RS.RaiderCombat)
+local D=Guns.defense
+local Economy=D.enabled and require(script.Parent.DefenseEconomy)
 local Fire={}
 local up=Vector3.yAxis
 local shells={}
@@ -35,11 +37,24 @@ local function impact(q,at,watch,day,count,part)
 	local e=q.boat
 	if not active(e.folder) or day~=q.day or not q.source.Parent then return end
 	local budget=(workspace:GetAttribute("RaidGoal") or 0)
-	local damage=Logic.damage(watch,day,budget,q.stars,Upgrade.DMG_PER_STAR,q.gun.damage)
+	local power=Guns.power(q.gun,day)*(q.mult or 1)
+	local damage=Logic.damage(watch,day,budget,q.stars,Upgrade.DMG_PER_STAR,power)
 	if damage<=0 then return end
 	watch.spent+=math.clamp(e.hullHP or damage,0,damage)
 	if e.hullOnly then e:takeHullDamage(at,damage,nil,true)
 	else Raider.gunHit(e,part,at,damage,nil) end
+	if q.gun.model=="Rockets" then
+		local nearby=Fire.scan()
+		for _,other in nearby do
+			if other.boat~=e and (other.pos-at).Magnitude<=q.gun.radius then
+				local extra=Logic.damage(watch,day,budget,q.stars,Upgrade.DMG_PER_STAR,power)
+				if extra<=0 then break end
+				watch.spent+=extra
+				if other.boat.hullOnly then other.boat:takeHullDamage(at,extra,nil,true)
+				else Raider.gunHit(other.boat,nil,at,extra,nil) end
+			end
+		end
+	end
 	if active(e.folder) then
 		if q.gun.effect=="rope" then Shots.harpoon(e.folder)
 		elseif q.gun.slow or q.gun.push then Shots.boatStatus(e.folder,q.gun,q.velocity.Unit) end
@@ -80,12 +95,21 @@ end
 
 function Fire.aim(b,e,dt,now,center,radius,watch,day,event)
 	for _,t in b.turrets do
-		local gun=t.gun
+		local crew=b.automatic and Economy and Economy.crew.defs
+		local gun=crew and crew.gun(t.gun,b.shooter,true,b.aura) or t.gun
+		local item=b.ammo and b.ammo[t.key]
+		if Economy and (not item or item.broken or item.ammo==0 and not t.paid) then continue end
 		local gravity=up*gun.gravity
 		local frame=b.folder.PrimaryPart.CFrame*t.axis
 		local start=frame:PointToWorldSpace(t.axle)
 		local aa=gun.effect=="aa"
-		local shell=aa and Shots.closest(start,frame.LookVector,gun,false,gun.yaw)
+		local seeker=gun
+		if gun.intercept and (not t.started or t.index>=gun.count or t.index<gun.intercept) then
+			seeker=table.clone(gun)
+			seeker.effect,seeker.turn,seeker.spread="aa",8,0
+		end
+		local shell=seeker.effect=="aa" and Shots.closest(start,frame.LookVector,seeker,false,gun.yaw)
+		if shell then aa=true end
 		if aa and not shell then continue end
 		local target=if aa then shell.pos else e.pos
 		local motion=if aa then shell.velocity else e.boat.heading*e.speed
@@ -106,15 +130,26 @@ function Fire.aim(b,e,dt,now,center,radius,watch,day,event)
 		local muzzle=frame:PointToWorldSpace(t.muzzle)
 		duration=solve(gun,muzzle,point)
 		if not duration or duration<.005 or Logic.segment(muzzle,point,center,radius) then continue end
+		local velocity=(point-muzzle)/duration+gravity*(duration*.5)
+		if Economy then
+			local v=frame:VectorToObjectSpace(velocity)
+			local gap=(t.muzzle-t.base)*Vector3.new(1,0,1)
+			if not Logic.clearShot(t.suffix=="2",math.deg(t.yaw),gap.Magnitude,t.muzzle.Y,
+				v.X,v.Y,v.Z,frame:VectorToObjectSpace(gravity).Y,duration) then continue end
+		end
 		if not t.started or t.index>=gun.count then
+			local low=Economy and item.ammo<D.guns[gun.model].rounds*.5
+			if Economy and (item.ammo==0 or low and (duration>1.3 and gun.effect~="lob"
+				or (point-muzzle).Magnitude>gun.range*.72 or now<(t.reserveAt or 0))) then continue end
 			if not Guns.begin(t,gun,now,math.deg(t.yaw),math.deg(t.pitch+t.restPitch)) then continue end
+			t.paid=false
+			if low then t.reserveAt=now+gun.reload*2 end
 		end
 		local index=Guns.nextRound(t,gun,now)
 		if not index then continue end
 		local filter=RaycastParams.new()
 		filter.FilterDescendantsInstances={b.folder}
 		filter.IgnoreWater=true
-		local velocity=(point-muzzle)/duration+gravity*(duration*.5)
 		local prev=muzzle
 		local blocked=false
 		local steps=if gun.gravity>0 then 12 else 1
@@ -128,13 +163,27 @@ function Fire.aim(b,e,dt,now,center,radius,watch,day,event)
 			prev=nextPoint
 		end
 		if blocked then continue end
+		-- Платим один раз, при первом действительно вышедшем снаряде очереди.
+		if Economy and not t.paid then
+			if not Economy.fire(item) then continue end
+			t.paid=true
+		end
+		if not aa and crew then
+			local chance=crew.aim(b.shooter,true,t.lastTarget~=e.boat)
+			t.lastTarget=e.boat
+			if math.random()>chance then
+				-- Промах виден, но не попадает в очередь повреждений и не проходит сквозь свой корпус.
+				event:FireAllClients(gun.model,muzzle,velocity,gravity,duration,b.folder,t.key)
+				continue
+			end
+		end
 		if aa then
-			Shots.launch(b.folder,gun,nil,muzzle,velocity.Unit,index,1,true)
+			Shots.launch(b.folder,seeker,nil,muzzle,velocity.Unit,index,1,true)
 			continue
 		end
-		table.insert(shells,{source=b.folder,boat=e.boat,day=day,stars=b.item.stars,gun=gun,
+		table.insert(shells,{source=b.folder,boat=e.boat,day=day,stars=b.item.stars,gun=gun,mult=item and Upgrade.multFor(item.level)*(gun.crewDamage or 1),
 			time=0,duration=duration,start=muzzle,pos=muzzle,velocity=velocity,gravity=gravity,filter=filter})
-		event:FireAllClients(gun.model,muzzle,velocity,gravity,duration)
+		event:FireAllClients(gun.model,muzzle,velocity,gravity,duration,b.folder,t.key)
 		if t.index==gun.count then b.fireUntil=0 end
 	end
 end

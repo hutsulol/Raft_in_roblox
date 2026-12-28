@@ -1246,6 +1246,7 @@ local function saveSnapshot(player, forcedSlot, session)
 		extra = collectExtras(player, false),
 		OwnedBoats = _G.OwnedBoats or {},
 		BoatWatch = _G.BoatWatch or {},
+		Defense = _G.DefenseSave,
 		savedAt = os.time(),
 	}
 
@@ -1952,6 +1953,7 @@ local function rebuildRaft(player, saveData)
 					end
 					local gun = mount.make(d, level)
 					gun.Name = rec.name
+					if rec.attrs and type(rec.attrs.DefenseUID)=="string" then gun:SetAttribute("DefenseUID", rec.attrs.DefenseUID) end
 					mount.attach(gun, raft, world)
 					placedN += 1
 					continue
@@ -2511,6 +2513,7 @@ local function restoreShared(worldOwner, session, saveData)
 		worldSession = session
 		-- Общий флот восстанавливается один раз, даже если первым зашёл гость.
 		_G.OwnedBoats = type(saveData.OwnedBoats) == "table" and saveData.OwnedBoats or {}
+		_G.DefenseSave = type(saveData.Defense) == "table" and saveData.Defense or nil
 		_G.BoatWatch = type(saveData.BoatWatch) == "table" and saveData.BoatWatch or {}
 		HammerTabs.restore(workspace, saveData)
 		if type(saveData.guestsCanDemolish) == "boolean" then

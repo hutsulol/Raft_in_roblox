@@ -3,6 +3,11 @@ local RS = game:GetService("ReplicatedStorage")
 local Guns = require(RS:WaitForChild("GunDefs"))
 local Acts = require(RS:WaitForChild("GunnerActs"))
 local Mount = {}
+local function drop(d)
+	return (Guns.defense.enabled or Guns.defense.range) and not Guns.defense.pedestal(d.model) and -.325 or 0
+end
+-- без подставки пушка ниже, и стрелок стоит прямо на настиле
+Mount.drop=drop
 local V, CF = Vector3.new, CFrame.new
 local function vec(a) return V(table.unpack(a)) end
 local function part(parent, name, size, cf, color, shape)
@@ -124,7 +129,7 @@ function Mount.tiers(m, tier, left, right)
 	end
 end
 
-function Mount.make(d,level)
+function Mount.make(d,level,boat)
 	local m=Instance.new("Model")
 	m.Name=d.model
 	m:SetAttribute("GunId",d.model)
@@ -141,6 +146,15 @@ function Mount.make(d,level)
 			p.Anchored,p.Massless,p.CanCollide,p.CanTouch,p.RootPriority=true,true,false,false,-127
 			if p.Name=="Muzzle" or p.Name=="wp_Gunner" or p.Name=="Seat" or p.Name:match("^bullet_") then
 				p:Destroy()
+			end
+		end
+	end
+	if drop(d)~=0 and not boat then
+		local plate=m.Nest:FindFirstChild("Turntable",true)
+		if plate then plate:Destroy() end
+		for _,p in m:GetDescendants() do
+			if p:IsA("BasePart") and p~=root and not p:IsDescendantOf(m.Nest) then
+				p.CFrame+=V(0,drop(d),0)
 			end
 		end
 	end
@@ -183,7 +197,7 @@ function Mount.attach(m,raft,world)
 	local d=Guns.byId[m:GetAttribute("GunId")]
 	local root=m.PrimaryPart
 	m:PivotTo(world)
-	local axis=world*CF(vec(d.axis))
+	local axis=world*CF(vec(d.axis)+V(0,drop(d),0))
 	local pivot=part(m,"GunAxis",V(.1,.1,.1),axis)
 	local deck=part(m,"GunDeck",V(.1,.1,.1),world)
 	-- Площадка: сиденье и стрелок ходят вместе с пушкой, но не наклоняются со стволом
@@ -203,10 +217,12 @@ function Mount.attach(m,raft,world)
 		local n=p.Name
 		local base=p:IsDescendantOf(m.Nest) or n=="carriage" or n=="main" or n=="Deffender"
 			or n:match("^Wheel")
-		local motor=n=="Mouth" or n=="Pushka"
+		local spin=n=="Barrels" and d.model=="Phalanx"
+		local motor=n=="Mouth" or n=="Pushka" or spin
 		local center=n=="Mouth" and world*CF(0,2.48,-.45) or axis
+		if spin then center=axis*CF(0,.1,0) end
 		local follow=n=="stul" or n=="Seat" or p:GetAttribute("Turn")
-		joint(base and deck or follow and turn or pivot,p,motor and "Animate"..n or "Fixed",center,motor)
+		joint(base and deck or follow and turn or pivot,p,spin and "AnimateBarrels" or motor and "Animate"..n or "Fixed",center,motor)
 	end
 	m:SetAttribute("RaftLocalCF",pp.CFrame:ToObjectSpace(world))
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Anchored=false end end
@@ -257,8 +273,8 @@ end
 function Mount.pose(root,d,yaw,pitch)
 	local rotation=CFrame.Angles(0,math.rad(yaw),0)*CFrame.Angles(math.rad(pitch),0,0)
 	local offset=rotation*CFrame.Angles(-math.rad(d.rest or 0),0,0)
-	local cf=root*CF(vec(d.axis))*offset
-	return cf:PointToWorldSpace(vec(d.muzzle)-vec(d.axis)),(root*rotation).LookVector,CF(vec(d.axis))*offset
+	local cf=root*CF(vec(d.axis)+V(0,drop(d),0))*offset
+	return cf:PointToWorldSpace(vec(d.muzzle)-vec(d.axis)),(root*rotation).LookVector,CF(vec(d.axis)+V(0,drop(d),0))*offset
 end
 
 return Mount

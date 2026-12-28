@@ -811,6 +811,7 @@ _G.FreePrisoners = function(island)
 			end)
 		end
 	end
+	if n>0 and _G.StarCaptive then _G.StarCaptive(island) end
 	print(("[ПиратОстров] клетка открыта (решёток %d), освобождено %d — радуются, выходят и исчезают"):format(bars, n))
 	return n
 end

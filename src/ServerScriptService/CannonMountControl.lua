@@ -7,23 +7,29 @@ local Mount = require(RS:WaitForChild("GunMount"))
 local Upgrade = require(RS:WaitForChild("WeaponUpgradeConfig"))
 local Shots = require(script.Parent.GunShots)
 local Acts = require(RS:WaitForChild("GunnerActs"))
+local Stars=Guns.defense.enabled and not Guns.defense.range and require(RS.StarCrewDefs)
 local Control = {}
 local mounts, drivers = {}, {}
 local remote
 
 -- Матрос — часть поста, без Humanoid и наград за найм. Стыки как у R6: позу ставит GunnerPose.
+local function place(r)
+	local cf=r.d.seat and CFrame.new(0,r.d.post[2]+1.5,r.d.post[3]+.55)
+		or CFrame.new(0,3.375+Mount.drop(r.d),Acts.stand(r.d.model)+.45)
+	return r.m.GunTurn.CFrame*cf
+end
 local function sailor(rec)
 	local turn=rec.m.GunTurn
 	local crew=Instance.new("Model")
 	crew.Name="Gunner"
 	local A=CFrame.Angles
-	local root=rec.d.seat and CFrame.new(0,rec.d.post[2]+1.5,rec.d.post[3]+.55) or CFrame.new(0,3.375,Acts.stand(rec.d.model)+.45)
+	local root=place(rec)
 	local function piece(name,size,cf,color)
 		local part=Instance.new("Part")
 		part.Name,part.Size,part.Color=name,size,Color3.fromHex(color)
 		part.Material=Enum.Material.SmoothPlastic
 		part.TopSurface,part.BottomSurface=Enum.SurfaceType.Smooth,Enum.SurfaceType.Smooth
-		part.CFrame=turn.CFrame*root*cf
+		part.CFrame=root*cf
 		part.Massless,part.RootPriority=true,-127
 		part.CanQuery,part.CanCollide,part.CanTouch=false,false,false
 		part.Parent=crew
@@ -111,7 +117,7 @@ local function enter(r,p)
 		local height=hum.RigType==Enum.HumanoidRigType.R6 and 3 or hum.HipHeight+hrp.Size.Y/2
 		-- стоит на поворотной площадке за рукоятками и ходит вместе с пушкой
 		local spot=r.m.GunTurn
-		hrp.CFrame=spot.CFrame*CFrame.new(0,.375+height,Acts.stand(r.d.model)+.45)
+		hrp.CFrame=spot.CFrame*CFrame.new(0,.375+Mount.drop(r.d)+height,Acts.stand(r.d.model)+.45)
 		local w=Instance.new("WeldConstraint")
 		w.Part0,w.Part1,w.Parent=spot,hrp,spot
 		r.weld=w
@@ -139,13 +145,16 @@ function Control.register(m)
 	end)
 end
 
-local function automatic(r,now)
+local function automatic(r,now,d)
 	if now<r.scan then return end
 	r.scan=now+.16
-	local d,root=r.d,r.m.PrimaryPart.CFrame
+	local root=r.m.PrimaryPart.CFrame
 	local t=Shots.closest(root.Position,root.LookVector,d,r.show,d.yaw)
 	r.held=false
 	if not t then return end
+	if Guns.defense.enabled and Guns.defense.RAFT_AMMO and r.m:GetAttribute("LowAmmo")
+		and (t.pos-root.Position).Magnitude>d.range*.72 then return end
+	r.target=t.key
 	local dest=t.pos
 	local velocity=t.velocity or Vector3.zero
 	local yaw,pitch=r.yaw,r.pitch
@@ -165,15 +174,32 @@ end
 
 local function update(r,dt,now)
 	local d,m=r.d,r.m
+	if d.receiptOnly and not Guns.defense.range and not (_G.DefenseVerifiedModel and _G.DefenseVerifiedModel(m)) then return end
 	if not m.Parent or not m.PrimaryPart or not m.Parent.PrimaryPart or m.Parent~=workspace:FindFirstChild("Raft") then
 		if r.player then leave(r.player) end
 		mounts[m]=nil
 		return
 	end
+	local npc=Stars and not r.show and not r.player
+	local id=npc and m:GetAttribute("StarSoldier")
+	local soldier=id and Stars.byId[id]
+	if r.postId~=id then
+		if r.crew then r.crew:Destroy() r.crew=nil end
+		r.postId,r.lastTarget,r.scan,r.started,r.extended=id,nil,0,nil,nil
+	end
+	if soldier then
+		local hour=game:GetService("Lighting").ClockTime
+		d=Stars.gun(d,soldier,hour>=18 or hour<6)
+		if not r.crew and _G.StarFigure then r.crew=_G.StarFigure(m,soldier,place(r)) end
+	end
 	if r.player then
 		if r.held and now>(r.nextInput or 0)+.5 then r.held=false end
 		if not valid(r) then leave(r.player) return end
-	elseif not r.show or m:GetAttribute("Rolling") then automatic(r,now)
+	elseif Guns.defense.enabled and not r.show and not m:GetAttribute("DefenseGunner") then
+		if r.crew then r.crew:Destroy() r.crew=nil end
+		r.held,r.started=false,nil
+		return
+	elseif not r.show or m:GetAttribute("Rolling") then automatic(r,now,d)
 	else return end
 	if not r.player and not r.held and r.lastY and (not r.started or r.index>=d.count) then return end
 	local step=math.min(.1,dt)*125
@@ -188,6 +214,15 @@ local function update(r,dt,now)
 	end
 	local aimed=math.abs(r.wantY-r.yaw)<2 and math.abs(r.wantP-r.pitch)<2
 	if (r.held or r.tap) and aimed and Guns.begin(r,d,now,r.yaw,r.pitch) then
+		if Guns.defense.enabled and Guns.defense.RAFT_AMMO and not r.show
+			and not (_G.DefenseShot and _G.DefenseShot(m)) then
+			r.started,r.ready=nil,now+.3
+			return
+		end
+		if Guns.defense.enabled and Guns.defense.RAFT_AMMO and not r.show and m:GetAttribute("LowAmmo") then
+			r.cycle=d.reload*2
+			r.ready=now+r.cycle
+		end
 		r.tap=nil
 		r.full=true
 		Shots.event:FireAllClients("charge",0,m,d.model,workspace:GetServerTimeNow(),r.cycle,r.hot)
@@ -200,8 +235,19 @@ local function update(r,dt,now)
 	local index=Guns.nextRound(r,d,now)
 	if index then
 		local level=if r.player then Upgrade.starsOf(r.player,d.model) else m:GetAttribute("GunLevel") or 0
+		if Guns.defense.enabled then level=math.max(level,m:GetAttribute("GunLevel") or 0) end
 		local mult=Upgrade.multFor(level)*(r.player and Upgrade.survivorWeaponMult(r.player) or 1)
-		Shots.launch(m,d,r.player,from,dir,index,mult,r.full)
+		if npc and r.target and d.effect~="aa" then
+			local first=r.lastTarget~=r.target
+			r.lastTarget=r.target
+			local chance=Stars.aim(soldier,Shots.isBoat(r.target),first)
+			if chance==1 or math.random()>chance then
+				d=table.clone(d)
+				d.miss=chance<1
+				if not d.miss and d.effect~="ice" then d.spread=0 end
+			end
+		end
+		Shots.launch(m,d,r.player,from,dir,index,mult*(d.crewDamage or 1),r.full)
 	end
 end
 

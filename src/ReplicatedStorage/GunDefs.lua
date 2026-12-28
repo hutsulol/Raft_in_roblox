@@ -1,6 +1,7 @@
 -- Один цикл от нажатия до следующего нажатия, включая подготовку и очередь.
 -- Углы в градусах, скорость в студ/с. Цена — первая звезда, unlock — покупка в лобби.
 local Guns = { order = {}, byId = {}, icons = {} }
+Guns.defense = if script then require(script.Parent:WaitForChild("DefenseDefs")) else require("./DefenseDefs")
 local function gun(id, title, icon, stars, price, damage, reload, speed, gravity, range, spread, effect, tint, camera, extra)
 	local d = extra or {}
 	d.extra = d.extra == true
@@ -36,6 +37,30 @@ gun("StormBeacon", "Грозовой маяк", 0, 3, 350, 70, 3.4, 600, 0, 160,
 	"chain", 0xbe99ff, .68, {extra=true, charge=.48, jumps=3, jumpRange=36, robux=699})
 gun("Deffender", "Ёж", "86928740553428", .5, 150, 0, 1.65, 285, 0, 145, 6,
 	"aa", 0x42dbff, .35, {count=3, interval=.17, turn=8, yaw=180, high=85, fuse=6})
+
+-- Отдельная полка тира. В основной игре доступность определяет сервер по чеку.
+if Guns.defense.enabled or Guns.defense.range then
+	gun("Bofors","Спарка",0,3,0,52,2.9,410,0,260,.4,"burst",0xffcb74,1,
+		{extra=true,robux=399,count=8,interval=.16,intercept=4,fuse=4})
+	gun("Rockets","Залп",0,3,0,38,5.2,173,0,220,.6,"blast",0xff9644,1,
+		{extra=true,robux=699,count=12,interval=.095,radius=8,turn=1.35})
+	gun("Phalanx","Шквал",0,3,0,22,3.6,480,0,240,.55,"storm",0xffca63,.2,
+		{extra=true,robux=899,count=24,interval=.058,charge=.28,intercept=8,fuse=6})
+	gun("Battleship","Линкор",0,3,0,199,4.6,185,63,340,.1,"blast",0xff8844,1.8,
+		{extra=true,robux=1199,count=2,interval=.18,radius=14,raftOnly=true})
+	local function paid(id,size,shell,y,z)
+		local d=Guns.byId[id]
+		d.size,d.shellSize,d.productId=size,shell,Guns.defense.products[id]
+		d.axis,d.muzzle,d.post={0,3.22,-.45},{0,y,z},{0,.375,3.32}
+		d.receiptOnly=true
+		d.icon="rbxasset://RaftGunsLocal/icons/"..id..".png"
+		Guns.icons[id]=d.icon
+	end
+	paid("Bofors",{3.852,3.73,5.176},{.3477,.3477,1.335},3.22,-3.67)
+	paid("Rockets",{3.7532,3.8487,3.7532},{.5374,.5374,1.68},3.856576,-2.12722)
+	paid("Phalanx",{3.6544,5.02,4.8422},{.2092,.22,.9},3.32,-3.5)
+	paid("Battleship",{3.9658,4.305,5.5529},{.6277,.6277,1.32},2.92,-4.05)
+end
 
 -- Размеры и положения маркеров из JSON, оси Roblox (X, Z, Y), вперёд −Z.
 Guns.deck = {10, 6.417, 10}
@@ -95,6 +120,16 @@ do
 	d.axis, d.muzzle, d.post = {0, 3.22, -0.45}, {0, 4.74, -1.66}, {0, 0.375, 3.32}
 end
 
+-- До открытия старших рецептов платный ствол ограничен темпом доступной роли.
+function Guns.power(d,day)
+	if not d.receiptOnly or Guns.defense.range then return d.damage end
+	local id=if d.intercept then (day>=18 and "Pulemet_lvl_2" or "Pulemet_lvl_1")
+		else (day>=22 and "Big_Magma_Cannon" or day>=10 and "MagmaCannon" or "Cannon")
+	local free=Guns.byId[id]
+	local rate=(free.damage+(free.burn or 0)*(free.ticks or 0))*free.count/free.reload
+	return math.min(d.damage,rate*1.225*d.reload/d.count)
+end
+
 function Guns.saved(name, attrs)
 	local id = if type(name) == "string" and name:match("^Deffender_placed%d+$") then "Deffender" else name
 	local d = Guns.byId[id]
@@ -117,6 +152,9 @@ function Guns.begin(state, d, now, yaw, pitch)
 	state.cycle = d.reload
 	if d.heat then
 		state.hot = (state.coolAt or 0) > now
+		if d.longBurst and state.hot and not state.extended then
+			state.extended,state.hot=true,false
+		else state.extended=nil end
 		state.cycle += if state.hot then d.heat else -d.heat
 		state.coolAt = if state.hot then 0 else now+d.reload
 	end

@@ -25,7 +25,7 @@ function A.read(defs, owned, watch, guns)
 			for i=1,d.mounts do
 				local key=defs.slots[i]
 				local gun=old and old[2] or (type(item.guns)=="table" and item.guns[key])
-				if gun and defs.fits(guns.byId[gun]) then mounts[key]=gun end
+				if gun and guns.byId[gun] and not guns.byId[gun].receiptOnly and defs.fits(guns.byId[gun]) then mounts[key]=gun end
 			end
 			boats[id] = {guns=mounts, stars=math.clamp(math.floor(stars),1,5), hp=math.clamp(hp,0,d.hull),
 				sunk=tonumber(item.sunk)}
@@ -82,10 +82,11 @@ function A.damage(watch, day, total, stars, perStar, base)
 	return math.max(0,math.min(shot,A.cap(total,stars,perStar)-watch.spent))
 end
 
-function A.target(id, pos, center, enemies, aim)
+function A.target(id, pos, center, enemies, aim, sight)
 	local best,score=nil,math.huge
 	for _,e in enemies do
 		local dist=(pos-e.pos).Magnitude
+		if sight and dist>sight then continue end
 		local toRaft=(center-e.pos).Magnitude
 		local rank=dist
 		if aim then rank=(aim-e.pos).Magnitude
@@ -97,6 +98,22 @@ function A.target(id, pos, center, enemies, aim)
 		if rank<score and (not aim or rank<=20) then best,score=e,rank end
 	end
 	return best
+end
+
+-- В локальных осях установки: перед носом максимальная высота борта 2,57.
+-- На корме оставляем проход сбоку от моторов, груза и стоек ограждения.
+function A.clearShot(stern,yaw,x,y,vx,vy,vz,gravity,duration)
+	local lateral=math.deg(math.atan2(-vx,-vz))
+	local function allowed(angle)
+		if stern then return angle>=-65 and angle<=-42 end
+		return math.abs(angle)<=80
+	end
+	if not allowed(yaw) or not allowed(lateral) or y<2.66 then return false end
+	local speed=math.sqrt(vx*vx+vz*vz)
+	if speed<.001 then return false end
+	local t=math.min(duration,math.max(0,9-x)/speed)
+	-- На выпуклой вверх дуге минимум на одном из концов.
+	return y+t*(vy-.5*gravity*t)>=2.66
 end
 
 function A.segment(a,b,center,radius)
@@ -170,7 +187,9 @@ function A.course(b,dt,center,front,radius,islands,nearby,night,enemy,command,re
 		end
 		-- На полном газу радиус разворота превышал дистанцию швартовки.
 		local alignment=if want.Magnitude>.01 then math.max(0,b.heading:Dot(want.Unit)) else 0
-		speed=math.min(speed,(goal-pos).Magnitude*1.25)*alignment^2
+		-- Скорость растёт с выравниванием курса. Рулевой быстрее выходит на тот же предел.
+		local throttle=math.min(1,alignment^2*(1+(b.accel or 0)))
+		speed=math.min(speed,(goal-pos).Magnitude*1.25)*throttle
 		if (goal-pos).Magnitude<1 then speed=0 end
 	end
 	local dest=b:advance(speed,dt)+motion

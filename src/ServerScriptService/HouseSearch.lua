@@ -158,6 +158,9 @@ local function bind(island, slot, count, box, joints, y)
 		island:SetAttribute("SearchedFurniture",Loot.mark(island:GetAttribute("SearchedFurniture"),id))
 		prompt:Destroy()
 		if _G.OnQuestEvent then pcall(_G.OnQuestEvent,player,"searched:Furniture",1) end
+		if _G.DefenseReward and kind=="Arms" and Loot.pirate[island.Name] then
+			_G.DefenseReward(math.random()<.5 and "Plan" or "Part",player)
+		end
 		reveal(box,joints,item,def,y)
 		if _G.PirateIslandShot then _G.PirateIslandShot(box.Position,18) end
 		if item=="Empty" then notify(player,def.label,"Здесь пусто.")
@@ -200,6 +203,11 @@ local siteLabels={chest="Сундук",guns="Оружейный ящик",rack="
 function Search.site(island, model, origin, def, seed, day, players)
 	local den=require(script.Parent.DenLoot)
 	local rewards=den.roll(def,Loot,day,players,seed)
+	if _G.DefenseReward then
+		for i,slot in def.loot do
+			if slot.kind=="guns" then table.insert(rewards[i],{"GunSupply",1}) end
+		end
+	end
 	local searched=Loot.read(island:GetAttribute("SearchedFurniture"))
 	for i,slot in def.loot do
 		local kind=slot.kind
@@ -261,6 +269,10 @@ function Search.site(island, model, origin, def, seed, day, players)
 				or not accessible(player,box,hit.WorldPosition,true) then return end
 			local shown
 			local success=den.take(state,rewards[i],i,Loot,island,function(id,n)
+				if id=="GunSupply" then
+					shown=id
+					return _G.DefenseReward(math.random()<.5 and "Plan" or "Part",player)
+				end
 				local reserve,space,has=ammunition(player)
 				if (id=="Ammo" or id=="Revolver" and has) and space==0 then id,n="Coconut",1 end
 				id,n=Loot.resolve(id,n,space,has)

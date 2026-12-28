@@ -9,6 +9,9 @@ local Patrol=require(script.Parent.PatrolLogic)
 local A=require(script.Parent.AllyBoatLogic)
 local Rig=require(script.Parent.AllyBoatRig)
 local Fire=require(script.Parent.AllyBoatFire)
+local Defense=Guns.defense.enabled and require(script.Parent.DefenseService)
+local Stars=Defense and require(RS.StarCrewDefs)
+if Defense then require(script.Parent.StarCrewWorld).start(Defense) end
 local event=Instance.new("RemoteEvent")
 event.Name,event.Parent="AllyBoats",RS
 local active,owned,watch={},nil,nil
@@ -67,7 +70,13 @@ end
 _G.AllyBoatHit=function(root,damage)
 	for _,b in active do
 		if b.folder.PrimaryPart==root and not b.show then
+			if Defense then
+				local d=Defense.soldier(b.id.."/driver")
+				if d and d.bonus=="dodge" and math.random()<d.value then return end
+				Defense.wound(b.id,damage,damage>=b.item.hp)
+			end
 			A.hit(b.item,damage,day)
+			if Defense and b.item.hp<=0 then Defense.sink(b.id) end
 			sync()
 			break
 		end
@@ -90,6 +99,16 @@ local function pay(rescue)
 	return true
 end
 
+if Defense then
+	Defense.fix=function(id)
+		local b=active[id]
+		if not b or b.show or b.item.hp<=0 or not b.docked then return false end
+		local before=b.item.hp
+		A.repair(b.item,b.def,day,true,true,pay)
+		return b.item.hp>before
+	end
+end
+
 local last=setmetatable({},{__mode="k"})
 event.OnServerEvent:Connect(function(player,action,value)
 	local now=os.clock()
@@ -105,7 +124,17 @@ event.OnServerEvent:Connect(function(player,action,value)
 		if b.folder.DriverSeat.Occupant==hum then driver=b end
 		if b.folder.GunnerSeat.Occupant==hum then gunner=b end
 	end
-	if not A.request(Defs,action,value,player==captain,(root.Position-helm.Position).Magnitude<=15,
+	local near=(root.Position-helm.Position).Magnitude<=15
+	if Defense then
+		if action=="Купить" or table.find(Defs.commands,action) or table.find(Defs.slots,action) or owned~=_G.OwnedBoats then return end
+		if not near and player==captain and action~="Ход" and action~="Огонь" then
+			local cells=require(RS.GunMount).cells(raft)
+			for _,cell in cells do
+				if (cell.pos-root.Position).Magnitude<=12 then near=true break end
+			end
+		end
+	end
+	if not A.request(Defs,action,value,player==captain,near,
 		driver~=nil,gunner~=nil) then return end
 	if action=="Ход" then
 		driver.input,driver.untilTime,driver.driver=value,now+.35,hum
@@ -194,20 +223,27 @@ local function reconcile(now,daylight)
 		active[id]=b
 	end
 	if not next(active) then return end
-	local crew=Rig.roster(captain)
+	local crew=not Defense and Rig.roster(captain)
 	for _,id in list do
 		local b=active[id]
 		if not b then continue end
 		local m=b.folder
 		for _,seat in {m.DriverSeat,m.GunnerSeat} do
-			Rig.crew(seat,if not seat.Occupant and #crew>0 then table.remove(crew,1) else nil)
+			if Defense and not b.show then
+				local gun=seat==m.GunnerSeat
+				local person=Defense.person(id..(gun and "/gunner" or "/driver"))
+				Rig.post(b,seat,person,gun)
+			else
+				Rig.crew(seat,if not seat.Occupant and crew and #crew>0 then table.remove(crew,1) else nil)
+			end
 		end
 		if not b.show then
 			event:SetAttribute(id.."Out",true)
 			event:SetAttribute(id.."Dock",b.docked and b.item.hp>0 or false)
 			if now>=(b.repairAt or 0) and b.item.hp>0 and b.docked then
 				A.repair(b.item,b.def,day,daylight,true,pay)
-				b.repairAt=now+5
+				local d=Defense and Defense.soldier(id.."/driver")
+				b.repairAt=now+5/(d and d.bonus=="repair" and 1+d.value or 1)
 			end
 		end
 	end
@@ -230,7 +266,8 @@ local function spawnAt(b,center,front,radius,water,now)
 	for j=0,47 do
 		local angle=(b.index-1)*math.pi*2/(b.show and 5 or 2)+j*math.pi/12
 		local dir=CFrame.Angles(0,angle,0):VectorToWorldSpace(front)
-		local pos=center+dir*(radius+b.halfHull+24+math.floor(j/24)*30)
+		local gap=Defense and not b.show and #b.turrets==0 and 2 or 24
+		local pos=center+dir*(radius+b.halfHull+gap+math.floor(j/24)*30)
 		if A.clear(b,pos,pos) then
 			local params=RaycastParams.new()
 			params.FilterDescendantsInstances={raft,b.folder}
@@ -261,7 +298,7 @@ local function obstacles(b,neighbors)
 	end
 end
 
-local clock,refresh,scan=0,0,0
+local clock,refresh,scan,previous=0,0,0,os.clock()
 local enemies,pirates={},{}
 Run.Heartbeat:Connect(function(dt)
 	clock+=dt
@@ -285,6 +322,10 @@ Run.Heartbeat:Connect(function(dt)
 			for _,b in active do remove(b) end
 			owned,watch=A.read(Defs,_G.OwnedBoats or {},_G.BoatWatch or {},Guns)
 			_G.OwnedBoats,_G.BoatWatch=owned,watch
+		end
+		if Defense then
+			Defense.tick(captain,raft,owned,active,math.min(now-previous,2))
+			previous=now
 		end
 		sync()
 		reconcile(now,not night)
@@ -330,22 +371,40 @@ Run.Heartbeat:Connect(function(dt)
 			spawnAt(b,center,front,radius,b.water,now)
 			continue
 		end
-		local enemy=night and not b.show and A.target(b.role,b.originCF.Position,center,enemies)
+		local pilot=Defense and not b.show and Defense.soldier(b.id.."/driver")
+		b.accel=pilot and pilot.bonus=="accel" and pilot.value or nil
+		local sight=pilot and Stars.sight(b.turrets,pilot,Defense.soldier(b.id.."/gunner"),Lighting.FogEnd)
+		local enemy=night and not b.show and A.target(b.role,b.originCF.Position,center,enemies,nil,sight)
 		local driver=m.DriverSeat.Occupant
 		local input=driver and (if b.driver==driver and now<b.untilTime then b.input else Vector3.zero)
-		local pos=A.course(b,dt,center,front,radius,islands,nearby,dusk,enemy,command,recall and recall.Position*flat,input)
+		local order=Defense and (Defense.order(b.id) or Defs.commands[1]) or command
+		if Defense and not b.show then
+			local ready=false
+			for _,t in b.turrets do
+				local g=b.ammo and b.ammo[t.key]
+				if g and not g.broken and (g.ammo>0 or t.paid and t.index<t.gun.count and now<t.ready) then ready=true end
+			end
+			if not ready or not driver and not Defense.person(b.id.."/driver") then order="К борту" input=nil end
+		end
+		local pos=A.course(b,dt,center,front,radius,islands,nearby,dusk,enemy,order,recall and recall.Position*flat,input)
 		if not pos then
 			b.docked=false
 			if not spawnAt(b,center,front,radius,b.water,now) then m.Parent=nil end
 			continue
 		end
 		place(b,pos,now,0)
-		b.docked=(pos-center).Magnitude<=radius+b.halfHull+6 and (command=="К борту" or A.retreat(b.item,b.def))
+		b.docked=(pos-center).Magnitude<=radius+b.halfHull+6 and (order=="К борту" or A.retreat(b.item,b.def))
 		local gunner=m.GunnerSeat.Occupant
 		if gunner then
 			enemy=enemy and gunner==b.gunner and now<b.fireUntil and A.target(b.role,pos,center,enemies,b.aim)
 		end
-		if enemy and not A.retreat(b.item,b.def) and (command~="К борту" or gunner) then
+		if Defense and not gunner and not Defense.person(b.id.."/gunner") then enemy=nil end
+		if enemy and not A.retreat(b.item,b.def) and (order~="К борту" or gunner) then
+			if Defense and not gunner then
+				b.shooter=Defense.soldier(b.id.."/gunner")
+				b.aura=Defense.aura(m.PrimaryPart.Position)
+				b.automatic=true
+			else b.shooter,b.aura,b.automatic=nil,nil,nil end
 			Fire.aim(b,enemy,dt,now,center,radius,watch,day,event)
 		end
 	end
