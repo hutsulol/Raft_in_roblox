@@ -454,6 +454,7 @@ function Service.start(spot,options)
          if worked then player:SetAttribute("PirateFraction",acc-whole) end
          if worked and type(result)=="number" then
           paid=true; fill(0); spot:SetAttribute("SoldFish",(spot:GetAttribute("SoldFish") or 0)+1)
+          if _G.OnQuestEvent then pcall(_G.OnQuestEvent,player,"sold:Fish",1) end
           spot:SetAttribute("LastFishWeightKg",weightKg); spot:SetAttribute("LastFish",fishDef.id)
           -- попап держится над ящиком улова (деталь едет вместе с плотом)
           event:FireAllClients(part(spot,"raft_fishing_catch_1"),point(-3,1.5,2.8),price,weightKg,fishDef.id)

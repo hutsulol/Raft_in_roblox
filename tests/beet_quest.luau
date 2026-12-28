@@ -15,7 +15,7 @@ local start=assert(source:find('local function creditPlayer',1,true))
 local finish=assert(source:find('local sharedEventCache',start,true))
 local credit=luau.load(source:sub(start,finish-1)..'\nreturn creditPlayer', {environment={
  _G=globals,states={[player]=state},isIssued=function() return true end,
- markDirty=function() end,schedulePush=function() end,openNextInChain=function() end,
+ markDirty=function() end,schedulePush=function() end,openNextInChain=function() end,fixReward=function() end,
  CHAIN_AFTER_REWARD={},RESUME_AFTER={},RESUME_THOUGHT={},
 }})()
 reset({0,0})

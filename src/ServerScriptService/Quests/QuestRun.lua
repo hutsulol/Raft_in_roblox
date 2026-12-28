@@ -7,6 +7,7 @@ local function story(id, catalog, archive)
 	-- В бете часть старого каталога выключена.
 	return archive[id] ~= nil or id == "lostInTheWoods" or id == "strandedSurvivor"
 		or id:match("^plan_") ~= nil or id:match("^onboarding_") ~= nil
+		or id:match("^order_") ~= nil
 end
 
 local function entries(t)
@@ -15,7 +16,8 @@ end
 
 function QuestRun.split(s, catalog, archive)
 	local run = { radioDay = s.radioDay, radioReply = s.radioReply, chosenQuest = s.chosenQuest,
-		untrackedByUser = s.untrackedByUser, historyLog = {} }
+		untrackedByUser = s.untrackedByUser, historyLog = {},
+		orderDay = s.orderDay, orderId = s.orderId, joinDay = s.joinDay }
 	local profile = { lastDailyDate = s.lastDailyDate, dailySelection = s.dailySelection, historyLog = {} }
 	for _, field in ipairs(maps) do
 		run[field], profile[field] = {}, {}
@@ -62,6 +64,7 @@ function QuestRun.combine(profile, record, key)
 	end
 	profile.radioDay, profile.radioReply = run.radioDay, run.radioReply
 	profile.chosenQuest, profile.untrackedByUser = run.chosenQuest, run.untrackedByUser
+	profile.orderDay, profile.orderId, profile.joinDay = run.orderDay, run.orderId, run.joinDay
 	for _, entry in ipairs(entries(run.historyLog)) do
 		if type(entry) == "table" then table.insert(profile.historyLog, entry) end
 	end

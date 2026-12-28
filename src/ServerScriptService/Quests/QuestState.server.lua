@@ -40,6 +40,8 @@ local RunService        = game:GetService("RunService")
 local Plan = require(script.Parent:WaitForChild("QuestPlan"))
 local Radio = require(script.Parent:WaitForChild("PlanRadio"))
 local QuestRun = require(script.Parent:WaitForChild("QuestRun"))
+local Rewards = require(script.Parent:WaitForChild("QuestRewards"))
+local Director = require(script.Parent:WaitForChild("QuestDirector"))
 local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
@@ -85,6 +87,9 @@ local dirty = {} -- [player] = версия несохранённых изме�
 -- function body lives further down next to buildSnapshot — this
 -- declaration is just a placeholder so the upvalue resolves.
 local fireSnapshot
+
+-- Определены ниже, нужны слушателям из initPlayerQuestState.
+local refreshPlan, canUpgrade
 
 -- Coalesces multiple onQuestEvent calls in the same frame into a
 -- single snapshot push. Without this, chopping 10 logs would push
@@ -174,14 +179,13 @@ local CHAIN_THOUGHT = {
 -- Сцен стало две (стартовый остров и аванпост), и общий признак «какая-то сцена
 -- идёт» пускал бы карточки стартового острова в мир, где стоит аванпост, — с
 -- целями, которых там нет. Каждый квест спрашивает про СВОЙ остров.
+-- Обещанное при выдаче лежит в записи квеста (entry.reward). Его нет только у
+-- наград из старых сейвов — тем платим по строке каталога, как обещали тогда.
 -- Провал части миссии урезает награду: флаг QuestRewardHalf_<id> на игроке (PoisonCovePirate).
-local function rewardFor(player, def)
-	local rw = def and def.reward
-	if not (rw and player and player:GetAttribute("QuestRewardHalf_" .. def.id)) then return rw end
-	local half = table.clone(rw)
-	half.originalCount = rw.count or 1
-	half.count = math.max(1, math.floor((rw.count or 1) / 2))
-	return half
+local function rewardFor(player, def, entry)
+	local bundle = entry and entry.reward or Rewards.fromLegacy(def.reward)
+	if bundle and player:GetAttribute("QuestRewardHalf_" .. def.id) then return Rewards.half(bundle) end
+	return bundle
 end
 
 local SCENE_QUESTS = {
@@ -366,6 +370,7 @@ local function loadState(player, record, key)
 							progress  = progress,
 							startedAt = tonumber(entry.startedAt),  -- may be nil
 							tracked   = entry.tracked == true,
+							reward    = entry.reward and Rewards.clean(entry.reward),
 						}
 					end
 				end
@@ -398,6 +403,9 @@ local function loadState(player, record, key)
 			loaded.radioDay = tonumber(data.radioDay) or 0
 			if data.radioReply == "yes" or data.radioReply == "no" then loaded.radioReply = data.radioReply end
 			loaded.untrackedByUser = data.untrackedByUser == true
+			loaded.orderDay = tonumber(data.orderDay)
+			loaded.orderId = type(data.orderId) == "string" and data.orderId or nil
+			loaded.joinDay = tonumber(data.joinDay)
 			if type(data.chosenQuest) == "string" and loaded.active[data.chosenQuest]
 				and not loaded.permanentlyCompleted[data.chosenQuest] and not loaded.untrackedByUser then
 				loaded.chosenQuest = data.chosenQuest
@@ -633,7 +641,7 @@ local function initPlayerQuestState(player, record, key)
 	-- (_G.OnQuestResource из ResourceSpawner и прочих), восстановление
 	-- инвентаря его не вызывает.
 	-- Заставку «Новое задание» для первого квеста клиент не показывает
-	-- (QuestPresentation.NO_INTRO) — квест просто активен с первой секунды.
+	-- — квест просто активен с первой секунды.
 	task.spawn(function()
 		-- ⚠️ КАТАЛОГ ЖДЁМ, А НЕ СДАЁМСЯ ПРИ ЕГО ОТСУТСТВИИ.
 		-- Здесь стоял `if not def then return end`: не успел загрузиться каталог —
@@ -650,6 +658,9 @@ local function initPlayerQuestState(player, record, key)
 		-- Новую игру уже обнулили выше. При продолжении сохраняем число брёвен,
 		-- закрытые задания и ручной выбор. Сюжеты сцен ждут своего мира.
 		s.unlocked[FIRST_QUEST_ID] = true
+		-- Гость, прыгающий по чужим плотам, получает «дело плота» со следующего рассвета.
+		local clock = ReplicatedStorage:FindFirstChild("DayCount")
+		s.joinDay = s.joinDay or (clock and clock.Value) or 1
 		-- Этап мог загрузиться раньше личных квестов. Обратный порядок покрывает resumeStage.
 		if _G.MerchantStoryExport then
 			local orders = Plan.purchases(_G.MerchantStoryExport().stage)
@@ -665,6 +676,16 @@ local function initPlayerQuestState(player, record, key)
 		end
 		initialized[player] = true
 		player:GetAttributeChangedSignal("RaftSaveApplied"):Connect(function() schedulePush(player) end)
+		-- Просьба «улучши» приходит в тот момент, когда на неё накопили. Снимок
+		-- на каждую монету не шлём: только когда меняется сам ответ «хватает».
+		local could
+		player:GetAttributeChangedSignal("Pirate"):Connect(function()
+			local can = canUpgrade(player)
+			if can ~= could then
+				could = can
+				refreshPlan()
+			end
+		end)
 		markDirty(player)
 		schedulePush(player)
 	end)
@@ -722,6 +743,68 @@ end)
 -- all objectives to goal.
 -- (CHAIN и CHAIN_THOUGHT объявлены выше, рядом со сбросом онбординга — он берёт
 -- список звеньев из них.)
+
+-- Что за плот и чего на нём не хватает: всё, что нужно QuestRewards для расчёта.
+local function isCaptain(player)
+	return typeof(_G.IsRaftOwner) ~= "function" or _G.IsRaftOwner(player)
+end
+local function pirates(player) return tonumber(player:GetAttribute("Pirate")) or 0 end
+
+local function rewardContext(player)
+	local clock = ReplicatedStorage:FindFirstChild("DayCount")
+	local ctx = { day = clock and clock.Value or 1, owner = isCaptain(player), coins = pirates(player),
+		stage = _G.MerchantStoryExport and _G.MerchantStoryExport().stage,
+		stock = _G.GetInventory and _G.GetInventory(player) or {}, has = {}, levels = {} }
+	local function own(name)
+		ctx.has[name] = true
+		if name:find("Garden") then ctx.has.Garden = true end
+		if name == "Purifier" or name:find("Destitalor") then ctx.has.Water = true end
+		if name:find("Container") then ctx.has.Box = true end
+	end
+	for _, where in pairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
+		for _, tool in ipairs(where:GetChildren()) do
+			if tool:IsA("Tool") then own(tool.Name) end
+		end
+	end
+	local raft = workspace:FindFirstChild("Raft")
+	for _, m in ipairs(raft and raft:GetChildren() or {}) do
+		if m:GetAttribute("PlacementGhost") then continue end
+		own(m.Name)
+		for _, b in ipairs(Rewards.BUILDINGS) do
+			if m.Name == b[1] and m:IsA("Model") then
+				ctx.levels[b[1]] = math.min(ctx.levels[b[1]] or 99, tonumber(m:GetAttribute("Level")) or 0)
+				if m:GetAttribute("Building") then ctx.building = true end
+			end
+		end
+	end
+	return ctx
+end
+
+function canUpgrade(player)
+	if not isCaptain(player) then return nil end
+	local _, ready = Rewards.upgrade(rewardContext(player))
+	return ready and ready.building
+end
+
+-- Фиксируем награду в записи квеста один раз: обещанное на карточке и
+-- выплаченное — одно и то же число, что бы ни изменилось между ними.
+local function fixReward(player, s, def, entry, force)
+	if entry.reward or def.kind ~= "story" then return end
+	-- До восстановления вещей расчёт решил бы, что у игрока ничего нет.
+	if not force and not player:GetAttribute("RaftSaveApplied") then return end
+	local ctx = rewardContext(player)
+	-- Опоздавшему платим за сюжет по дню самого сюжета, а не по дню чужого плота.
+	if def.planDay then ctx.day = math.min(ctx.day, def.planDay + 2) end
+	if def.id:match("^onboarding_") then ctx.day = math.min(ctx.day, 3) end
+	ctx.taken = {}
+	for id, other in pairs(s.active) do
+		if other ~= entry and other.reward and other.reward.key and s.unlocked[id] and not s.permanentlyCompleted[id] then
+			ctx.taken[other.reward.key] = true
+		end
+	end
+	entry.reward = Rewards.predict(def, ctx)
+	markDirty(player)
+end
 
 -- Мысль + карточка «Новый квест». Обе идут игроку, который его закрыл.
 local function announceNext(player, def, thoughtKey)
@@ -833,6 +916,7 @@ local function openNextInChain(player, s, questId)
 	if allDone then
 		s.unlocked[nextId] = true
 		s.active[nextId] = { progress = progress, startedAt = nil, tracked = false }
+		fixReward(player, s, nextDef, s.active[nextId], true)
 		s.pendingRewards[nextId] = true
 		if nextDef.permanent then s.permanentlyCompleted[nextId] = true end
 		markDirty(player)
@@ -938,6 +1022,7 @@ local function creditPlayer(player, eventType, count, onlyShared)
 					-- daily roll never reissues them. Non-permanent
 					-- dailies stay claimable until the next roll
 					-- swaps them out anyway.
+					fixReward(player, s, def, entry, true)
 					s.pendingRewards[questId] = true
 					if def.permanent then
 						s.permanentlyCompleted[questId] = true
@@ -1182,7 +1267,10 @@ local function syncPlan(player, s, catalog)
 			-- Живой счётчик завершает выданный квест здесь, без прибавки
 			-- через OnQuestEvent. Проводим его через обычную запись в историю.
 			-- Сделанное до выдачи и пропуск недоступной цели не оплачиваем.
-			if done and s.unlocked[id] and def.objectives[1].live then s.pendingRewards[id] = true end
+			if done and s.unlocked[id] and def.objectives[1].live then
+				fixReward(player, s, def, entry, true)
+				s.pendingRewards[id] = true
+			end
 			s.permanentlyCompleted[id] = true
 			entry.tracked = false
 			if s.chosenQuest == id then s.chosenQuest = nil end
@@ -1216,6 +1304,7 @@ local function syncStory(player, s, catalog)
 		if not entry or s.permanentlyCompleted[id] then return end
 		local done, changed = Plan.restoreShared(catalog.get(id), entry.progress, totals)
 		if done then
+			fixReward(player, s, catalog.get(id), entry, true)
 			s.pendingRewards[id], s.permanentlyCompleted[id] = true, true
 			entry.tracked = false
 			if s.chosenQuest == id then s.chosenQuest = nil end
@@ -1246,6 +1335,112 @@ local function syncStory(player, s, catalog)
 	local dead = freed or workspace:GetAttribute("CovePirateDead") or (pirate and pirate:GetAttribute("PirateState") == "Dead")
 	restore(id, { ["kill:CovePirate"] = dead and 1 or 0, ["freed:CoveCaptive"] = freed and 1 or 0 })
 	player:SetAttribute("PoisonCoveMissionActive", not s.permanentlyCompleted[id])
+end
+
+--[[ «ДЕЛО ПЛОТА»: одно на день, с четвёртого дня. Плюс просьба улучшить постройку,
+     когда у капитана хватает монет. Записи повторяются, поэтому живут на unlocked,
+     а не на permanentlyCompleted; от повторной выдачи в тот же день держит
+     orderDay из сейва забега, так что перезаход нового дела не даёт. ]]
+local function resetOrder(s, id, catalog)
+	s.unlocked[id] = nil
+	local progress = {}
+	for i in ipairs(catalog.get(id).objectives) do progress[i] = 0 end
+	s.active[id] = { progress = progress, tracked = false }
+	if s.chosenQuest == id then s.chosenQuest = nil end
+end
+
+local function syncOrders(player, s, catalog)
+	if not player:GetAttribute("RaftSaveApplied") or not s.permanentlyCompleted[FIRST_QUEST_ID] then return end
+	local ctx = rewardContext(player)
+	local day = ctx.day
+	if day < Director.ORDERS_FROM then return end
+	local wallet = ctx.coins
+	if not ctx.owner then
+		for _, p in ipairs(Players:GetPlayers()) do
+			if isCaptain(p) then wallet = pirates(p) end
+		end
+	end
+	local _, ready = Rewards.upgrade({ levels = ctx.levels, coins = wallet })
+	for _, b in ipairs(Rewards.BUILDINGS) do
+		local id = "order_up_" .. b[1]
+		local open, want = s.unlocked[id] == true, ready ~= nil and ready.building == b[1]
+		-- Монеты списаны, детали ещё летят: просьбу не отзываем до конца стройки.
+		if want ~= open and not s.pendingRewards[id] and not (open and ctx.building) then
+			resetOrder(s, id, catalog)
+			if want then s.unlocked[id] = true end
+			markDirty(player)
+		end
+	end
+
+	if not ctx.owner and day <= (s.joinDay or 0) then return end
+	local id, stuck = s.orderId, false
+	if id and not catalog.get(id) then id = nil end
+	if id and s.unlocked[id] then
+		if s.pendingRewards[id] or (s.orderDay or 0) >= day then return end
+		-- Начатое не отбираем. Нетронутое за сутки меняем на то, что можно
+		-- сделать прямо на плоту: остров уплыл, катера не пришли.
+		for _, n in ipairs(s.active[id].progress) do if n > 0 then return end end
+		resetOrder(s, id, catalog)
+		stuck = true
+	elseif (s.orderDay or 0) >= day then
+		return
+	end
+	local loot = false
+	for _, m in ipairs(workspace:GetChildren()) do
+		if m:GetAttribute("MapIsland") and m:FindFirstChild("Searchables") then loot = true break end
+	end
+	local asked, busy = {}, {}
+	for questId in pairs(s.active) do
+		local def = s.unlocked[questId] and not s.permanentlyCompleted[questId] and catalog.get(questId)
+		for _, obj in ipairs(def and def.objectives or {}) do asked[obj.eventType] = true end
+	end
+	for _, o in ipairs(Director.ORDERS) do busy[o.id] = asked[catalog.get(o.id).objectives[1].eventType] end
+	local nextId = Director.order(day, { loot = loot, boats = true,
+		fisher = ctx.levels.Raft_fishing_spot ~= nil and s.permanentlyCompleted.story_assign_fisher == true }, id, stuck, busy)
+	if not nextId then return end
+	resetOrder(s, nextId, catalog)
+	s.unlocked[nextId], s.orderId, s.orderDay = true, nextId, day
+	markDirty(player)
+end
+
+-- Открытые и ещё не сделанные квесты, в порядке показа (QuestDirector).
+local function openQuests(s, catalog)
+	local open = {}
+	for _, def in ipairs(catalog.getByKind("story")) do
+		local id, entry = def.id, s.active[def.id]
+		if entry and s.unlocked[id] and not s.permanentlyCompleted[id] and not s.pendingRewards[id]
+			and (not SCENE_QUESTS[id] or sceneRunning(id)) then
+			table.insert(open, { id = id, order = def.order, upgrade = def.upgrade,
+				waiting = def.waitAfter ~= nil and (entry.progress[def.waitAfter] or 0) >= def.objectives[def.waitAfter].goal })
+		end
+	end
+	return Director.sort(open)
+end
+
+-- Трекер свободен или показывает «ждём урожая» — берём самое нужное сейчас.
+local function autoPick(player, s, open)
+	if s.untrackedByUser or s.chosenQuest or not open[1] then return end
+	for _, q in ipairs(open) do
+		if s.active[q.id].tracked and not (q.waiting and not open[1].waiting) then return end
+	end
+	autoTrack(s, open[1].id)
+	markDirty(player)
+end
+
+-- Что впереди: следующий квест и улучшение, на которое копит капитан.
+local function lookAhead(player, s, catalog, open)
+	local tracked, nextDef
+	for _, q in ipairs(open) do if s.active[q.id].tracked then tracked = q.id end end
+	for _, q in ipairs(open) do
+		if q.id ~= tracked then nextDef = catalog.get(q.id) break end
+	end
+	nextDef = nextDef or (tracked and CHAIN[tracked] and catalog.get(CHAIN[tracked]))
+	local nextUp = nextDef and { title = nextDef.title, icon = nextDef.icon, model = nextDef.model }
+		or { title = "Новое дело на рассвете", icon = "" }
+	local ctx = rewardContext(player)
+	local step, _, have = Rewards.upgrade(ctx)
+	if not ctx.owner or not step or not player:GetAttribute("RaftSaveApplied") then return nextUp end
+	return nextUp, { model = step.building, why = step.why, level = step.level + 1, have = have, need = step.coins }
 end
 
 local function buildSnapshot(player)
@@ -1313,6 +1508,10 @@ local function buildSnapshot(player)
 
 	syncStory(player, s, catalog)
 	syncPlan(player, s, catalog)
+	syncOrders(player, s, catalog)
+	local open = openQuests(s, catalog)
+	if s.permanentlyCompleted[FIRST_QUEST_ID] then autoPick(player, s, open) end
+	for _, q in ipairs(open) do fixReward(player, s, catalog.get(q.id), s.active[q.id]) end
 	local quests = {}
 
 	local function pushQuest(def, activeEntry)
@@ -1330,16 +1529,20 @@ local function buildSnapshot(player)
 			local elapsed = os.time() - activeEntry.startedAt
 			secondsRemaining = math.max(0, (def.durationSec or 0) - elapsed)
 		end
+		-- До восстановления вещей награда ещё не посчитана — старую строку не показываем.
+		local bundle = (s.pendingRewards[def.id] or (activeEntry and activeEntry.reward))
+			and rewardFor(player, def, activeEntry)
 		table.insert(quests, {
 			id               = def.id,
 			kind             = def.kind,
 			title            = def.title,
 			giverPortrait    = def.giverPortrait,
 			giverUserId      = def.giverUserId,
-			body             = if def.planDay and def.reward and s.pendingRewards[def.id]
-				then "Освободи место в рюкзаке и нажми «Забрать награду»." else def.body,
+			body             = if s.pendingRewards[def.id] then "Освободи место в рюкзаке: награда ждёт." else def.body,
 			icon             = def.icon,
-			reward           = rewardFor(player, def),
+			model            = def.model,
+			order            = def.order,
+			reward           = bundle and Rewards.view(bundle, ResourceNamesRu),
 			durationSec      = def.durationSec,
 			objectives       = objectives,
 			tracked          = (activeEntry and activeEntry.tracked) == true,
@@ -1541,8 +1744,11 @@ local function buildSnapshot(player)
 				tostring(s.active["onboarding_logs"] ~= nil)))
 	end
 
+	local nextUp, goal = lookAhead(player, s, catalog, open)
 	return {
 		quests         = quests,
+		nextUp         = nextUp,
+		goal           = goal,
 		pendingRewards = s.pendingRewards,
 		historyLog     = history,
 	}
@@ -1551,55 +1757,51 @@ end
 local function grantPendingReward(player, questId)
 	local s = states[player]
 	if not s or s.granting or not s.pendingRewards[questId] then return end
-	local def = archivedQuests[questId] or (_G.QuestCatalog and _G.QuestCatalog.get(questId))
+	local catalog = _G.QuestCatalog
+	local def = archivedQuests[questId] or (catalog and (catalog.get(questId) or catalog.retired[questId]))
 	if not def then return end
 
-	-- Grant the reward via the existing inventory pipeline.
-	-- Resource rewards route through _G.AddResourceToInventory
-	-- (used by ResourceSpawner / FurnaceCraft for the same
-	-- inventory-full overflow handling); item rewards fall back
-	-- to the same path with the item's name string.
-	if def.reward and def.reward.kind and def.reward.name then
-		-- Не дробим награду: излишек обычной выдачи падает на палубу.
+	local entry = s.active and s.active[questId]
+	local bundle = rewardFor(player, def, entry)
+	if bundle then
 		if not player:GetAttribute("RaftSaveApplied") then return false end
-		local count = rewardFor(player, def).count or 1
-		local fn = _G.AddResourceToInventory
-		if not fn or not _G.GetInventoryCapacity then return false end
+		local add = _G.AddResourceToInventory
+		if not add or not _G.GetInventoryCapacity then return false end
+		--[[ ⚠️ ОТМЕТКА «ВЫПЛАЧЕНО» — НА КАЖДОЙ ЧАСТИ. Видов в награде бывает два, и
+		     второй может не влезть. Без отметки следующая попытка выдала бы первый
+		     ещё раз. Одну часть не дробим: излишек обычной выдачи упал бы на палубу.
+		     Тост «+N» молчит: награду показывает сам трекер. ]]
+		local saved = entry and entry.reward
 		s.granting = true
-		local ok, added = pcall(function()
-			if _G.GetInventoryCapacity(player, def.reward.name) < count then return 0 end
-			return fn(player, def.reward.name, count, nil)
-		end)
-		s.granting = nil
-		if not ok then warn("[QuestState] Ошибка выдачи: " .. tostring(added)) end
-		if not ok or added ~= count then return false end
-		s.pendingRewards[questId] = nil
-
-		-- Экранная анимация выдачи (RewardReveal.client): предмет впрыгивает с
-		-- отскоком, иконка предмета вместо глифа-заглушки ⚔.
-		local revealEv = event
-		if revealEv then
-			-- ⚠️ ПЕРЕВОД БЕРЁМ ИЗ ОБЩЕГО СПРАВОЧНИКА, А НЕ ИЗ СВОЕГО СПИСКА.
-			-- Здесь лежала местная табличка на четыре ресурса, и всё остальное
-			-- вываливалось игроку служебным ключом — «BEET x2» вместо «СВЁКЛА x2».
-			-- Такие копии обречены отставать от каталога: ResourceNamesRu для того
-			-- и заведён, чтобы перевод жил в одном месте.
-			local RES_ICON = {
-				Log     = "rbxassetid://116178347748793",
-				Leaves  = "rbxassetid://96691360298069",
-				Compost = "rbxassetid://78760258555926",
-				Plastic = "rbxassetid://132919988751848",
-				Stone   = "rbxassetid://96450657403376",
-				Beet    = "rbxassetid://80108091374305",
-			}
-			local rw = rewardFor(player, def)
-			local base = rw.label or (ResourceNamesRu and ResourceNamesRu(rw.name))
-				or rw.name or "ПРЕДМЕТ"
-			revealEv:FireClient(player, "reward", {
-				name = string.upper(base) .. " x" .. tostring(rw.count or 1),
-				icon = rw.icon or RES_ICON[rw.name] or "",
-			})
+		for i, it in ipairs(bundle.items) do
+			if it.paid then continue end
+			local ok, added = pcall(function()
+				if _G.GetInventoryCapacity(player, it.name) < it.count then return 0 end
+				return add(player, it.name, it.count, nil, true)
+			end)
+			if not ok then warn("[QuestState] Ошибка выдачи: " .. tostring(added)) end
+			if not ok or added ~= it.count then
+				s.granting = nil
+				return false
+			end
+			if saved then saved.items[i].paid = true end
+			markDirty(player)
 		end
+		if bundle.coins > 0 and not bundle.paidCoins then
+			local ok, balance = false, "нет _G.AddPirate"
+			if _G.AddPirate then ok, balance = pcall(_G.AddPirate, player, bundle.coins) end
+			if not ok then
+				s.granting = nil
+				warn("[QuestState] Монеты не выданы: " .. tostring(balance))
+				return false
+			end
+			if saved then saved.paidCoins = true end
+		end
+		s.granting = nil
+		s.pendingRewards[questId] = nil
+		local shown = Rewards.view(bundle, ResourceNamesRu)
+		shown.quest, shown.title = questId, def.title
+		event:FireClient(player, "reward", shown)
 	end
 
 	-- Bookkeeping: remove from pending, append to history,
@@ -1614,6 +1816,9 @@ local function grantPendingReward(player, questId)
 	if CHAIN_AFTER_REWARD[questId] then
 		openNextInChain(player, s, questId)
 	end
+
+	-- Повторяемое дело снова чистое. Следующее выдаст syncOrders.
+	if def.order or def.upgrade then resetOrder(s, questId, catalog) end
 
 	table.insert(s.historyLog, 1, { id = questId, completedAt = os.time() })
 	-- Cap the history at 50 entries so the DataStore blob stays
@@ -1871,7 +2076,7 @@ _G.IsPlanQuestOpen = function(id)
 end
 
 -- Часы и сцены могут восстановиться из сейва позже игрока.
-local function refreshPlan()
+function refreshPlan()
 	for player in pairs(initialized) do schedulePush(player) end
 end
 for _, attr in ipairs({

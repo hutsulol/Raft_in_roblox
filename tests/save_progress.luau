@@ -201,6 +201,7 @@ do
 	local function noop() end
 	e.loadState, e.rollDailiesIfNeeded, e.seedDailyActiveEntries = load, noop, noop
 	e.initialized, e.SCENE_QUESTS, e.schedulePush = {}, {}, noop
+	e.ReplicatedStorage = {FindFirstChild = noop}
 	local init, export = Mock.run(e, Mock.section(name, "local function ensureStoryActiveEntries", "Players.PlayerRemoving:Connect")
 		.. "return initPlayerQuestState, exportRunQuests")
 	for _, mode in {"частично", "награда", "новая игра"} do

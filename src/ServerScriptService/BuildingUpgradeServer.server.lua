@@ -188,6 +188,9 @@ remote.OnServerEvent:Connect(function(player, m)
 		if m.Parent and m:GetAttribute("Level") == level + 1 and _G.OceanAnalytics then
 			pcall(_G.OceanAnalytics, player, "FirstUpgrade")
 		end
+		if m.Parent and m:GetAttribute("Level") == level + 1 and typeof(_G.OnQuestEvent) == "function" then
+			pcall(_G.OnQuestEvent, player, "upgraded:" .. m.Name, 1)
+		end
 		-- рыбак: дождаться, пока отложит удочку (вернёт деталям видимость СТАРОГО
 		-- уровня), поставить уровень ещё раз поверх и пересобрать удочку в руке
 		if m.Name == "Raft_fishing_spot" then
