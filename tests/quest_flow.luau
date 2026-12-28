@@ -37,7 +37,7 @@ local function server(db)
 	local rs = e.game.ReplicatedStorage
 	rs.DayCount = { Value = 1, Changed = Mock.signal() }
 	rs.QuestState = { OnServerEvent = Mock.signal(), FireClient = function(_, p, action, data)
-		if action == "state" then p.view = data else table.insert(p.rewards, data) end
+		if action == "state" then p.view = data elseif action ~= "book" then table.insert(p.rewards, data) end
 	end }
 	function rs:FindFirstChild(name) return self[name] end
 	function rs:WaitForChild(name) return self[name] or name end
@@ -46,6 +46,7 @@ local function server(db)
 	local env = table.clone(e)
 	env.os.date = os.date
 	env.require = function(k)
+		if k == "QuestGraph" then return require("../src/ReplicatedStorage/QuestGraph") end
 		if table.find(names, k) then return require("../src/ServerScriptService/Quests/" .. k) end
 		if k == "ResourceNamesRu" then return function(name) return name end end
 		return k

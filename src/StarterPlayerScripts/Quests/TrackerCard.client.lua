@@ -547,6 +547,18 @@ helpBtn.Activated:Connect(function()
 	-- No menu fallback: this button only controls in-world hints.
 end)
 
+-- «Показать путь» в сети заданий: та же подсказка в мире, что и «?», но только включить.
+_G.QuestHintAvailable = function(id)
+	local h = HINTS[id]
+	return trackedQuest ~= nil and trackedQuest.id == id
+		and (id == ONBOARDING_ID or h ~= nil and typeof(_G[h.set]) == "function")
+end
+_G.QuestHintShow = function(id)
+	if not _G.QuestHintAvailable(id) then return end
+	if id == ONBOARDING_ID then setLogsGlow(true) else _G[HINTS[id].set](true) end
+	setHelpAura(true)
+end
+
 --[[ ⚠️ ПОКА ИДЁТ ОТСЧЁТ ОСТРОВА — «?» СПРЯТАН, НО ТАЙМЕР НЕ ЗДЕСЬ.
      IslandQuestCard публикует _G.IslandQuestClock (секунды до конца бонуса) и
      сам рисует таймер на СВОЕЙ карточке. Раньше он дублировался и на главной

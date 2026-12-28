@@ -19,6 +19,7 @@ local function server(db)
 	env.require = function(k)
 		if k == "QuestRun" then return require("../src/ServerScriptService/Quests/QuestRun") end
 		if k == "QuestRewards" then return require("../src/ServerScriptService/Quests/QuestRewards") end
+		if k == "QuestGraph" then return require("../src/ReplicatedStorage/QuestGraph") end
 		if k == "QuestDirector" then return require("../src/ServerScriptService/Quests/QuestDirector") end
 		return modules[k] or k
 	end

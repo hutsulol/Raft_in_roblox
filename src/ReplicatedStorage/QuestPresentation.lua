@@ -82,6 +82,7 @@ local function tick(parent, size, color)
 	end
 	return box
 end
+Presentation.tick = tick
 
 local function cutscene()
 	local camera = workspace.CurrentCamera

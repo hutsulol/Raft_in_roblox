@@ -93,7 +93,7 @@ local store = {
 	end,
 }
 local rs = { DayCount = clock, QuestState = event, FindFirstChild = child, WaitForChild = child,
-	ResourceNamesRu = function(name) return name end }
+	ResourceNamesRu = function(name) return name end, QuestGraph = require("../src/ReplicatedStorage/QuestGraph") }
 local game = {
 	GetService = child, BindToClose = noop, Players = players, ReplicatedStorage = rs,
 	RunService = { IsStudio = function() return false end },

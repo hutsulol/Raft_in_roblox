@@ -42,6 +42,7 @@ local Radio = require(script.Parent:WaitForChild("PlanRadio"))
 local QuestRun = require(script.Parent:WaitForChild("QuestRun"))
 local Rewards = require(script.Parent:WaitForChild("QuestRewards"))
 local Director = require(script.Parent:WaitForChild("QuestDirector"))
+local QuestGraph = require(ReplicatedStorage:WaitForChild("QuestGraph"))
 local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
@@ -1443,6 +1444,24 @@ local function lookAhead(player, s, catalog, open)
 	return nextUp, { model = step.building, why = step.why, level = step.level + 1, have = have, need = step.coins }
 end
 
+-- Сеть заданий (QuestGraph): сделанное и подписи ещё не открытых узлов.
+local function doneList(s)
+	local list = {}
+	for id in pairs(QuestGraph.byId) do
+		if s.permanentlyCompleted[id] and not s.pendingRewards[id] then table.insert(list, id) end
+	end
+	return list
+end
+-- Тексты не меняются, поэтому едут только в ответ на getState.
+local function graphBook(catalog)
+	local book = {}
+	for id in pairs(QuestGraph.byId) do
+		local def = catalog.get(id)
+		if def then book[id] = { title = def.title, body = def.body, icon = def.icon, model = def.model } end
+	end
+	return book
+end
+
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
 	local s = states[player]
@@ -1751,6 +1770,7 @@ local function buildSnapshot(player)
 		goal           = goal,
 		pendingRewards = s.pendingRewards,
 		historyLog     = history,
+		done           = doneList(s),
 	}
 end
 
@@ -1977,6 +1997,7 @@ event.OnServerEvent:Connect(function(player, action, ...)
 		-- credit progress against. Calling it again here is a no-op
 		-- once the entries already exist (T11).
 		ensureStoryActiveEntries(player)
+		if _G.QuestCatalog then event:FireClient(player, "book", graphBook(_G.QuestCatalog)) end
 		fireSnapshot(player)
 
 	elseif action == "suggest" then
