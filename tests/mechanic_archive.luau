@@ -46,6 +46,8 @@ local loadState, credit, claim = luau.load(table.concat({
 	_G = globals, archivedQuests = archived, states = {}, store = {GetAsync = function() return old end,
 		UpdateAsync = function(_, _, fn) return fn(old) end},
 	QuestRun = require("../src/ServerScriptService/Quests/QuestRun"),
+	Rewards = require("../src/ServerScriptService/Quests/QuestRewards"),
+	event = {FireClient = noop}, fixReward = noop,
 	markDirty = noop, saveState = noop, schedulePush = noop,
 	announceNext = function(_, def, key)
 		assert(def.id == "outpost_burn" and key == "OutpostVirusThought")

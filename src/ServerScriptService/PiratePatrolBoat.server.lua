@@ -1796,6 +1796,9 @@ function Boat:markSunk()
 	self.sinking = true
 	if self.civilian and self.civilian.prompt then self.civilian.prompt.Enabled = false end
 	if _G.NightSummary then _G.NightSummary:sink(self.folder) end
+	-- цель общая для команды: кому из игроков приписать событие, неважно
+	local someone = not self.civilian and _G.OnQuestEvent and Players:GetPlayers()[1]
+	if someone then pcall(_G.OnQuestEvent, someone, "sunk:PirateBoat", 1) end
 end
 
 -- корпус пробит: взрыв в ближайшем взрывоопасном узле, экипаж гибнет, катер
