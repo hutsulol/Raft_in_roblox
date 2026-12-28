@@ -56,7 +56,9 @@ local FAKE_ADS = IS_STUDIO and Config.DebugFakeAds == true
 -- ролик реально может быть показан
 local function adsLive() return Config.AdsEnabled == true and ((Config.DevProductId or 0) > 0 or FAKE_ADS) end
 -- «Бесплатно» идёт через ролик
-local function freeNeedsAd() return Config.FreeRequiresAd == true end
+local function freeNeedsAd(player)
+	return Config.FreeRequiresAd == true and (player:GetAttribute("FreeAdUntil") or 0) <= os.time()
+end
 
 local PRODUCT = { all = Config.RaidAllProductId or 0, premium = Config.RaidPremiumProductId or 0 }
 local function fakeBuy(kind) return IS_STUDIO and Config.DebugFakePurchases == true and PRODUCT[kind] <= 0 end
@@ -163,9 +165,9 @@ local function priceOf(kind)
 end
 
 -- состояние оффера → клиенту
-local function freeAvailable(o)
+local function freeAvailable(player, o)
 	if #o.free == 0 or o.claimed then return false end
-	if freeNeedsAd() then return adsLive() end
+	if freeNeedsAd(player) then return adsLive() end
 	return true
 end
 local function buyKind(o)
@@ -181,17 +183,17 @@ local function push(player, placement)
 		return
 	end
 	local kind = buyKind(o)
-	local ready = freeNeedsAd() and adCooldownUntil(player) or 0
+	local ready = freeNeedsAd(player) and adCooldownUntil(player) or 0
 	OfferChanged:FireClient(player, placement, {
 		id = o.id,
 		free = o.free,
 		premium = o.premium,
 		claimed = o.claimed == true,               -- бесплатное этого рейда уже забрано
 		freeReadyAt = ready > now() and ready or 0, -- только пауза между роликами
-		freeEnabled = freeAvailable(o),
+		freeEnabled = freeAvailable(player, o),
 		buyKind = kind,                             -- "all" | "premium" | nil (кнопки R$ нет)
 		price = kind and priceOf(kind) or nil,
-		blocked = blockedWhy(player, freeNeedsAd()),
+		blocked = blockedWhy(player, freeNeedsAd(player)),
 		busy = busy[player] == placement,
 	})
 end
@@ -239,7 +241,7 @@ _G.RewardAdsSetOffer = function(player, placement, reward, ctx)
 	push(player, placement)
 	-- диагностика «табличка не появилась»: что ушло клиенту
 	print(("%s %s: оффер %s #%d — бесплатно [%s], за R$ [%s], блок=%s"):format(LOG, player.Name, placement, nextId,
-		listText(free), listText(premium), tostring(blockedWhy(player, freeNeedsAd()))))
+		listText(free), listText(premium), tostring(blockedWhy(player, freeNeedsAd(player)))))
 	return nextId
 end
 
@@ -447,11 +449,11 @@ end
 Watch.OnServerEvent:Connect(function(player, placement)
 	if type(placement) ~= "string" or busy[player] or throttled(player) then return end
 	local o = liveOffer(player, placement)
-	if not o or not freeAvailable(o) then return end
-	local why = blockedWhy(player, freeNeedsAd())
+	if not o or not freeAvailable(player, o) then return end
+	local why = blockedWhy(player, freeNeedsAd(player))
 	if why then push(player, placement) return end
 
-	if not freeNeedsAd() then grantFree(player, placement) return end
+	if not freeNeedsAd(player) then grantFree(player, placement) return end
 
 	-- через ролик
 	if adCooldownUntil(player) > 0 then push(player, placement) return end
@@ -566,6 +568,6 @@ task.spawn(function()
 end)
 
 print(("%s готов: реклама %s, «Бесплатно» %s, R$ all=%d premium=%d%s"):format(LOG,
-	adsLive() and "включена" or "ВЫКЛЮЧЕНА", freeNeedsAd() and "через ролик" or "сразу",
+	adsLive() and "включена" or "ВЫКЛЮЧЕНА", Config.FreeRequiresAd and "через ролик" or "сразу",
 	PRODUCT.all, PRODUCT.premium,
 	(fakeBuy("all") or fakeBuy("premium")) and ", Studio: DebugFakePurchases" or ""))

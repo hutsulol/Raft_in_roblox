@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>Магазин · сравнение</title>
+<style>
+body{margin:0;background:#0d2137;color:#e5f4ff;font:15px/1.5 "Segoe UI",sans-serif}header{background:#123456;padding:14px 3vw}h1{font-size:24px;margin:0}nav{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}button,a{color:inherit;background:#205488;border-radius:10px;padding:10px 14px;font:inherit;border:0;cursor:pointer}button.active{background:#ffda59;color:#182b3b}main{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:14px}figure{min-width:0;margin:0}figcaption{font-weight:bold;padding:10px}img{display:block;width:100%}iframe{border:0;transform-origin:top left}section{overflow:hidden}p{margin:6px 0}a{display:inline-block}small{color:#a7d6ef}</style>
+<header><h1>Магазин · Ocean UI</h1>
+<p>Слева исходный кадр, справа раскладка ShopLayout с иллюстрациями вместо 3D. Внутри окна работают вкладки и прокрутка.</p>
+<nav id="views"></nav><nav id="sizes"></nav><small>Покупки отключены. Клавиша Esc возвращает закрытое превью.</small></header>
+<main><figure><figcaption id="name"></figcaption><img id="old" alt="Исходный макет"></figure>
+<figure><figcaption id="size"></figcaption><section><iframe title="Новый магазин"></iframe></section><a id="open" target="_blank">Открыть в натуральную величину</a></figure></main>
+<script>
+const frames=[['SWAP 7','event-clear-contents',''],['Лимиты и подарок','faucet','?bottom'],['Продано','hourly-shop','?tab=4&y=200'],['Старая корзина','purchase-inventory','?y=164'],['Товары часа','resources-buildings','?y=96'],['Валюта','with-banners','?tab=2'],['Пассы','with-banners','?tab=3']];
+const sizes=[[1120,620],[844,390],[667,375]];
+const el=s=>document.querySelector(s), frame=el('iframe');
+let index=0,mode=0;
+function fit(){const scale=el('section').clientWidth/sizes[mode][0];frame.style.transform='scale('+scale+')';el('section').style.height=sizes[mode][1]*scale+'px'}
+function render(){
+ const [title,file,query]=frames[index],[w,h]=sizes[mode];
+ el('#old').src='art/preview-'+file+'.png';el('#old').hidden=index===6;el('#old').style.display=index===6?'none':'block';
+ el('#name').textContent=index===6?'Отдельного PNG для пасса нет':'preview-'+file+'.png';
+ el('#size').textContent=title+' · '+w+' × '+h;
+ frame.width=w;frame.height=h;el('#open').href=frame.src=w+'x'+h+'.html'+query;
+ fit();['#views','#sizes'].forEach((s,j)=>[...el(s).children].forEach((b,i)=>b.className=i===(j?mode:index)?'active':''))
+}
+function button(parent,label,choose){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{choose();render()};el(parent).append(b)}
+frames.forEach(([title],i)=>button('#views',title,()=>index=i));
+sizes.forEach(([w,h],i)=>button('#sizes',w+' × '+h,()=>mode=i));
+render();window.onresize=fit;
+</script></html>
