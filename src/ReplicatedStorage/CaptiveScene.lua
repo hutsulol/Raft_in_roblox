@@ -21,44 +21,180 @@ local function pose(p)
 	for k, x in pairs(p) do v[k] = x end
 	return v
 end
-local function mix(a, b, k)
-	local v = {}
-	for name, x in pairs(a) do v[name] = x + (b[name] - x) * k end
+local sin, cos, rad, deg = math.sin, math.cos, math.rad, math.deg
+local STAND = pose({ rx = 4, rz = 8, lx = 6, lz = -3 })
+-- Клиент может закрыть диалог посреди жеста. На вход распаковки
+-- оставляем последнюю позу этой сцены, с нового подхода сбрасываем.
+local lastTalk
+local function beat(t, a, b, c, d)
+	return smooth((t - a) / (b - a)) * (1 - smooth((t - c) / (d - c)))
+end
+
+-- Центр таза и наклон корпуса. Углы ног заданы относительно палубы.
+local function hips(v, y, z, lean, right, left)
+	v.py, v.pz = y + cos(rad(lean)) - 3, z + sin(rad(lean))
+	v.bx, v.kr, v.kl = lean, right - lean, left - lean
 	return v
 end
-local STAND = pose({ rx = 4, lx = 4 })
--- на одно колено: таз ниже, одна нога впереди, другая назад
-local KNEEL = pose({ py = -0.85, bx = -14, kl = 95, kr = -62, rx = 52, lx = 52, rz = -8, lz = 8, hr = -16 })
-local BEND = pose({ py = -0.3, bx = -34, kl = 44, kr = 40, rx = 40, lx = 18, hr = -10 })
-local SHOW = pose({ py = -0.85, bx = 2, kl = 74, kr = -76, rx = 62, lx = 62, rz = 34, lz = -34, hr = 8 })
 
--- подход: поза и на сколько он ещё не дошёл
+-- Жёсткая стопа R6 перекатывается с пятки на носок. Держим на месте
+-- внешнее ребро опорной ноги, таз и свободная нога идут вокруг него.
+local distance = (M.WALK - .35) * M.SPEED
+-- Начальный запас компенсирует разгон сглаживания FishingRig при 30 кадрах/с.
+local halfStep = (distance + .35) / 14
+-- Обратная функция stride для шести шагов и двух полушагов.
+local STEP = math.asin((halfStep - .5) / math.sqrt(4.25)) + math.atan(.25)
+local function stride(a)
+	return 2 * sin(a) + math.sign(a) * .5 * (1 - cos(a))
+end
 function M.walk(t)
-	local left = math.max(0, M.WALK - 0.35 - t) * M.SPEED
-	local go = 1 - smooth((t - (M.WALK - 0.6)) / 0.35)
-	local s = math.sin(t * M.SPEED * 1.18) * 30 * go
-	return mix(STAND, pose({ kr = s, kl = -s, rx = 6, lx = s * 0.8, by = s * 0.1, bx = -3 }), math.max(go, 0.001)), left, go
+	lastTalk = nil
+	t = math.clamp(t, 0, M.WALK)
+	local pair = math.min(3, math.floor(t / .58))
+	local u = t - pair * .58
+	local right = u < .27
+	local last = pair == 3 and not right
+	u = math.min(1, right and u / .27 or (u - .27) / (last and .34 or .31))
+	local side = right and 1 or -1
+	local step = pair * 2 + (right and 0 or 1)
+	local first = step == 0
+	local phase = (step + u) * math.pi
+	local go = 1 - smooth((t - 1.94) / .41)
+	local a = STEP * (first and -u^2 or last and (1 - u)^2 or 1 - 2 * u)
+	local pass = smooth((u - .105) / .62)
+	local swing = a + STEP * ((first or last) and 2 or 4) * pass
+	if not first then swing -= 2 * STEP end
+	local left = (14 - 2 * step) * halfStep + stride(a)
+	local roll = rad(right and -4.6 or 3.8) * sin(math.pi * u)
+	local lean = rad((-5 + .9 * cos(phase * 2)) * go - 2 * beat(t, 2.08, 2.29, 2.3, M.WALK))
+	local h = cos(lean) + 2 * cos(a) + .5 * math.abs(sin(a))
+	local v = table.clone(STAND)
+	v.px, v.py, v.pz = side * (1 - cos(roll)) - h * sin(roll), h * cos(roll) - side * sin(roll) - 3, sin(lean)
+	local x, y, z = (CFrame.Angles(0, 0, roll) * CFrame.Angles(lean, 0, 0)):ToEulerAnglesXYZ()
+	v.bx, v.by, v.bz = deg(x), deg(y), deg(z)
+	v.kr, v.kl = deg((right and a or swing) - lean), deg((right and swing or a) - lean)
+	v.lx += go * (5 + 24 * cos(phase - .23))
+	v.rx += go * (4 - 7 * cos(phase - .82)) + 6 * beat(t, 2.08, 2.32, 2.33, M.WALK)
+	v.rz += go * (3 - deg(roll) * .6)
+	v.hr, v.hz = -v.bx - 5 * go + go * cos(phase + .3), -v.bz * .9
+	v.hy = 4 * go * sin(t * 2)
+	-- Корень движется равномерно до последней опоры. Остаток шага
+	-- гасим в тазу: FishingRig сглаживает суставы, но не корень.
+	local root = distance * math.max(0, 1 - t / 2.01)
+	v.pz += left - root
+	return v, root, go
 end
 
--- разговор: дышит, кивает и благодарно прижимает руку к груди на первой реплике
-function M.talk(t)
-	local v = mix(STAND, pose({ rx = 74, rz = -46, ry = 0, lx = 6, bx = -7, hr = -7 }), smooth((t - .3) / .5) * (1 - smooth((t - 3.2) / .6)))
-	v.hr += math.sin(t * 1.7) * 2.5
-	v.hy += math.sin(t * .8) * 4
-	v.lx += math.sin(t * 1.3) * 2
+-- Без номера реплики идём по общей шкале. С номером t отсчитывается от её начала.
+function M.talk(t, line)
+	local time = line and math.clamp(t, 0, 4) + (line - 1) * 4 or t
+	local thanks = beat(time, .18, .95, 1.86, 2.85)
+	local sea = beat(time, 4.35, 5.17, 5.95, 7.24)
+	local offer = beat(time, 8.53, 9.4, 10.36, 11.48)
+	local breath = sin(t * math.pi / 2) * smooth(t / .6)
+	local v = table.clone(STAND)
+	local bow = beat(time, .55, 1.12, 1.22, 1.92)
+	v.lx += 77 * thanks + 74 * sea + 54 * offer + 2 * breath
+	v.ly = 14 * offer
+	v.lz += 33 * beat(time, .53, 1.03, 1.86, 2.32) - 27 * sea - 19 * offer
+	v.rx += 6 * offer + breath
+	v.rz += 14 * offer
+	v.hr = -7 * bow + 3 * offer + 1.6 * breath - 9 * beat(time, 8, 8.45, 8.63, 9.32)
+	v.hy = 5 * thanks + 23 * beat(time, 4.08, 4.94, 5.51, 6.7) - 14 * beat(time, 8, 8.52, 8.7, 9.45)
+	v.hz = -4 * thanks + 3 * sea + 4 * offer
+	hips(v, 2, 0, -6 * bow + 1.3 * breath + 2 * offer, 0, 0)
+	lastTalk = table.clone(v)
 	return v
 end
 
--- распаковка: поза, где чемодан (0 — в руке, 1 — на палубе), крышка, снасти
+-- Угол крышки, наклон спины и угол рук к вертикали. Сначала берёмся
+-- за ближние углы, затем ладони следуют за плоскостью крышки.
+local LID = {
+	{ 0, -16, 55 }, { 24, -10.4, 52.5 }, { 46, -7, 48 },
+	{ 60, -4.6, 60 }, { 75, 2.7, 75 }, { 90, 14.5, 90 },
+	{ 98, 22.7, 98 }, { 105, 30, 98 },
+}
+local function lidPose(angle)
+	for i = 2, #LID do
+		local a, b = LID[i - 1], LID[i]
+		if angle <= b[1] then
+			local k = (angle - a[1]) / (b[1] - a[1])
+			return a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k
+		end
+	end
+end
+
+-- Разворот с грузом. Ноги зафиксированы, правая рука обносит угол
+-- и отпускает ручку перед тем, как чемодан перевалится на дно.
+local function putDown(t, down)
+	local v = table.clone(STAND)
+	local wind = beat(t, 0, .17, .18, .4)
+	local turn = smooth((t - .12) / .55)
+	local arc = sin(math.pi * turn)
+	local lift = math.clamp((down - .11) / .26, 0, .74)
+	local back = smooth((t - 1.075) / .365)
+	local x = 4 - 37 * turn + arc + 15 * lift - 11 * wind
+	local y = 54 * turn - 10 * lift
+	local z = 8 + 50 * turn + 6 * arc + 39 * lift
+	v.bx = -22 * turn - arc + 5 * lift
+	v.by = 45 * turn - 13 * lift
+	v.bz = 19 * turn - 3 * arc + 16 * lift
+	local body = CFrame.Angles(rad(v.bx), rad(v.by), rad(v.bz))
+	local rx, ry, rz = (body:Inverse() * CFrame.Angles(rad(x), rad(y), rad(z))):ToEulerAnglesXYZ()
+	v.rx, v.ry, v.rz = deg(rx), deg(ry), deg(rz)
+	v.px = body.UpVector.X - .32 * turn + .15 * arc - .09 * lift
+	v.py = body.UpVector.Y - 1
+	v.pz = body.UpVector.Z - .66 * turn - .15 * arc + .31 * lift
+	v.hr, v.hy, v.hz = -12 * wind - 33 * turn, -15 * wind - 38 * turn, -15 * turn
+	v.lx += 12 * wind + 20 * turn
+	v.lz -= 13 * turn
+	for name, value in v do v[name] += (STAND[name] - value) * back end
+	v.rx += 51 * back
+	v.lx += 36 * back
+	v.hr -= 18 * back
+	v.lock = beat(t, 0, .1, 1.44, 1.52)
+	return v
+end
+
 function M.unpack(t)
-	local down, kneel = smooth(t / .7), smooth((t - .8) / .6)
-	local open, out = smooth((t - 1.6) / .7), smooth((t - 2.5) / 1.1)
-	local v = mix(mix(STAND, BEND, down), KNEEL, kneel)
-	-- таз опускается позже, чем разойдутся ноги: иначе ступня проходит сквозь палубу
-	v.py = BEND.py * down * .4 + (KNEEL.py - BEND.py * .4) * kneel ^ 2.6
-	v = mix(v, SHOW, smooth((t - 2.6) / .8))
-	v.rx += math.sin(math.clamp((t - 1.6) / .7, 0, 1) * math.pi) * 34
-	return v, down, open, out
+	local down = smooth((t - .66) / .62)
+	if t <= 1.52 then
+		local v = putDown(t, down)
+		if lastTalk and t < .4 then
+			local k = smooth(t / .4)
+			for name, x in lastTalk do v[name] += (x - STAND[name]) * (1 - k) end
+		end
+		return v, down, 0, 0
+	end
+	local v = pose({ rx = 55, lx = 42, rz = 8, lz = -3 })
+	local knee = smooth((t - 1.52) / .74)
+	local reach = smooth((t - 1.52) / .74)
+	local open = smooth((t - 2.38) / .98)
+	local look = beat(t, 3.3, 3.85, 3.97, 4.58)
+	local out = smooth((t - 3.95) / .81)
+	local release = smooth((t - 3.39) / .37)
+	local show = smooth((t - 3.91) / .74)
+	local lean, arm = lidPose(open * 105)
+	local bend = lean * reach + (-4 - lean) * smooth((t - 3.49) / .44) + 10 * show
+	v.rx += (arm - bend - v.rx) * reach
+	v.lx += (arm - bend - v.lx) * reach
+	local close = smooth((t - 1.84) / .4)
+	v.rz += (-5 - v.rz) * close
+	v.lz += (5 - v.lz) * close
+	local spread = 34 * release - 14 * show
+	v.rz += spread
+	v.lz -= spread
+	v.rx += (53 - v.rx) * release + 39 * show
+	v.lx += (51 - v.lx) * release + 46 * show
+	v.hr = -18 + 5 * reach - 27 * open + 8 * look + 49 * show - 5 * beat(t, 4.55, 4.81, 4.86, 5.2)
+	v.hy = 6 * look
+	v.hz = -4 * show
+	-- Сначала перекат на носки. Ступни отрываются, вес переходит на колени.
+	local a = math.pi * .5 * knee
+	local y = 2 * cos(a) + .5 * sin(a) + .19 * beat(knee, .23, .53, .58, 1) + .02 * knee
+	local z = -math.min(.86, stride(a))
+	v.px = .1 * smooth((knee - .26) / .63)
+	return hips(v, y, z, bend, -90 * knee, -90 * knee), down, open, out
 end
 
 M.CASE = CFrame.new(0.1, 0, -3.35)   -- чемодан на палубе перед ним
