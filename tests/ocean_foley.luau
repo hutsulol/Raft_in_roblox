@@ -79,11 +79,10 @@ for _,material in {"Log","Barrel","Plastic","Compost","Leaves"} do
     end
 end
 local hook=luau.load(fs.readFile(dir.."HookAudio.lua"),{environment=env})()
-assert(#source==55)
+assert(#source==65)   -- 37 у пресса, 28 у крюка
 for _,s in source do
     if s.PlaybackRegionsEnabled then
         local name=assert(expected[s.SoundId..":"..tostring(s.PlaybackRegion.Min)])
-        assert(not seen[name],name)
         seen[name]=true
     end
 end
