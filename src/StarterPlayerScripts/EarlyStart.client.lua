@@ -52,11 +52,15 @@ local gui = new("ScreenGui", { Name = "EarlyStartGui", ResetOnSpawn = false, Ign
 	DisplayOrder = 60, Enabled = false }, player:WaitForChild("PlayerGui"))
 local black = new("Frame", { Name = "Fade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0),
 	BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 50 }, gui)
-local head = border(round(new("Frame", { Name = "Head", AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 24),
-	Size = UDim2.new(.62, 0, .13, 0), BackgroundColor3 = NAVY, BackgroundTransparency = .12, Visible = false }, gui), 18), SKY, 3)
+local head = new("Frame", { Name = "Head", AnchorPoint = Vector2.new(.5, 0), Position = UDim2.new(.5, 0, 0, 24),
+	Size = UDim2.new(.62, 0, .13, 0), BackgroundTransparency = 1, Visible = false }, gui)
 new("UISizeConstraint", { MaxSize = Vector2.new(620, 92), MinSize = Vector2.new(260, 58) }, head)
 local headTitle = label({ Position = UDim2.fromScale(.04, .1), Size = UDim2.fromScale(.92, .46) }, head)
-local headBody = label({ Position = UDim2.fromScale(.04, .58), Size = UDim2.fromScale(.92, .32), TextColor3 = Color3.fromHex("CFEBFF") }, head)
+local headBody = label({ Position = UDim2.fromScale(.04, .58), Size = UDim2.fromScale(.92, .32) }, head)
+-- без панели: текст лежит прямо на картинке и держится на тёмной обводке
+for _, l in ipairs({ headTitle, headBody }) do
+	new("UIStroke", { Thickness = 2.5, Color = Color3.fromHex("0B2238"), Transparency = .15 }, l)
+end
 local cancel = border(round(new("TextButton", { Name = "Cancel", AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -26),
 	Size = UDim2.fromOffset(170, 52), BackgroundColor3 = Color3.fromHex("E4574D"), Font = FONT, Text = "Отмена", TextSize = 24,
 	TextColor3 = WHITE, Visible = false }, gui), 16), WHITE, 2)
