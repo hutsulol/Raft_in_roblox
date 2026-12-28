@@ -10,8 +10,7 @@
 --   • WaveTelegraph (bool)    — true once the cloud has risen (FOG_AT → next dawn), false otherwise
 -- Spawning reuses each enemy spawner's OWN logic via globals (their continuous loops stay OFF):
 --   _G.SpawnRaidBoat(dir, hpMult, dmgMult) / _G.SpawnSwimmingPirate(dir, hpMult) / _G.SpawnEnemyShip (только секретная волна)
--- The wave ramps across 5 nights (WAVES below): each night = MORE enemies with MORE HP (hpMult).
--- ONE random boat of each wave carries the reward crate: выбитый экипаж или подбитый корпус этого
+-- Первый катер волны везёт ящик: выбитый экипаж или подбитый корпус этого
 -- катера выбрасывает ящик (PiratePatrolBoat → _G.EjectRewardCrate → RewardCrate.server).
 
 local Lighting          = game:GetService("Lighting")
@@ -30,21 +29,18 @@ local DIRECTIONS = {
 	Vector3.new(0, 0, -1),  -- North
 }
 
--- which enemies arrive on the night of each day, and how tough they are.
---   boats (боевые катера) / pirates (абордажники вплавь) = how MANY of each spawn that night
---   hpMult                                  = every spawned enemy's HP is multiplied by this
--- The 5-night ramp: each night sends more enemies AND makes them tankier. A night with no entry
--- (day 6+) simply spawns nothing — add rows here to extend the siege further.
+-- hpMult относится к пловцам и резервному патрулю, crewHP — к каждому морпеху.
 -- ⚠️ ЗОМБИ-ПОЖИРАТЕЛЕЙ В НОЧАХ БОЛЬШЕ НЕТ (решение владельца, 2026-12-25): нападают
 -- только боевые катера и пираты. Парусные корабли из обычных ночей тоже ушли.
--- ВХОД В ОСАДУ МЯГКИЙ: первая ночь — два абордажника без катера, со второй приходит
--- один катер, дальше их больше. Ящик с наградой даёт один катер за ночь.
+-- Корпус имеет фиксированную прочность. На первой волне часть здоровья пловцов
+-- передана катеру, между очередями длинная пауза.
 local WAVES = {
-	[1] = { boats = 0, pirates = 2, hpMult = 1.0 }, -- первая ночь — два абордажника
-	[2] = { boats = 1, pirates = 1, hpMult = 1.1 }, -- первый боевой катер
-	[3] = { boats = 1, pirates = 3, hpMult = 1.2 },
-	[4] = { boats = 2, pirates = 4, hpMult = 1.35 },
-	[5] = { boats = 3, pirates = 5, hpMult = 1.5 }, -- пятая ночь — вал
+	[1] = { boats = 1, levels = {1}, pirates = 2, hpMult = 1, crewHP = 20, reserveHP = 160, rounds = 3, pause = 12, damage = 1,
+		squad = { crewHP = 20, rounds = 4, pause = 2, damage = 5 } },
+	[2] = { boats = 1, levels = {1}, pirates = 1, hpMult = 1.1, crewHP = 72, rounds = 5, pause = 1.1, damage = 5.5 },
+	[3] = { boats = 1, levels = {2}, pirates = 3, hpMult = 1.2, crewHP = 40, rounds = 4, pause = 2, damage = 3 },
+	[4] = { boats = 2, levels = {2,3}, pirates = 4, hpMult = 1.35, crewHP = 40, rounds = 4, pause = 2, damage = 3 },
+	[5] = { boats = 3, levels = {2,3,3}, pirates = 5, hpMult = 1.5, crewHP = 40, rounds = 4, pause = 2, damage = 3 },
 }
 local RAID_DMG_PER_NIGHT = 0.04 -- урон катеров по плоту растёт на 4% за каждую ночь осады
 
@@ -73,6 +69,13 @@ local function waveFor(nightNumber)
 	if nightNumber == 3 then return { tutorial = true, pirates = 1, hpMult = 1 } end
 	if nightNumber < SIEGE_FROM_DAY then return nil end
 	return WAVES[nightNumber - SIEGE_FROM_DAY + 1]
+end
+
+local function raidPlan(wave, count, mult)
+	if not wave.reserveHP then return count, mult, wave end
+	-- В первый раз прыгают ровно двое. За третьего в кооперативе стреляет турель.
+	local profile = count > wave.pirates and wave.squad or wave
+	return wave.pirates, (count * mult - wave.reserveHP / 100) / wave.pirates, profile
 end
 
 local SPAWN_GAP = 1.3 -- пауза между спавнами: враги появляются ПО ОДНОМУ, а не всей пачкой (было 0.4)
@@ -160,8 +163,7 @@ task.spawn(function()
 	end
 end)
 
--- spawn the given night's wave from the current WaveDir side. ONE random boat of the wave keeps
--- its reward crate (остальные выходят с меткой CrateGiven): нет победы над ним — нет ящика.
+-- Только носитель выходит без CrateGiven. Нет победы над ним — нет ящика.
 -- Leftover mobs never block the next day's storm or wave.
 local function spawnWave(nightNumber)
 	-- Восстановление часов тоже выглядит как закат.
@@ -178,7 +180,7 @@ local function spawnWave(nightNumber)
 	end
 	local dir = Workspace:GetAttribute("WaveDir")
 	if typeof(dir) ~= "Vector3" then dir = nil end
-	local hp = wave.hpMult or 1 -- this night's HP multiplier, applied to every enemy it spawns
+	local hp = wave.hpMult or 1
 	-- Снимок до первого ожидания. Уход и респавн посреди волны её уже не меняют.
 	local living = 0
 	for _, player in Players:GetPlayers() do
@@ -187,6 +189,7 @@ local function spawnWave(nightNumber)
 		if hum and Brain.living(hum.Health, char:GetAttribute("RescueState")) then living += 1 end
 	end
 	local count, pirateHp = Brain.wave(wave.pirates or 0, hp, living, wave.tutorial)
+	local passengers, passengerHp, profile = raidPlan(wave, count, pirateHp)
 	print(("[WaveDebug] night %d wave, storm side dir=%s hpMult=%.2f"):format(nightNumber, tostring(dir), hp))
 
 	-- эта ночь ещё не зачищена: сбрасываем список на СВОИХ врагов (остатки прошлых
@@ -208,7 +211,8 @@ local function spawnWave(nightNumber)
 		local ok, err = pcall(function()
 		local glow = wave.tutorial or nightNumber == SIEGE_FROM_DAY
 		local ships = {}
-		local boats = {}
+		local launches = {}
+		local boats = 0
 		for _ = 1, (wave.ships or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnEnemyShip then
@@ -226,31 +230,44 @@ local function spawnWave(nightNumber)
 			ships[rng:NextInteger(1, #ships)]:SetAttribute("CrateNight", nightNumber)
 		end
 		local dmg = 1 + RAID_DMG_PER_NIGHT * math.max(0, nightNumber - SIEGE_FROM_DAY)
-		for _ = 1, (wave.boats or 0) do
+		for i = 1, (wave.boats or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnRaidBoat then
-				local boat, why = _G.SpawnRaidBoat(dir, hp, dmg, trackWaveEnemy)
+				-- Первый вышедший несёт ящик. Метка нужна до первого попадания.
+				local boat, why, launch = _G.SpawnRaidBoat(dir, hp, dmg, trackWaveEnemy, wave.levels[i], profile, boats == 0)
 				if typeof(boat) == "Instance" then
-					boats[#boats + 1] = boat
+					boats += 1
+					if launch then table.insert(launches, launch) end
 					trackWaveEnemy(boat)
+					if glow then highlightEnemy(boat) end
 				else
 					warn("[WaveDirector] боевой катер не вышел: " .. tostring(why))
 				end
 			end
-			task.wait(SPAWN_GAP)
+			if i < wave.boats then task.wait(SPAWN_GAP) end
 		end
-		if #boats > 0 then
-			local carrier = rng:NextInteger(1, #boats)
-			for i, boat in ipairs(boats) do
-				if i ~= carrier then boat:SetAttribute("CrateGiven", true) end
-			end
-		end
+		if #launches > 0 then count, pirateHp = passengers, passengerHp end
 		-- Носитель известен до появления в мире: первого пловца могут убить сразу.
 		local carrier = count > 0 and _G.SpawnAmmoCase and rng:NextNumber() < 0.5 and rng:NextInteger(1, count)
 		for i = 1, count do
 			if enemies ~= waveEnemies or isDay() then return end
+			local launch
+			if #launches > 0 then
+				repeat
+					local pending = false
+					for j = 1, #launches do
+						local result = launches[(i+j-2) % #launches + 1]()
+						if result then launch = result break end
+						if result == false then pending = true end
+					end
+					-- Успели потопить весь десант до высадки.
+					if not pending and not launch then return end
+					if not launch then task.wait(.2) end
+					if enemies ~= waveEnemies or isDay() then return end
+				until launch
+			end
 			if _G.SpawnSwimmingPirate then
-				local p = _G.SpawnSwimmingPirate(dir, pirateHp, wave.tutorial, i == carrier)
+				local p = _G.SpawnSwimmingPirate(dir, pirateHp, wave.tutorial, i == carrier, launch)
 				if typeof(p) == "Instance" then
 					trackWaveEnemy(p)
 					if glow then highlightEnemy(p) end

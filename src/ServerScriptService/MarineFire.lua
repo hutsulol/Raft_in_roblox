@@ -1,5 +1,6 @@
 -- Общая линия огня катеров и абордажников. Место занято с начала прицеливания.
 local Fire = {}
+Fire.grace = setmetatable({}, { __mode = "k" })
 Fire.DAMAGE = 2
 local AIM, PERIOD, BURST, PAUSE = .8, .15, 3, 3.5
 local slots = setmetatable({}, { __mode = "k" })
@@ -26,6 +27,14 @@ end
 
 function Fire.cancel(s)
 	slots[s], s.burst = nil, nil
+end
+
+function Fire.deckPart(raft, part)
+	while part.Parent and part.Parent ~= raft do part = part.Parent end
+	local name = part.Name:lower()
+	if name == "raft_part" or name == "net_part" or name == "raft_floor_upper" or part == raft.PrimaryPart then
+		return part
+	end
 end
 
 function Fire.chance(distance, speed)

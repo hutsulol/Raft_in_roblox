@@ -93,12 +93,12 @@ local residents = load(fs.readFile(R.."SurvivorDefs.lua"))
 local fish = load(fs.readFile(R.."FishData.lua"))
 local bonus = residents.bonusAmount(residents.CATALOG.fisherman, "fishIncome")
 local waves, boat, swimmer = server("WaveDirector"), server("PiratePatrolBoat"), server("SwimmingPirate")
-local waveFor, siege, raidStep = load(between(waves, "local WAVES =", "local SPAWN_GAP")
-	.. "return waveFor, SIEGE_FROM_DAY, RAID_DMG_PER_NIGHT", {_G={}})
+local waveFor, siege, raidStep, raidPlan = load(between(waves, "local WAVES =", "local SPAWN_GAP")
+	.. "return waveFor, SIEGE_FROM_DAY, RAID_DMG_PER_NIGHT, raidPlan", {_G={}})
 local l0 = load("return "..between(boat,"RaiderL0 = {","Patrol = {"):match("= (%b{})"), {
 	Vector3=rb.Vector3, Enum=rb.Enum, Logic=patrol,
 })
-local guns = #l0.posts
+local combat = load(fs.readFile(S.."CombatBoat.lua"))
 local shot, period = constant(boat,"RAID_SHOT_DAMAGE"), constant(boat,"RAID_SHOT_EVERY")
 local attack, baseHP = constant(swimmer,"ATTACK_DAMAGE"), constant(swimmer,"PIRATE_HP")
 local swing = number(fs.readFile(S.."BoarderBrain.lua"), '"player", target.id, ([%d%.]+)')
@@ -107,13 +107,23 @@ local function night(d, players)
 	local wave = waveFor(d) or {}
 	local scale = wave.hpMult or 1
 	local p, mult = brain.wave(wave.pirates or 0, scale, players, wave.tutorial)
+	local profile
+	p, mult, profile = raidPlan(wave,p,mult)
 	local b = wave.boats or 0
+	local crew, hull, raftShots = 0, 0, 0
+	for _,level in wave.levels or {} do
+		local spec = combat.spec(level,{})
+		local rifle = level >= 2 and 1 or 0
+		crew += 2 + rifle
+		hull += spec.hull
+		raftShots += rifle/period + profile.rounds/(1.6 + (profile.rounds-1)*.18 + profile.pause)
+	end
 	assert(not wave.ships, "Новый тип волны требует отдельного расчёта")
 	return {
 		p=p, boats=b, boardHP=p*math.min(baseHP*mult, flight.KILL_UNDER),
-		crewHP=b*guns*l0.hp*scale, contact=p*attack/swing,
-		raftDps=b*guns*shot/period*(1+raidStep*math.max(0,d-siege)),
-		drop=(p*constant(swimmer,"PIRATE_DROP")+b*guns*l0.drop)*coin,
+		crewHP=crew*(profile.crewHP or 0)+hull, contact=p*attack/swing,
+		raftDps=raftShots*shot*(1+raidStep*math.max(0,d-siege)),
+		drop=(p*constant(swimmer,"PIRATE_DROP")+crew*l0.drop)*coin,
 	}
 end
 
@@ -509,9 +519,9 @@ put("## Ночи по дням")
 put("")
 put("В %s действует учебная ночь 3 и пять строк на дни 5–9. %s в дуэте добавляет 20%% к числу абордажников с округлением и пределом %d, 5%% к HP, кроме обучения. Катера одинаковы. В sim.js число целей неизменно, у дуэта HP ×1,35 и огонь судов ×1,15. Базовый рост HP плана 6%% за день относительно дня 5, для боссов только множитель состава. Обычная ночь длится %d с, план даёт боссам 300 с.",s("WaveDirector",67),link(S.."BoarderBrain.lua",10),brain.MAX_WAVE,clock.night)
 put("")
-put("А — абордажники, К — катера и корабли, HP А — сумма здоровья абордажников. В столбце «Экипаж / корпус» слева HP всех стрелков, справа плановая сумма HP корпусов. Это разные цели. У RaiderL0 нет единого HP корпуса, %s задаёт 85 на панель и 40 на другую разрушаемую деталь. Плановый L0 имеет %d HP. Количество деталей и реальное затопление без модели неизвестны.",r("RaiderCombat",51),data.boats.L0.hull)
+put("А — абордажники, К — катера и корабли, HP А — сумма здоровья абордажников. В столбце «Катера HP» слева сумма HP корпусов и боевого экипажа, справа плановая сумма HP корпусов. Механик и ремонт не входят. Для победы достаточно вывести из строя корпус или экипаж. В первую осаду 160 HP пловцов передано катеру.")
 put("")
-put("%s выбирает RaiderL0, при отсутствии шаблона — Patrol. Для L0 приняты %d поста × %d HP × hpMult. У запасного Patrol %d поста и корпус %d × hpMult. Урон стрелка по игроку %d за попадание считается отдельно от обстрела плота. В таблице огонь — суммарный урон по плоту за секунду при всех живых свободных стрелках и попаданиях, %g за выстрел раз в %g с с ростом %.0f%% за ночь с начала осады. В реальности мешают дистанция, прицеливание, укрытия и перехваты.",s("PiratePatrolBoat",1740),guns,l0.hp,#patrol.posts.Patrol,number(boat,"local HULL_HP%s*=%s*{ Patrol = (%d+)"),patrol.damage,shot,period,100*raidStep)
+put("В таблице учтены штатные модели L1–L3. В отсутствие модели выходит прежний патруль. Огонь — верхняя оценка урона по плоту за секунду, если все очереди турели направлены в настил. На L2 и L3 добавлен стрелок с интервалом %g с. Каждое попадание снимает %g с ростом %.0f%% за ночь. В бою часть огня уходит в игроков, при потере видимости наведение сбрасывается. Сравнение волн за минуту открытого боя воспроизводит `tests/combat_balance.luau`.",period,shot,100*raidStep)
 put("")
 put("Контакт — суммарный урон абордажников в секунду при непрерывных ударах по игроку, %s и %s дают %d / %g с. В плане взята базовая ставка 9,2 × dmK до доли контакта 0,38 и защиты 0,8. Удары по незащищённой палубе в игре 2 / 2,5 с, в плане 0,7/с при выведенном из боя герое. Оба канала в таблице до потерь, без помощи после поражения и отвлечения флотом.",s("SwimmingPirate",28),link(S.."BoarderBrain.lua",157),attack,swing)
 put("")
@@ -530,7 +540,7 @@ for i, name in names do
 	put("")
 	put("### Ночи · %s",name)
 	put("")
-	put("| День | А | К | HP А | Экипаж / корпус | Контакт | Огонь | Дроп | Атака | Победы плана |")
+	put("| День | А | К | HP А | Катера HP | Контакт | Огонь | Дроп | Атака | Победы плана |")
 	put("|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|")
 	for d, x in actual[i].days do
 		local y = plan.days[i][d]

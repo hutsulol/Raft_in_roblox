@@ -81,7 +81,50 @@ end
      на ходу она скачет на скорость×кадр — матрос и его HP дрожали. Поэтому
      позу матроса относительно корпуса обновляем, только когда в этом же кадре
      пришла и новая поза корпуса (или корпус стоит). ]]
-local function smoothBoats()
+local function wake(boat, cf, st, dt)
+	local src = boat:FindFirstChild("Boat")
+	local cam = Workspace.CurrentCamera
+	if not src or not cam or boat:GetAttribute("RaidOver") or (cf.Position-cam.CFrame.Position).Magnitude > 220 then
+		if st.bubbles then st.bubbles:destroy() st.bubbles = nil end
+		return
+	end
+	if not st.bubbles then
+		local mod = src:FindFirstChild("PropBubbles")
+		local prop = src:FindFirstChild("PCB"..boat:GetAttribute("CombatLevel").."_Propeller", true)
+		if not mod or not prop or not st.rel[prop] then return end
+		st.prop, st.pivot, st.spin = prop, CFrame.new(src:GetAttribute("PropPivot")), 0
+		st.rest = st.pivot:ToObjectSpace(st.rel[prop])
+		st.bubbles = require(mod).attach({maxHero=6, maxDrops=8, cullDistance=220})
+		if not st.cleanup then
+			st.cleanup = boat.AncestryChanged:Connect(function()
+				if not boat:IsDescendantOf(Workspace) then
+					if st.bubbles then st.bubbles:destroy() st.bubbles = nil end
+					st.cleanup:Disconnect()
+					st.cleanup = nil
+				end
+			end)
+		end
+	end
+	local delta = cf.Position - (st.previous or cf.Position)
+	st.previous = cf.Position
+	local max = src:GetAttribute("MaxSpeed")
+	local speed = math.min(max, Vector3.new(delta.X, 0, delta.Z).Magnitude / math.max(.001, dt))
+	local flow = speed / max
+	local pivot = cf * st.pivot
+	st.spin = (st.spin + dt*flow*90) % (2*math.pi)
+	if st.prop.Parent then
+		local frame = pivot * CFrame.Angles(0, 0, st.spin) * st.rest
+		st.prop.CFrame, st.written[st.prop] = frame, frame
+	end
+	st.elapsed = (st.elapsed or 0) + dt
+	if st.elapsed >= 1/30 then
+		st.bubbles:update(st.elapsed, {propPosition=pivot.Position, forward=cf.ZVector, waterY=src:GetAttribute("WaterY"),
+			throttle=flow, speed=speed, maxSpeed=max, running=flow>.05, camera=cam})
+		st.elapsed = 0
+	end
+end
+
+local function smoothBoats(dt)
 	local now = Workspace:GetServerTimeNow()
 	local clock = os.clock()
 	for _, boat in ipairs(Workspace:GetChildren()) do
@@ -127,6 +170,7 @@ local function smoothBoats()
 					end
 				end
 				Workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+				if boat:GetAttribute("CombatLevel") then wake(boat, cf, st, dt) end
 			end
 		end
 	end
