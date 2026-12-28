@@ -13,4 +13,4 @@ for name, list in G.shapes do
 end
 -- iPhone 812×375: вырез 44, кнопки Roblox 164
 fs.writeFile(require("@lune/process").args[1], require("@lune/serde").encode("json", { shapes = shapes,
-	p = L.phone(724, 296), top = L.phoneTop(560, 5, L.cash("3.1M")), cash1 = L.cash("3.1M"), cash2 = L.cash("12 450"), act = 77, arm = L.arm({ X = 0, Y = 0 }, 77) }))
+	p = L.phone(724, 296), top = L.phoneTop(560, 5, L.cash("3.1M")), cash1 = L.cash("3.1M"), cash2 = L.cash("12 450"), row3 = L.hotbar(724, 44 / 86, 3, true), row4 = L.hotbar(724, 44 / 86, 4, true), act = 77, arm = L.arm({ X = 0, Y = 0 }, 77) }))

@@ -14,7 +14,7 @@ Glyph.LINE = Color3.fromRGB(225, 228, 232)
 Glyph.shapes = {
 	quest = { { 12, 12, 15, 19, 2.5, line = 2 }, { 12, 7.5, 7, 1.8, .9 }, { 12, 12, 7, 1.8, .9 }, { 10.5, 16.5, 4, 1.8, .9 } },
 	shop = { { 12, 8, 8, 9, 4, line = 2 }, { 12, 14.5, 17, 13, 3 }, { 9, 11.6, 1.8, 1.8, .9, cut = true }, { 15, 11.6, 1.8, 1.8, .9, cut = true } },
-	map = { { 12, 9.5, 14, 14, 7 }, { 12, 14.45, 7, 7, .8, 45 }, { 12, 9.5, 5.4, 5.4, 2.7, cut = true } },
+	map = {},
 	gear = { { 12, 12, 20, 4.6, 1.2 }, { 12, 12, 20, 4.6, 1.2, 45 }, { 12, 12, 20, 4.6, 1.2, 90 }, { 12, 12, 20, 4.6, 1.2, 135 },
 		{ 12, 12, 14.5, 14.5, 7.25 }, { 12, 12, 6, 6, 3, cut = true } },
 	team = { { 5, 9.5, 5, 5, 2.5 }, { 19, 9.5, 5, 5, 2.5 }, { 5, 16, 7, 6, 2.5 }, { 19, 16, 7, 6, 2.5 },
@@ -30,6 +30,20 @@ Glyph.shapes = {
 	coin = { { 12, 12, 20, 20, 10 }, { 12, 12, 15, 15, 7.5, cut = true }, { 12, 12, 12, 12, 6 }, { 12, 12, 2.4, 6.5, 1, cut = true } },
 }
 
+-- Развёрнутая карта: три сложенных створки. Косой край собран из узких полос,
+-- поверх — пунктир пути и крест.
+for panel = 0, 2 do
+	for i = 0, 5 do
+		local slope = (i - 2.5) * .55 * (panel == 1 and -1 or 1)
+		table.insert(Glyph.shapes.map, { 3.2 + panel * 6.7 + i * 1.02, 12 + slope, 1.3, 15, 0 })
+	end
+end
+for _, s in ipairs({ { 5, 15.6, 2.6, 1.5, .5, -20 }, { 9.3, 13.6, 2.6, 1.5, .5, -20 }, { 13.4, 13.8, 2.6, 1.5, .5, 25 },
+	{ 18.7, 9.6, 5, 1.5, .4, 45 }, { 18.7, 9.6, 5, 1.5, .4, -45 } }) do
+	s.cut = true
+	table.insert(Glyph.shapes.map, s)
+end
+
 -- Знак в родителе: size — сторона сетки 24×24 в единицах родителя.
 function Glyph.draw(parent, name, size, color, cut)
 	local k = size / 24
@@ -44,14 +58,16 @@ function Glyph.draw(parent, name, size, color, cut)
 		local part = Instance.new("Frame")
 		part.BorderSizePixel = 0
 		part.AnchorPoint = Vector2.new(.5, .5)
-		part.Position = UDim2.fromOffset(s[1] * k, s[2] * k)
+		-- доли, а не пиксели: целые пиксели съедали бы форму мелкого знака
+		part.Position = UDim2.fromScale(s[1] / 24, s[2] / 24)
 		-- обводка ложится наружу, поэтому рамку уменьшаем на её толщину
-		part.Size = UDim2.fromOffset((s[3] - t * 2) * k, (s[4] - t * 2) * k)
+		local w, h = s[3] - t * 2, s[4] - t * 2
+		part.Size = UDim2.fromScale(w / 24, h / 24)
 		part.Rotation = s[6] or 0
 		part.ZIndex = i
 		part.BackgroundColor3 = s.cut and (cut or Glyph.DISC) or color or Color3.new(1, 1, 1)
 		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, math.max(0, (s[5] or 0) - t) * k)
+		corner.CornerRadius = UDim.new(math.max(0, (s[5] or 0) - t) / math.min(w, h), 0)
 		corner.Parent = part
 		if t > 0 then
 			part.BackgroundTransparency = 1

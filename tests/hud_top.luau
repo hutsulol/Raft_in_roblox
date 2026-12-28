@@ -89,7 +89,11 @@ local function phone(case, count, system, busy, slots, area)
 	local b = p.slots
 	local pitch = 92 * b.scale
 	assert(86 * b.scale >= 43.9)
-	local left = (w - slots * pitch) / 2
+	local row = layout.hotbar(w, b.scale, slots, true)
+	local left = row.left
+	add("bag", box(row.bag, h - b.bottom - 92 * b.scale, row.side, row.side), false, true)
+	assert(math.abs(w / 2 + row.shift - left - slots * pitch / 2) < .01)
+	assert(slots == 8 or math.abs((row.bag + left + slots * pitch) / 2 - w / 2) < 4, "ряд не по центру")
 	for i = 0, slots - 1 do
 		add("slot" .. i, box(left + i * pitch, h - b.bottom - 92 * b.scale, 86 * b.scale, 86 * b.scale), false, true)
 	end
@@ -116,7 +120,7 @@ local checked = 0
 local calm, fight
 for _, case in ipairs({ {812, 375, 44, 21}, {844, 390, 47, 21}, {667, 375, 0, 0}, {740, 360, 0, 0}, {932, 430, 59, 21}, {1024, 768, 0, 0}, {1180, 820, 0, 20} }) do
 	for _, system in ipairs({ 164, 232 }) do
-		for count = 4, 6 do
+		for count = 4, 5 do
 			for _, slots in ipairs({ 1, 4, 8 }) do
 				for _, busy in ipairs({ false, true }) do
 					local share = phone(case, count, system, busy, slots)

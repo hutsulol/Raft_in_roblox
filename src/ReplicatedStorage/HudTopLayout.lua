@@ -97,6 +97,18 @@ function Layout.arm(center, size)
 	}
 end
 
+-- Нижний ряд: рюкзак и занятые слоты стоят по центру вместе. Восемь слотов на
+-- маленьком телефоне сдвигаются вправо, чтобы рюкзак не лёг под стик.
+-- shift — на сколько середина слотов правее середины экрана.
+Layout.bagGap = 8
+function Layout.hotbar(width, scale, shown, bag)
+	local slots, side = shown * 92 * scale, 86 * scale
+	if not bag then return { shift = 0, left = (width - slots) / 2, side = side } end
+	local extra = side + Layout.bagGap
+	local left = math.max(140, (width - slots - extra) / 2)
+	return { shift = left + extra + slots / 2 - width / 2, left = left + extra, side = side, bag = left }
+end
+
 -- Остальное — внутри CoreUISafeInsets.
 function Layout.phone(width, height)
 	local k = Layout.phoneScale(height + 58)   -- 58 — верхняя полоса Roblox

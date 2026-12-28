@@ -768,7 +768,9 @@ if thin then
 		Hud.setCash(cash)
 		local top = thin.phoneTop(topGui.AbsoluteSize.X, count, cash)
 		menuBar.Position, menuBar.Size = UDim2.fromOffset(top.bar.x, top.bar.y), UDim2.fromOffset(top.bar.w, top.bar.h)
-		for i, line in ipairs(splits) do line.Visible = i <= count end
+		local away = player:GetAttribute("HudMenuAway") == true
+		if away then menuBar.Position, menuBar.Size = UDim2.fromOffset(top.money.x, top.money.y), UDim2.fromOffset(top.money.w, top.money.h) end
+		for i, line in ipairs(splits) do line.Visible = not away and i <= count end
 		balanceRow.Position = UDim2.fromOffset(top.money.x, top.money.y)
 		balanceRow.Size = UDim2.fromOffset(top.money.w, top.money.h)
 		coinLbl.Size = UDim2.fromOffset(0, top.bar.h)
@@ -777,7 +779,7 @@ if thin then
 	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
 	topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
 	coinLbl:GetPropertyChangedSignal("Text"):Connect(statusStrip)
-	for _, key in ipairs({ "HasBackpack", "TeamUnlocked", "HasResidents" }) do
+	for _, key in ipairs({ "HudMenuAway", "TeamUnlocked", "HasResidents" }) do
 		player:GetAttributeChangedSignal(key):Connect(statusStrip)
 	end
 	statusStrip()

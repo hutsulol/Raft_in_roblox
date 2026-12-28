@@ -561,6 +561,8 @@ function HudScale.placeDock(root, pos)
 end
 
 function HudScale.slideDock(progress)
+	-- значки уезжают под окно рюкзака — подложка панели сжимается до денег
+	if HudScale.phoneLayout then game:GetService("Players").LocalPlayer:SetAttribute("HudMenuAway", progress > 0) end
 	if progress == 0 then
 		dockShift = nil
 	elseif progress == 1 then
@@ -618,18 +620,15 @@ end
 -- Сохраняем авторские кнопки, подписи, события и анимацию рюкзака.
 -- Порядок задаётся именем слоя, а не порядком запуска LocalScript.
 -- Телефон: в общей панели не должно быть дыр. «Команда» открывается с первым
--- жителем, рюкзак — с покупкой; пока их нет, их места нет вовсе.
+-- жителем; пока её нет, нет и места. Рюкзак стоит внизу, слева от слотов.
 function HudScale.phoneMenu()
 	local me = game:GetService("Players").LocalPlayer
-	local team = me:GetAttribute("TeamUnlocked") == true or me:GetAttribute("HasResidents") == true
-	local bag = me:GetAttribute("HasBackpack") == true
-	return 4 + (team and 1 or 0) + (bag and 1 or 0), team
+	return (me:GetAttribute("TeamUnlocked") == true or me:GetAttribute("HasResidents") == true) and 5 or 4
 end
 
 local function topRelayout(pg)
 	local count = pg.Parent:GetAttribute("HasBackpack") == true and 6 or 5
-	local team = true
-	if HudScale.phoneLayout then count, team = HudScale.phoneMenu() end
+	if HudScale.phoneLayout then count = HudScale.phoneMenu() end
 	local slots
 	for i = #dockEntries, 1, -1 do
 		local e = dockEntries[i]
@@ -639,10 +638,6 @@ local function topRelayout(pg)
 			continue
 		end
 		local index = topLayout.order[gui.Name]
-		if index and not team then
-			if index == 5 then continue end
-			if index == 6 then index = 5 end
-		end
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
 		slots = slots or if HudScale.phoneLayout
 			then topLayout.phoneTop(gui.AbsoluteSize.X, count, HudScale.cash).menu
