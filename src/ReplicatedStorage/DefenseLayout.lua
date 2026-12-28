@@ -142,6 +142,9 @@ local function scheme(p,u,state,a)
 	local function mark(x,y,w,key,title,icon,action)
 		local n=rect(sea,x,y,w,87,nil,action or {"select",key})
 		local problem=a.issue[key]
+		if problem=="нет стрелка" and s.items[key] then
+			n.action={"crewPick",s.items[key].place}
+		end
 		local circle=rect(n,(w-54)/2,1,54,54,"disc")
 		circle.ring=u.sel==key and "FFD855" or problem and "FFB341" or icon and "59E182" or "FFFFFF"
 		if icon then art(circle,2,2,50,50,icon)
@@ -152,7 +155,7 @@ local function scheme(p,u,state,a)
 		end
 		local label=rect(n,0,55,w,problem and 32 or 17,"label")
 		text(label,0,0,w,16,title,12)
-		if problem then text(label,0,16,w,16,problem,12,"FFDE69") end
+		if problem then text(label,0,16,w,16,problem=="нет стрелка" and "нет стрелка ›" or problem,12,"FFDE69") end
 	end
 	for side,list in a.sides do
 		local limit=({3,1,2,1})[side]
@@ -188,7 +191,14 @@ local function panel(p,u,state,a)
 	local g=s.items[key]
 	local function list(short) return scroll(p,0,51,248,short and 185 or 244,v) end
 	local function foot(label,action) btn(p,0,245,248,48,label,action,"gold") end
-	if v=="side" then
+	if v=="paid" then
+		header(p,"Цены в Robux")
+		local l=list()
+		for _,id in D.paid do
+			local def=G.byId[id]
+			row(l,def.title.." · "..def.robux.." R$",def.productId==0 and "Пока не продаётся" or "Только просмотр","g_"..id,nil,false,54)
+		end
+	elseif v=="side" then
 		header(p,sides[u.arg])
 		local l=list()
 		for _,uid in a.sides[u.arg] do
@@ -221,8 +231,12 @@ local function panel(p,u,state,a)
 		end
 	elseif v=="crew" then
 		header(p,u.arg=="master" and "Кто мастер?" or u.arg:match("driver$") and "Кто за рулём?" or "Кто стреляет?")
-		local l=list(true)
-		if s.crew[u.arg] then row(l,"Освободить","снять с поста","q_person",{"crew",u.arg},false,46) end
+		local l=scroll(p,0,51,p.w,185,v)
+		local wide=p.w>248
+		if s.crew[u.arg] then
+			if wide then btn(p,262,0,175,46,"Снять с поста",{"crew",u.arg},"navy")
+			else row(l,"Освободить","снять с поста","q_person",{"crew",u.arg},false,46) end
+		end
 		local ids=keys(state.roster)
 		table.sort(ids,function(x,y)
 			local left,right=state.roster[x],state.roster[y]
@@ -232,8 +246,24 @@ local function panel(p,u,state,a)
 			if left.level~=right.level then return left.level>right.level end
 			return x<y
 		end)
+		local shown=0
 		for _,uid in ids do
 			local who=state.roster[uid]
+			if wide then
+				if u.arg=="master" and who.soldier then continue end
+				local y=2+math.floor(shown/3)*91
+				local n=btn(l,2+shown%3*237,y,230,84,nil,not who.down and {"crew",u.arg,uid} or nil,
+					s.crew[u.arg]==uid and "chosen" or a.where[uid] and "navy" or "blue")
+				art(n,4,8,62,64,who.portrait or "q_person")
+				text(n,68,1,158,22,who.name,15,nil,true)
+				text(n,68,23,158,18,string.rep("★",who.level),13,"FFDC56",true)
+				text(n,68,41,158,20,who.short or "Команда плота",12,nil,true)
+				text(n,68,61,158,20,who.down and "Без сознания" or a.where[uid] or "Свободен",12,
+					who.down and "FFB5A1" or a.where[uid] and "DBEEFF" or "9BFFBC",true)
+				shown+=1
+				l.canvas=math.max(l.canvas,y+88)
+				continue
+			end
 			if who.soldier then
 				if u.arg=="master" then continue end
 				local status=who.down and "Без сознания · арсенал" or a.where[uid] or "Свободен"
@@ -439,12 +469,27 @@ function UI.build(state,u)
 		art(n,6,7,33,32,i==1 and "q_raft" or "r_hammer")
 		text(n,39,0,n.w-41,46,name,16,active and "68430C" or nil)
 	end
-	btn(root,675,7,47,46,"×",{"close"},"red",26)
+	local right=rect(root,525,6,197,47)
+	btn(right,150,1,47,46,"×",{"close"},"red",26)
+	if u.tab==1 and not u.notice and state.owner then
+		btn(right,4,1,137,46,"Пушки · R$",{"paid"},"navy",14)
+	else
+		text(right,0,0,146,47,u.notice or (state.owner and "" or "Управляет капитан"),12,"FFF4BA")
+	end
 	if u.tab==1 then
 		btn(root,326,7,94,46,"Склад",{"store"},"navy")
 		btn(root,426,7,96,46,"Катера · "..#a.boats,{"fleet"},"navy",13)
-		scheme(root,u,state,a)
-		panel(rect(root,474,60,248,295),u,state,a)
+		if u.view=="crew" then
+			-- Схема скрыта при подборе. Сохраняем название поста на экране.
+			local id,slot=u.arg:match("^(%w+)/(%w+)$")
+			local item=id=="raft" and state.data.items[slot]
+			local name=item and gun(item.id) or B.byId[id] and B.byId[id].title or "Мастерская"
+			text(root,466,60,250,46,name,16,"FFE496")
+			panel(rect(root,10,60,712,295),u,state,a)
+		else
+			scheme(root,u,state,a)
+			panel(rect(root,474,60,248,295),u,state,a)
+		end
 	else
 		workshop(root,u,state,a)
 		local q=state.data.queue[1]
@@ -461,7 +506,6 @@ function UI.build(state,u)
 			return root
 		end
 	end
-	text(root,525,6,146,47,u.notice or (state.owner and "" or "Управляет капитан"),12,"FFF4BA")
 	return root
 end
 return UI

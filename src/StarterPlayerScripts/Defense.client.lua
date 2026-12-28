@@ -129,14 +129,17 @@ local function refresh(cmd,a,b,c)
 	end
 	render()
 end
-local pages={store=true,side=true,orders=true,ammo=true,hire=true,guns=true,fleet=true,upgradeInfo=true,queue=true}
+local pages={paid=true,store=true,side=true,orders=true,ammo=true,hire=true,guns=true,fleet=true,upgradeInfo=true,queue=true}
 click=function(action)
 	local k,a,b,c=table.unpack(action)
 	if k=="close" then close() return end
 	if k=="tab" then view.tab,view.view=a,nil
 	elseif k=="back" then view.view=nil
 	elseif k=="select" then view.sel,view.view=a,nil
-	elseif k=="crewPick" then view.view,view.arg="crew",a
+	elseif k=="crewPick" then
+		view.view,view.arg="crew",a
+		-- После прямого назначения оставить в фокусе именно эту пушку.
+		view.sel=a:match("^raft/(g%d+)$") or view.sel
 	elseif pages[k] then view.view,view.arg=k,a
 	elseif k=="category" then
 		view.tab,view.kind,view.id,view.view=2,a,b or (a=="boat" and "OpenBoat" or a=="gun" and "Cannon" or nil),nil
