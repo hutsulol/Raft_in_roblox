@@ -6,35 +6,60 @@ local Guns = require(RS:WaitForChild("GunDefs"))
 local Mount = require(RS:WaitForChild("GunMount"))
 local Upgrade = require(RS:WaitForChild("WeaponUpgradeConfig"))
 local Shots = require(script.Parent.GunShots)
+local Acts = require(RS:WaitForChild("GunnerActs"))
 local Control = {}
 local mounts, drivers = {}, {}
 local remote
 
--- Матрос — часть поста, без Humanoid и наград за найм.
+-- Матрос — часть поста, без Humanoid и наград за найм. Стыки как у R6: позу ставит GunnerPose.
 local function sailor(rec)
-	local root = rec.m.PrimaryPart
-	local post = root.wp_Gunner.Position
-	if rec.d.seat then post -= Vector3.yAxis*1.6 end
-	local crew = Instance.new("Folder")
-	crew.Name, crew.Parent = "Gunner",rec.m
-	local function piece(size,x,y,z,color)
+	local turn=rec.m.GunTurn
+	local crew=Instance.new("Model")
+	crew.Name="Gunner"
+	local A=CFrame.Angles
+	local root=rec.d.seat and CFrame.new(0,rec.d.post[2]+1.5,rec.d.post[3]+.55) or CFrame.new(0,3.375,Acts.stand(rec.d.model)+.45)
+	local function piece(name,size,cf,color)
 		local part=Instance.new("Part")
-		part.Size,part.Color=size,Color3.fromHex(color)
-		part.CFrame=root.CFrame*CFrame.new(post+Vector3.new(x,y,z))
-		part.Massless,part.CanQuery,part.CanCollide,part.CanTouch=true,false,false,false
-		local weld=Instance.new("WeldConstraint")
-		weld.Part0,weld.Part1,weld.Parent=root,part,part
+		part.Name,part.Size,part.Color=name,size,Color3.fromHex(color)
+		part.Material=Enum.Material.SmoothPlastic
+		part.TopSurface,part.BottomSurface=Enum.SurfaceType.Smooth,Enum.SurfaceType.Smooth
+		part.CFrame=turn.CFrame*root*cf
+		part.Massless,part.RootPriority=true,-127
+		part.CanQuery,part.CanCollide,part.CanTouch=false,false,false
 		part.Parent=crew
+		return part
 	end
-	piece(Vector3.new(1.7,1.7,1),0,2.4,0,"266ba1")
-	piece(Vector3.new(1.2,1.15,1.1),0,3.8,0,"edb572")
-	piece(Vector3.new(1.48,.42,1.35),0,4.35,0,"fff1cf")
-	piece(Vector3.new(1.3,.16,1.25),0,4.12,0,"d84531")
-	for _,side in {-1,1} do
-		piece(Vector3.new(.15,.16,.12),side*.27,3.8,-.56,"202333")
-		piece(Vector3.new(.55,.65,1.55),side,2.75,-.53,"edb572")
-		piece(Vector3.new(.7,1.6,.8),side*.42,.8,rec.d.seat and -.85 or 0,"26334e")
+	local function weld(a,b)
+		local w=Instance.new("Weld")
+		w.Part0,w.Part1,w.C0=a,b,a.CFrame:ToObjectSpace(b.CFrame)
+		w.Parent=b
 	end
+	local function motor(name,a,b,c0,c1)
+		local j=Instance.new("Motor6D")
+		j.Name,j.Part0,j.Part1,j.C0,j.C1=name,a,b,c0,c1
+		j.Parent=a
+	end
+	local hrp=piece("HumanoidRootPart",Vector3.new(2,2,1),CFrame.identity,"266ba1")
+	hrp.Transparency=1
+	weld(turn,hrp)
+	local torso=piece("Torso",Vector3.new(2,2,1),CFrame.identity,"266ba1")
+	local head=piece("Head",Vector3.new(1.2,1.2,1.2),CFrame.new(0,1.6,0),"edb572")
+	local flip=A(-math.pi/2,0,math.pi)
+	motor("RootJoint",hrp,torso,flip,flip)
+	motor("Neck",torso,head,CFrame.new(0,1,0)*flip,CFrame.new(0,-.6,0)*flip)
+	for _,q in {{"Right",1},{"Left",-1}} do
+		local n,x=q[1],q[2]
+		local side=A(0,x*math.pi/2,0)
+		local arm=piece(n.." Arm",Vector3.new(1,2,1),CFrame.new(x*1.5,0,0),"edb572")
+		local leg=piece(n.." Leg",Vector3.new(1,2,1),CFrame.new(x*.5,-2,0),"26334e")
+		motor(n.." Shoulder",torso,arm,CFrame.new(x,.5,0)*side,CFrame.new(-x*.5,.5,0)*side)
+		motor(n.." Hip",torso,leg,CFrame.new(x,-1,0)*side,CFrame.new(x*.5,1,0)*side)
+		weld(head,piece("Eye",Vector3.new(.13,.24,.06),CFrame.new(x*.24,1.66,-.6),"202333"))
+	end
+	weld(head,piece("Cap",Vector3.new(1.28,.36,1.28),CFrame.new(0,2.16,0),"fff1cf"))
+	weld(head,piece("Band",Vector3.new(1.3,.16,1.3),CFrame.new(0,1.94,0),"d84531"))
+	crew.PrimaryPart=hrp
+	crew.Parent=rec.m
 	rec.crew=crew
 end
 
@@ -49,6 +74,7 @@ local function leave(p)
 		r.hum.WalkSpeed=r.walk
 	end
 	r.m:SetAttribute("GunBusy",nil)
+	r.m:SetAttribute("GunnerId",nil)
 	p:SetAttribute("_CannonControl",nil)
 	if r.m.Parent then r.prompt.Enabled=true end
 	if p.Parent then remote:FireClient(p,"gunExit") end
@@ -76,15 +102,18 @@ local function enter(r,p)
 	r.started,r.prompt.Enabled,r.held,r.tap=nil,false,false,nil
 	p:SetAttribute("_CannonControl",true)
 	r.m:SetAttribute("GunBusy",true)
+	r.m:SetAttribute("GunnerId",p.UserId)
 	hum.AutoRotate,hum.WalkSpeed=false,0
 	if r.seat then
 		r.seatGrace=os.clock()+.5
 		r.seat:Sit(hum)
 	else
 		local height=hum.RigType==Enum.HumanoidRigType.R6 and 3 or hum.HipHeight+hrp.Size.Y/2
-		hrp.CFrame=root.wp_Gunner.WorldCFrame*CFrame.new(0,height,0)
+		-- стоит на поворотной площадке за рукоятками и ходит вместе с пушкой
+		local spot=r.m.GunTurn
+		hrp.CFrame=spot.CFrame*CFrame.new(0,.375+height,Acts.stand(r.d.model)+.45)
 		local w=Instance.new("WeldConstraint")
-		w.Part0,w.Part1,w.Parent=root,hrp,root
+		w.Part0,w.Part1,w.Parent=spot,hrp,spot
 		r.weld=w
 	end
 	remote:FireClient(p,"gunEnter",r.m,r.yaw,r.pitch,math.max(0,(r.ready or 0)-os.clock()))
@@ -96,7 +125,7 @@ function Control.register(m)
 	local r={m=m,d=d,seat=m:FindFirstChildOfClass("Seat"),show=m:GetAttribute("NoSave")==true,
 		yaw=0,pitch=d.rest and 64 or 3,wantY=0,wantP=d.rest and 64 or 3,scan=0}
 	mounts[m]=r
-	r.motor=m.GunAxis.CannonAim
+	r.motor,r.turn=m.GunAxis.CannonAim,m.GunTurn.GunYaw
 	local prompt=Instance.new("ProximityPrompt")
 	prompt.Name,prompt.ActionText,prompt.ObjectText="CannonControlPrompt","Навести",d.title
 	prompt.KeyboardKeyCode,prompt.GamepadKeyCode=Enum.KeyCode.E,Enum.KeyCode.ButtonX
@@ -154,6 +183,7 @@ local function update(r,dt,now)
 	if r.lastY~=r.yaw or r.lastP~=r.pitch then
 		r.lastY,r.lastP=r.yaw,r.pitch
 		r.motor.C0=pose
+		r.turn.C0=CFrame.new(0,0,-.45)*CFrame.Angles(0,math.rad(r.yaw),0)
 		if r.show then m:SetAttribute("FilmYaw",r.yaw) m:SetAttribute("FilmPitch",r.pitch) end
 	end
 	local aimed=math.abs(r.wantY-r.yaw)<2 and math.abs(r.wantP-r.pitch)<2

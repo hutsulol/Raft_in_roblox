@@ -6,6 +6,7 @@ local player=game:GetService("Players").LocalPlayer
 local Guns=require(RS:WaitForChild("GunDefs"))
 local Mount=require(RS:WaitForChild("GunMount"))
 local FX=require(script.Parent:WaitForChild("GunEffects"))
+local Sounds=require(RS:WaitForChild("GunSounds"))
 local ctrl=RS:WaitForChild("CannonControl")
 local white,cyan,red=Color3.fromRGB(247,251,255),Color3.fromRGB(65,234,248),Color3.fromRGB(255,97,48)
 local function widget(class,parent,pos,width,height,color)
@@ -93,6 +94,7 @@ local function leave()
 end
 local function send(on)
 	if not current or film then return end
+	if on and not held and ready-os.clock()>.12 then Sounds.play("Common","empty",current:FindFirstChild("GunTurn") or current.PrimaryPart) end
 	held=on
 	last=os.clock()
 	ctrl:FireServer("gunAim",yaw,pitch,held)
@@ -155,6 +157,7 @@ ctrl.OnClientEvent:Connect(function(action,m,y,p,remaining)
 	cycle,hot=math.max(d.reload,remaining or 0),false
 	ready=started+(remaining or 0)
 	player:SetAttribute("OnTurret",true)
+	if not film then Sounds.play("Common","grab",m:FindFirstChild("GunTurn") or m.PrimaryPart) end
 	gui.Enabled=not film
 	cam.CameraType=Enum.CameraType.Scriptable
 	cam.FieldOfView=film and 55 or 64

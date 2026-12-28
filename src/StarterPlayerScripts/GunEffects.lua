@@ -3,7 +3,8 @@ local RS=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local Guns=require(RS.GunDefs)
 local Mount=require(RS.GunMount)
-local Sounds=require(RS.CombatSounds)
+local Sounds=require(RS.GunSounds)
+local Acts=require(RS.GunnerActs)
 local FX={kick=0,mark=0}
 local V,CF=Vector3.new,CFrame.new
 local pool,particles,rounds,shells,poses={},{},{},{},{}
@@ -123,21 +124,19 @@ local function hit(m,d,pos,part,isWater,did,i)
 	if did and FX.current==m then FX.mark=.19 end
 	if isWater then
 		spray(pos,water,11,11)
-		Sounds.play("iceBoom",pos)
-	elseif did and d.push then
-		spray(pos,Color3.fromRGB(194,126,56),12,9,true)
-		Sounds.play("bulletWood",pos)
+		Sounds.play("Common","splash",pos)
+	else
+		Sounds.play(d.model,"hit",pos)
+		if did and d.push then spray(pos,Color3.fromRGB(194,126,56),12,9,true) end
 	end
 	if d.radius then
 		pulse(pos,color,d.radius*1.5,.38)
 		spray(pos,white,16,18)
-		Sounds.play("cannon",pos)
 	elseif d.turn then
 		for j=1,12 do
 			local a=j*math.pi/6
 			beam(pos,pos+V(math.sin(a),math.cos(a),math.random()-.5)*6,.23,color,.38)
 		end
-		Sounds.play("hit",pos)
 	else pulse(pos,color,d.seat and 1 or 3,.22) end
 	local offset=part and part.CFrame:PointToObjectSpace(pos)
 	local function point() return part and part.Parent and part.CFrame:PointToWorldSpace(offset) or pos end
@@ -168,7 +167,6 @@ local function hit(m,d,pos,part,isWater,did,i)
 			p.Size=V(.36,.36,2.1)
 		end,Enum.PartType.Block)
 	elseif d.freeze and part then
-		Sounds.play("iceShatter",pos)
 		for j=1,8 do
 			local a=j*math.pi/4
 			effect(d.duration,color,function(p,t)
@@ -191,9 +189,9 @@ local function shot(id,m,d,pos,dir,i,target)
 	local s=pose(m,d)
 	local ammo=s.ammo[i]
 	if ammo then ammo.LocalTransparencyModifier=1 end
-	s.recoil=d.camera
+	s.recoil,s.fired=d.camera,os.clock()
 	if FX.current==m then FX.kick=math.min(2,FX.kick+d.camera) end
-	Sounds.play(d.sound,pos)
+	if i==1 or not Sounds.burst[d.model] then Sounds.play(d.model,"fire",m.GunAxis) end
 	pulse(pos,color,d.seat and 1.15 or 3,.115)
 	if not d.seat or i==1 then smoke(pos,dir,d) end
 	if d.effect=="chain" then pulse(pos,white,4,.2) return end
@@ -228,9 +226,21 @@ local function receive(action,id,m,name,a,b,c,e,i)
 		local s=pose(m,d)
 		s.age=math.max(0,workspace:GetServerTimeNow()-a)
 		s.cycle,s.hot=b,c
+		s.vent=nil
+		-- Перезарядка: тот же старт и темп, что у рук стрелка
+		local from,rate=Acts.reload(d,b,c)
+		local turn=m:FindFirstChild("GunTurn")
+		if from and turn then
+			local token={}
+			s.token=token
+			task.delay(math.max(0,from-s.age),function()
+				if poses[m]==s and s.token==token and turn.Parent and (m:GetAttribute("GunnerId") or m:FindFirstChild("Gunner")) then
+					Sounds.play(d.model,"reload",turn,rate)
+				end
+			end)
+		end
 		if d.charge>0 then
-			if d.heat or d.seat then Sounds.play("ricochet",m.PrimaryPart.Position)
-			elseif d.effect=="chain" or d.effect=="blast" then Sounds.play("thunder",m.PrimaryPart.Position) end
+			Sounds.play(d.model,"charge",m.GunAxis)
 			effect(d.charge,tint(d),function(p,t)
 				local axis=m:FindFirstChild("GunAxis")
 				if not axis or not axis:FindFirstChild("Muzzle") then p.Transparency=1 return end
@@ -291,7 +301,7 @@ Run.RenderStepped:Connect(function(dt)
 			s.vent=true
 			local tip=m.GunAxis.Muzzle.WorldPosition
 			smoke(tip,Vector3.yAxis,{camera=.6})
-			Sounds.play("frostBreath",tip)
+			Sounds.play("Common","vent",tip)
 		elseif not s.hot then s.vent=nil end
 		if d.heat and s.hot then
 			for motor,base in s.spinColors do
@@ -314,4 +324,5 @@ Run.RenderStepped:Connect(function(dt)
 	end
 end)
 RS:WaitForChild("GunFX").OnClientEvent:Connect(receive)
+require(script.Parent:WaitForChild("GunnerPose")).start(function(m) return poses[m] end)
 return FX

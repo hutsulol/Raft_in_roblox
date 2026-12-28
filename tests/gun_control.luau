@@ -36,13 +36,14 @@ local env={
 	Vector3=V,CFrame=CF,Enum=R.Enum,Color3=R.Color3,os={clock=function() return now end},
 }
 local function load(path) return luau.load(fs.readFile("src/"..path..".lua"),{environment=env})() end
+modules.GunnerActs=load("ReplicatedStorage/GunnerActs")
 modules.GunMount=load("ReplicatedStorage/GunMount")
 local control=load("ServerScriptService/CannonMountControl")
 control.start(remote)
 local function mount(id)
 	local post={Position=V.new(0,0,3),WorldCFrame=CF.new(0,0,3)}
 	local m={Parent=raft,GunId=id,PrimaryPart={Position=V.zero,CFrame=CF.identity,wp_Gunner=post},
-		GunAxis={CannonAim={}},Destroying=signal(),GetAttribute=get,SetAttribute=set,FindFirstChildOfClass=get}
+		GunAxis={CannonAim={}},GunTurn={CFrame=CF.identity,GunYaw={}},Destroying=signal(),GetAttribute=get,SetAttribute=set,FindFirstChildOfClass=get}
 	control.register(m)
 	return m
 end
@@ -52,7 +53,7 @@ end
 local char={FindFirstChild=get,FindFirstChildOfClass=get}
 local hum={Parent=char,Health=100,AutoRotate=true,WalkSpeed=17,RigType=R.Enum.HumanoidRigType.R6,UnequipTools=function() end}
 char.Humanoid,char.HumanoidRootPart=hum,{Parent=char,Position=V.xAxis*22}
-local p={Parent=players,Character=char,GetAttribute=get,SetAttribute=set,WUpg_Cannon=2}
+local p={UserId=77,Parent=players,Character=char,GetAttribute=get,SetAttribute=set,WUpg_Cannon=2}
 local m=mount("Cannon")
 local input=remote.OnServerEvent.fire
 prompt.Triggered.fire(p)
@@ -61,7 +62,7 @@ advance(5)
 assert(not m.GunBusy and #shots==0)
 char.HumanoidRootPart.Position=V.zero
 prompt.Triggered.fire(p)
-assert(m.GunBusy and hum.WalkSpeed==0)
+assert(m.GunBusy and m.GunnerId==77 and hum.WalkSpeed==0)
 input({},"gunAim",0,3,true)
 input(p,"gunAim",0,3,100000)
 input(p,"gunAim",0/0,3,true)
@@ -72,7 +73,7 @@ assert(#shots==0)
 for i=1,60 do input(p,"gunAim",0,3,true,99999) advance(1) end
 assert(#shots==1 and shots[1].mult==1.3 and shots[1].player==p)
 input(p,"gunExit")
-assert(not m.GunBusy and hum.WalkSpeed==17 and hum.AutoRotate)
+assert(not m.GunBusy and not m.GunnerId and hum.WalkSpeed==17 and hum.AutoRotate)
 prompt.Triggered.fire(p)
 input(p,"gunAim",0,3,true)
 advance(1)

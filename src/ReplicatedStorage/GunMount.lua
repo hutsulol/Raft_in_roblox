@@ -1,6 +1,7 @@
 -- Одинаковая геометрия для призрака, постановки, восстановления и съёмки.
 local RS = game:GetService("ReplicatedStorage")
 local Guns = require(RS:WaitForChild("GunDefs"))
+local Acts = require(RS:WaitForChild("GunnerActs"))
 local Mount = {}
 local V, CF = Vector3.new, CFrame.new
 local function vec(a) return V(table.unpack(a)) end
@@ -163,6 +164,20 @@ local function joint(a,b,name,cf,motor)
 	return w
 end
 
+-- Две рукоятки сзади: за них стрелок водит пушку. У тяжёлых башен стоят на площадке, не качаются.
+local function grips(m,d,axis,world)
+	local spec=Acts.spec(d.model)
+	local at=axis*CF(-vec(d.axis))
+	for _,x in {-1,1} do
+		local z=Acts.gripZ(d.model)
+		for _,q in {{"Grip",V(.2,.62,.2),CF(x*.62,spec.y,z),"8a5a34"},{"GripBar",V(.16,.16,.6),CF(x*.62,spec.y-.2,z-.3),"3b4048"}} do
+			local p=part(m,q[1],q[2],at*q[3],q[4])
+			p.CanQuery,p.RootPriority=false,-127
+			p:SetAttribute("Turn",spec.desk==true)
+		end
+	end
+end
+
 function Mount.attach(m,raft,world)
 	m.ModelStreamingMode=Enum.ModelStreamingMode.Atomic
 	local d=Guns.byId[m:GetAttribute("GunId")]
@@ -171,22 +186,27 @@ function Mount.attach(m,raft,world)
 	local axis=world*CF(vec(d.axis))
 	local pivot=part(m,"GunAxis",V(.1,.1,.1),axis)
 	local deck=part(m,"GunDeck",V(.1,.1,.1),world)
-	pivot.Transparency,deck.Transparency,pivot.CanQuery,deck.CanQuery=1,1,false,false
+	-- Площадка: сиденье и стрелок ходят вместе с пушкой, но не наклоняются со стволом
+	local turn=part(m,"GunTurn",V(.1,.1,.1),world*CF(0,0,-.45))
+	for _,p in {pivot,deck,turn} do p.Transparency,p.CanQuery=1,false end
+	grips(m,d,axis,world)
 	local pp=raft.PrimaryPart
 	local lin,ang=pp.AssemblyLinearVelocity,pp.AssemblyAngularVelocity
 	joint(pp,root,"GunAnchor",world)
 	joint(root,deck,"NestRecoil",world,true)
 	joint(deck,pivot,"CannonAim",axis,true)
+	joint(deck,turn,"GunYaw",turn.CFrame,true)
 	local muzzle=Instance.new("Attachment")
 	muzzle.Name,muzzle.Position,muzzle.Parent="Muzzle",vec(d.muzzle)-vec(d.axis),pivot
 	for _,p in m:GetDescendants() do
-		if not p:IsA("BasePart") or p==root or p==deck or p==pivot then continue end
+		if not p:IsA("BasePart") or p==root or p==deck or p==pivot or p==turn then continue end
 		local n=p.Name
-		local base=p:IsDescendantOf(m.Nest) or n=="carriage" or n=="main" or n=="Deffender" or n=="stul"
-			or n=="Seat" or n:match("^Wheel")
+		local base=p:IsDescendantOf(m.Nest) or n=="carriage" or n=="main" or n=="Deffender"
+			or n:match("^Wheel")
 		local motor=n=="Mouth" or n=="Pushka"
 		local center=n=="Mouth" and world*CF(0,2.48,-.45) or axis
-		joint(base and deck or pivot,p,motor and "Animate"..n or "Fixed",center,motor)
+		local follow=n=="stul" or n=="Seat" or p:GetAttribute("Turn")
+		joint(base and deck or follow and turn or pivot,p,motor and "Animate"..n or "Fixed",center,motor)
 	end
 	m:SetAttribute("RaftLocalCF",pp.CFrame:ToObjectSpace(world))
 	for _,p in m:GetDescendants() do if p:IsA("BasePart") then p.Anchored=false end end

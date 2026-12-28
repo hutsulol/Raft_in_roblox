@@ -89,6 +89,7 @@ workspace.ChildAdded:Connect(function(m)
 end)
 for _,m in workspace:GetChildren() do attach(m) end
 
+local burstAt={}
 event.OnClientEvent:Connect(function(id,p,velocity,gravity,duration)
 	local gun=guns.byId[id]
 	local part=Mount.shell(gun)
@@ -96,7 +97,13 @@ event.OnClientEvent:Connect(function(id,p,velocity,gravity,duration)
 	part.Parent=workspace
 	table.insert(shells,{part=part,p=p,v=velocity,g=gravity,duration=duration,t=0})
 	require(RS.MuzzleFX).burst(p,velocity.Unit,{scale=.5,smoke=false})
-	require(RS.CombatSounds).play(gun.sound,p)
+	local sounds=require(RS.GunSounds)
+	-- очередь одним куском: следующий кусок не раньше, чем кончится прошлый
+	local now=os.clock()
+	if not sounds.burst[id] or now>(burstAt[id] or 0) then
+		burstAt[id]=now+gun.count*gun.interval+.2
+		sounds.play(id,"fire",p)
+	end
 end)
 
 local ui=Instance.new("ScreenGui")

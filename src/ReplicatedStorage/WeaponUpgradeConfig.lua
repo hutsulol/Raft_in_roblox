@@ -91,7 +91,7 @@ Config.Weapons = {
 		baseDmgPct = 90, baseRofPct = 25, basePrice = 300,
 		statDmg = 200, -- + поджог 24/с и взрыв по площади
 	},
-	-- Турели-пулемёты: урон применяет TurretSystem (statDmg = 100 × DmgMult).
+	-- Пулемёты: урон и темп берёт GunDefs, стрельбу ведёт CannonMountControl.
 	{
 		id = "Pulemet_lvl_1", name = "ПУЛЕМЁТ",
 		rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8",

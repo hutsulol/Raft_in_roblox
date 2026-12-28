@@ -3,12 +3,13 @@ local fs,luau,R,serde=require("@lune/fs"),require("@lune/luau"),require("@lune/r
 local Guns=require("../src/ReplicatedStorage/GunDefs")
 local Upgrade=require("../src/ReplicatedStorage/WeaponUpgradeConfig")
 local V,CF=R.Vector3,R.CFrame
+local Acts=luau.load(fs.readFile("src/ReplicatedStorage/GunnerActs.lua"),{environment={Vector3=V,CFrame=CF}})()
 local function near(a,b) assert(math.abs(a-b)<.002,tostring(a).." ≠ "..tostring(b)) end
 local function module(name)
 	local rs={FindFirstChild=function() return nil end, WaitForChild=function(_,key) return key end}
 	return luau.load(fs.readFile("src/ReplicatedStorage/"..name..".lua"),{environment={
 		game={GetService=function() return rs end}, Vector3=V,CFrame=CF,Instance=R.Instance,Enum=R.Enum,Color3=R.Color3,
-		require=function(key) return assert(({GunDefs=Guns,WeaponUpgradeConfig=Upgrade})[key]) end,
+		require=function(key) return assert(({GunDefs=Guns,WeaponUpgradeConfig=Upgrade,GunnerActs=Acts})[key]) end,
 	}})()
 end
 local Mount=module("GunMount")

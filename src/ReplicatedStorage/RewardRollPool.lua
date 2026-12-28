@@ -27,7 +27,7 @@ Pool.ITEMS = {
 	{ name = "Pulemet_lvl_1",    label = "Пулемёт",             img = "rbxassetid://106277044945645", stars = 1.5, chance = 14 },
 	{ name = "MagmaCannon",      label = "Магма-пушка",         img = "rbxassetid://97658619335375",  stars = 0.5, chance = 12 },
 	{ name = "Big_Magma_Cannon", label = "Большая магма-пушка", img = "rbxassetid://90669361199026",  stars = 2,   chance = 7 },
-	-- ЭПИЧЕСКИЙ: самый редкий в пуле, урон вдвое выше обычного пулемёта (см. TurretSystem)
+	-- ЭПИЧЕСКИЙ: самый редкий в пуле, урон вдвое выше обычного пулемёта (см. GunDefs)
 	{ name = "Pulemet_lvl_2",    label = "Пулемёт II",          img = "rbxassetid://79105833790080",  stars = 3,   chance = 5 },
 }
 

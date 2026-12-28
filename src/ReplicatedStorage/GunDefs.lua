@@ -1,13 +1,13 @@
 -- Один цикл от нажатия до следующего нажатия, включая подготовку и очередь.
 -- Углы в градусах, скорость в студ/с. Цена — первая звезда, unlock — покупка в лобби.
 local Guns = { order = {}, byId = {}, icons = {} }
-local function gun(id, title, icon, stars, price, damage, reload, speed, gravity, range, spread, effect, sound, tint, camera, extra)
+local function gun(id, title, icon, stars, price, damage, reload, speed, gravity, range, spread, effect, tint, camera, extra)
 	local d = extra or {}
 	d.extra = d.extra == true
 	d.model, d.shell, d.title = id, "Bullet_" .. id, title
 	d.icon, d.stars, d.price = icon == 0 and "" or "rbxassetid://" .. tostring(icon), stars, price
 	d.damage, d.reload, d.speed, d.gravity, d.range, d.spread = damage, reload, speed, gravity, range, spread
-	d.effect, d.sound, d.tint, d.camera = effect, sound, tint, camera
+	d.effect, d.tint, d.camera = effect, tint, camera
 	d.count, d.interval, d.charge = d.count or 1, d.interval or 0, d.charge or 0
 	d.yaw, d.low, d.high = d.yaw or 75, d.low or -25, d.high or 42
 	Guns.byId[id], Guns.icons[id] = d, d.icon
@@ -15,27 +15,27 @@ local function gun(id, title, icon, stars, price, damage, reload, speed, gravity
 end
 
 gun("Cannon", "Бульдог", "118236242385241", .5, 120, 100, 2.5, 165, 72, 300, .12,
-	"ball", "cannon", 0xffc164, 1, {push=19})
+	"ball", 0xffc164, 1, {push=19})
 gun("MagmaCannon", "Горнило", "97658619335375", .5, 200, 100, 2.8, 145, 68, 265, .18,
-	"lava", "magma", 0xff661e, .9, {burn=12, ticks=3, pool=8, unlock=30000})
+	"lava", 0xff661e, .9, {burn=12, ticks=3, pool=8, unlock=30000})
 gun("Big_Magma_Cannon", "Вулкан", "90669361199026", 2, 300, 200, 3.8, 152, 64, 305, .12,
-	"blast", "shipFire", 0xff471b, 1.65, {charge=.5, radius=18, burn=24, ticks=3})
+	"blast", 0xff471b, 1.65, {charge=.5, radius=18, burn=24, ticks=3})
 gun("Pulemet_lvl_1", "Трещотка", "106277044945645", 1.5, 220, 15, 2.15, 365, 0, 210, 1.3,
-	"burst", "woodShot", 0xffdd66, .18, {charge=.28, count=9, interval=.088, seat=true, heat=.9, yaw=115})
+	"burst", 0xffdd66, .18, {charge=.28, count=9, interval=.088, seat=true, heat=.9, yaw=115})
 gun("Pulemet_lvl_2", "Кофемолка", "79105833790080", 3, 350, 35, 4.8, 410, 0, 235, 1.7,
-	"storm", "mgShot", 0xffa93e, .23, {charge=.42, count=16, interval=.056, seat=true, yaw=115, unlock=10000})
+	"storm", 0xffa93e, .23, {charge=.42, count=16, interval=.056, seat=true, yaw=115, unlock=10000})
 gun("Ballista", "Китобой", 0, 1.5, 220, 130, 2.6, 215, 54, 300, .06,
-	"rope", "sabreWhoosh", 0x54daca, .55, {extra=true, slow=.5, duration=2.2, unlock=15000})
+	"rope", 0x54daca, .55, {extra=true, slow=.5, duration=2.2, unlock=15000})
 gun("Mortar", "Жаба", 0, 1.5, 240, 150, 3, 118, 76, 195, .15,
-	"lob", "mortar", 0xb5ff62, .85, {extra=true, charge=.26, radius=15, low=46, high=84, rest=48, unlock=20000})
+	"lob", 0xb5ff62, .85, {extra=true, charge=.26, radius=15, low=46, high=84, rest=48, unlock=20000})
 gun("IceCannon", "Пингвин", 0, 1.5, 240, 40, 1.35, 95, 0, 54, 16,
-	"ice", "frostBreath", 0x88ecff, .16, {extra=true, slow=.6, duration=1.8, freeze=.55, charge=.8, unlock=25000})
+	"ice", 0x88ecff, .16, {extra=true, slow=.6, duration=1.8, freeze=.55, charge=.8, unlock=25000})
 gun("FireworkBattery", "Фейерверк", 0, 3, 350, 40, 3.25, 115, 0, 200, 7,
-	"fan", "rocket", 0xff71b3, .32, {extra=true, count=5, interval=.13, turn=1.15, robux=499})
+	"fan", 0xff71b3, .32, {extra=true, count=5, interval=.13, turn=1.15, robux=499})
 gun("StormBeacon", "Грозовой маяк", 0, 3, 350, 70, 3.4, 600, 0, 160, 0,
-	"chain", "thunder", 0xbe99ff, .68, {extra=true, charge=.48, jumps=3, jumpRange=36, robux=699})
+	"chain", 0xbe99ff, .68, {extra=true, charge=.48, jumps=3, jumpRange=36, robux=699})
 gun("Deffender", "Ёж", "86928740553428", .5, 150, 0, 1.65, 285, 0, 145, 6,
-	"aa", "intercept", 0x42dbff, .35, {count=3, interval=.17, turn=8, yaw=180, high=85, fuse=6})
+	"aa", 0x42dbff, .35, {count=3, interval=.17, turn=8, yaw=180, high=85, fuse=6})
 
 -- Размеры и положения маркеров из JSON, оси Roblox (X, Z, Y), вперёд −Z.
 Guns.deck = {10, 6.417, 10}

@@ -3745,7 +3745,7 @@ player.AttributeChanged:Connect(function(key)
 end)
 
 --[[ ═══ ПУЛЕМЁТ / ПУШКА: ХОТБАР УЕЗЖАЕТ ВНИЗ (ROBLOX-10) ═══
-     TurretClient и CannonControl ставят игроку атрибут OnTurret. Пока он стоит:
+     CannonMountView и CannonControl ставят игроку атрибут OnTurret. Пока он стоит:
      предмет из рук убирается, взять новый нельзя (ни цифрой, ни тапом — см.
      equipToolInstance / equipToolByName), а панель быстрого выбора плавно уезжает
      за низ экрана. Сошли с турели — панель возвращается на своё место.

@@ -382,7 +382,7 @@ local function scan(inst)
 	if inst:IsA("Model") then
 		local d = Guns.byId[inst:GetAttribute("GunId")]
 		if d then
-			if not d.seat and d.effect ~= "aa" then MountControl.register(inst) end
+			if d.effect ~= "aa" then MountControl.register(inst) end
 			return
 		end
 	end
