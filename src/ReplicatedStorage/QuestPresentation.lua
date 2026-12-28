@@ -90,10 +90,24 @@ local function cutscene()
 		or workspace:GetAttribute("PoisonCoveCutscenePlaying") or _G.CutsceneScreenGui ~= nil
 end
 
--- Иконка задания: сама модель, если дело про неё (здание, острога), иначе рисунок.
+-- Своя картинка дела, находки или человека (QuestGraph.ART). Пустая — ещё не загружена.
+function Presentation.art(name)
+	local id = name and require(script.Parent.QuestGraph).ART[name]
+	return id ~= "" and id or nil
+end
+
+-- Иконка задания: своя картинка, иначе модель здания, иначе рисунок каталога.
 function Presentation.icon(parent, q, level)
 	for _, old in ipairs(parent:GetChildren()) do
 		if old.Name == "ModelIcon" or old.Name == "Picture" then old:Destroy() end
+	end
+	local node = q.id and require(script.Parent.QuestGraph).byId[q.id]
+	local own = q.art or Presentation.art(node and node.art)
+	if own then
+		local tilt = q.tilt or node and node.tilt
+		return make("ImageLabel", { Name = "Picture", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Rotation = tilt or 0,
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(tilt and 1.3 or 0.94, tilt and 1.3 or 0.94), ZIndex = 2,
+			ScaleType = Enum.ScaleType.Fit, Image = own }, parent)
 	end
 	if q.model then
 		local ok, shown = pcall(function()
@@ -447,6 +461,16 @@ function Presentation:Celebrate(reward)
 	task.wait(1.1)
 	for i, icon in ipairs(icons) do self:Fly(icon, reward.parts[i].name, (i - 1) * 0.12) end
 	task.wait(0.75 + 0.12 * #icons)
+	local found = reward.found
+	if found then
+		-- Находка — отдельная золотая вспышка: её ждали, пока делали задание.
+		local part = { name = found.name, label = found.label, count = found.count, icon = Presentation.art(found.art) or found.icon }
+		Sounds.play("Quest_New", 1)
+		icons = self:Flash("new", "Находка!", nil, { parts = { part } })
+		task.wait(1.4)
+		if icons[1] then self:Fly(icons[1], found.name, 0) end
+		task.wait(0.8)
+	end
 	self:EndFlash()
 	task.wait(0.22)
 end

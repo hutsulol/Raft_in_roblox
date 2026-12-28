@@ -109,6 +109,7 @@ local function quest(id, progress, goal, extra)
 	local q = { id = id, title = "Дело " .. id, icon = "rbxassetid://1", objectives = { { label = "Цель " .. id, progress = progress, goal = goal } },
 		reward = { why = "на молоток", parts = { { name = "Log", label = "Бревно", count = 4, icon = "rbxassetid://2" },
 			{ name = "Coins", label = "Монеты", count = 140, icon = "rbxassetid://3" } } } }
+	q.reward.finds = require("../src/ServerScriptService/Quests/QuestRewards").findTable(10, true)
 	for k, v in pairs(extra or {}) do q[k] = v end
 	return q
 end
@@ -195,7 +196,7 @@ for _, size in ipairs({ { 844, 390, true }, { 667, 375, true }, { 1280, 720 }, {
 	press("J")
 	assert(gui.Enabled and sent[#sent][1] == "getState")
 	local shown = texts()
-	for _, word in ipairs({ "Глава 1", "Дело early_first_building", "Цель early_first_building", "1/3", "Незнакомец", "на молоток", "Узел onboarding_beet", "+ житель", "Ещё дела" }) do
+	for _, word in ipairs({ "Глава 1", "Дело early_first_building", "Цель early_first_building", "1/3", "Незнакомец", "на молоток", "Узел onboarding_beet", "житель", "Награда точно", "И одна находка", "60%", "20 монет", "Ещё дела" }) do
 		assert(shown:find(word, 1, true), size[1] .. " " .. word)
 	end
 	if not size[3] then assert(shown:find("230/400", 1, true) and shown:find("1 из 10", 1, true)) end

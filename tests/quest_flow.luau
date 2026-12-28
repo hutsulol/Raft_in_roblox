@@ -4,6 +4,7 @@ local Mock = require("./save_mock")
 local raft = require("./raft_mock")
 local Rewards = require("../src/ServerScriptService/Quests/QuestRewards")
 local Director = require("../src/ServerScriptService/Quests/QuestDirector")
+Rewards.FINDS_ENABLED = false   -- здесь считаем точную награду; находка — ниже и в quest_find
 
 -- ── Выбор ──
 do
@@ -187,7 +188,7 @@ assert(p.inv.Log == logs + price(up).Log)
 -- ── Вторая часть награды не влезла: первую второй раз не платим ──
 local id = "outpost_islands"
 s.unlocked[id], s.active[id] = true, { progress = { 3 }, reward = { why = "x", coins = 50,
-	items = { { name = "Rope", count = 2 }, { name = "Stone", count = 5 } } } }
+	items = { { name = "Rope", count = 2 }, { name = "Stone", count = 5 } }, find = { day = 8, coins = true, roll = 61 } } }
 s.permanentlyCompleted[id], s.pendingRewards[id] = true, true
 local money = p.attrs.Pirate
 e._G.GetInventoryCapacity = function(_, name) return name == "Stone" and 0 or 90 end
@@ -197,9 +198,36 @@ e.game.Players:remove(p)
 local e3 = server(db)
 e3.game.ReplicatedStorage.DayCount.Value = 8
 p, s = e3:enter(1)
-assert(p.inv.Rope == 2 and p.inv.Stone == 5 and p.attrs.Pirate == 50 and not s.pendingRewards[id],
+assert(p.inv.Rope == 2 and p.inv.Stone == 5 and p.attrs.Pirate == 50 + 15 and p.rewards[#p.rewards].found.count == 15 and not s.pendingRewards[id],
 	"после перезахода доплачиваем только остаток")
 e3.game.Players:remove(p)
+
+-- ── Находка: клиент видит только шансы; вещь не влезла — ждёт и после перезахода приходит один раз ──
+do
+	local e5 = server(db)
+	e5.game.ReplicatedStorage.DayCount.Value = 8
+	local p5, s5 = e5:enter(1)
+	local q5 = "onboarding_raft"
+	s5.unlocked[q5], s5.permanentlyCompleted[q5] = true, nil
+	s5.active[q5] = { progress = { 0 }, reward = { why = "x", coins = 0, items = { { name = "Stone", count = 1 } }, find = { day = 8, coins = true, roll = 1 } } }
+	e5:ask(p5)
+	local shown = card(p5, q5).reward
+	assert(#shown.finds == 4 and not shown.found)
+	for _, row in ipairs(shown.finds) do assert(not row.roll and not row.won, "клиент узнал бросок") end
+	local stone, rope = p5.inv.Stone, p5.inv.Rope
+	s5.permanentlyCompleted[q5], s5.pendingRewards[q5] = true, true
+	e5._G.GetInventoryCapacity = function(_, name) return name == "Rope" and 0 or 90 end
+	for _ = 1, 3 do e5:ask(p5) end
+	assert(p5.inv.Stone == stone + 1 and p5.inv.Rope == rope and s5.pendingRewards[q5])
+	e5.game.Players:remove(p5)
+	local e6 = server(db)
+	e6.game.ReplicatedStorage.DayCount.Value = 30   -- день сменился, а находка обещана на восьмой
+	p5, s5 = e6:enter(1)
+	assert(p5.inv.Stone == stone + 1 and p5.inv.Rope == rope + 1 and not s5.pendingRewards[q5])
+	e6:ask(p5)
+	assert(p5.inv.Rope == rope + 1)
+	e6.game.Players:remove(p5)
+end
 
 -- ── Гость: дело со следующего рассвета и без монет ──
 db.values.player_7 = { runId = "host", inventory = {} }

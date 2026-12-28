@@ -804,6 +804,7 @@ local function fixReward(player, s, def, entry, force)
 		end
 	end
 	entry.reward = Rewards.predict(def, ctx)
+	entry.reward.find = Rewards.makeFind(ctx, math.random(1, 100))
 	markDirty(player)
 end
 
@@ -1817,10 +1818,30 @@ local function grantPendingReward(player, questId)
 			end
 			if saved then saved.paidCoins = true end
 		end
+		-- Находка: та же проверка места, что у вещей, и своя отметка «выплачено».
+		local found = bundle.find and Rewards.openFind(bundle.find)
+		if found and not bundle.find.paid then
+			local ok, got = pcall(function()
+				if found.coins then return _G.AddPirate(player, found.coins) ~= nil end
+				if _G.GetInventoryCapacity(player, found.name) < found.count then return false end
+				return add(player, found.name, found.count, nil, true) == found.count
+			end)
+			if not ok or not got then
+				s.granting = nil
+				if not ok then warn("[QuestState] Находка не выдана: " .. tostring(got)) end
+				return false
+			end
+			bundle.find.paid = true
+			markDirty(player)
+		end
 		s.granting = nil
 		s.pendingRewards[questId] = nil
 		local shown = Rewards.view(bundle, ResourceNamesRu)
 		shown.quest, shown.title = questId, def.title
+		if found then
+			shown.found = { name = found.name or "Coins", count = found.count or found.coins, tier = found.tier, art = found.art,
+				label = found.name and ResourceNamesRu(found.name) or "Монеты", icon = Rewards.ICONS[found.name or "Coins"] }
+		end
 		event:FireClient(player, "reward", shown)
 	end
 

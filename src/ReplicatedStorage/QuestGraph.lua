@@ -6,7 +6,7 @@
 	Дни, для которых в игре ещё ничего нет, сюда не ставим: обещать нечего.
 	Открытые дела, которых нет в сети («дело плота»), журнал кладёт полоской снизу.
 
-	node = { x, y — доля поля карты; from — после чего; src — от кого:
+	node = { x, y — место на карте 774 × 352 (как в макете); from — после чего; src — от кого:
 	         radio (Незнакомец), idea (мысль игрока), urgent (срочное);
 	         gives — что навсегда появится; when — когда откроется; say — реплика }
 	art — имя картинки из ART; пока её id пустой, берём иконку каталога.
@@ -14,54 +14,89 @@
 local Graph = {}
 
 Graph.ART = {
-	stranger = "", radio = "", catch = "", cage = "", fishing = "", raft = "", garden = "", water = "",
-	harpoon = "", farm = "", tavern = "", tower = "", camp = "", boat = "",
+	-- люди и оформление
+	who = "rbxassetid://74620757173268",
+	stranger = "rbxassetid://106817337428286",
+	glow = "rbxassetid://99943479686561",
+	rays = "rbxassetid://85091472964177",
+	person = "rbxassetid://128775430399017",
+	-- дела
+	wood = "rbxassetid://82168996279597",
+	catch = "rbxassetid://99319668897945",
+	cage = "rbxassetid://80066857313907",
+	fishing = "rbxassetid://115425703074186",
+	raft = "rbxassetid://102870181708156",
+	garden = "rbxassetid://92522608407435",
+	water = "rbxassetid://97022397997345",
+	hook = "rbxassetid://96694375221064",
+	storage = "rbxassetid://126637680866261",
+	bed = "rbxassetid://99001097463061",
+	radio = "rbxassetid://94180637377143",
+	harpoon = "rbxassetid://71758008762464",
+	tower = "rbxassetid://117847438462159",
+	torch = "rbxassetid://110039926493826",
+	camp = "rbxassetid://106056198964932",
+	boat = "rbxassetid://134957391228986",
+	iron = "rbxassetid://78479537692517",
+	bush = "rbxassetid://80012021700170",
+	farm = "rbxassetid://70571325127691",
+	tavern = "rbxassetid://76760903931760",
+	fang = "rbxassetid://98607507457672",
+	-- находки
+	rope = "rbxassetid://138774585641253",
+	coin = "rbxassetid://98805590616819",
+	plastic = "rbxassetid://125457278822777",
+	crate = "rbxassetid://100413767103915",
+	chest = "rbxassetid://85611601409159",
 }
 
 Graph.CHAPTERS = {
-	{ title = "Глава 1. Первые огни", nodes = {
-		{ id = "onboarding_logs", x = 0.08, y = 0.50, src = "idea",
+	{ title = "Глава 1. Первые огни",
+		-- большой узел в конце: сюда сходятся ветки, по нажатию — следующая глава
+		gate = { x = 700, y = 172, to = 2, title = "Чужие берега", art = "fang", from = { "story_assign_fisher", "storage_box", "onboarding_bed" } },
+		nodes = {
+		{ id = "onboarding_logs", x = 56, y = 172, src = "idea", art = "wood",
 			say = "Приём… Кто на плоту? Держись. Начни с брёвен, без них утонешь." },
-		{ id = "early_first_building", x = 0.26, y = 0.23, from = { "onboarding_logs" }, src = "radio", art = "catch",
-			gives = "сеть", when = "после первых брёвен", say = "Пресс платит монеты за хлам. Купи сеть, пусть море работает на тебя." },
-		{ id = "poisoncove_pirate", x = 0.45, y = 0.23, from = { "early_first_building" }, src = "urgent", art = "cage",
-			gives = "житель", when = "когда покажется остров", say = "На острове держат человека. Подойди тихо, пират не должен тебя заметить." },
-		{ id = "story_assign_fisher", x = 0.64, y = 0.23, from = { "poisoncove_pirate" }, src = "radio", art = "fishing",
-			gives = "рыбак", when = "когда спасёшь пленного", say = "Он рыбак. Дай ему место у воды, и голодать не будешь." },
-		{ id = "plan_hook_press", x = 0.45, y = 0.50, from = { "onboarding_logs" }, src = "radio",
+		{ id = "early_first_building", x = 164, y = 92, from = { "onboarding_logs" }, src = "radio", art = "catch",
+			gives = "сеть", givesArt = "catch", when = "после первых брёвен", say = "Пресс платит монеты за хлам. Купи сеть, пусть море работает на тебя." },
+		{ id = "poisoncove_pirate", x = 336, y = 88, from = { "early_first_building" }, src = "urgent", art = "cage",
+			gives = "житель", givesArt = "person", when = "когда покажется остров", say = "На острове держат человека. Подойди тихо, пират не должен тебя заметить." },
+		{ id = "story_assign_fisher", x = 486, y = 94, from = { "poisoncove_pirate" }, src = "radio", art = "fishing",
+			gives = "рыбак", givesArt = "person", when = "когда спасёшь пленного", say = "Он рыбак. Дай ему место у воды, и голодать не будешь." },
+		{ id = "plan_hook_press", x = 262, y = 174, from = { "onboarding_logs" }, src = "radio", art = "hook",
 			when = "после первых брёвен", say = "Всё, что плывёт мимо, чего-то стоит. Лови и неси в пресс." },
-		{ id = "storage_box", x = 0.64, y = 0.50, from = { "plan_hook_press" }, src = "idea",
+		{ id = "storage_box", x = 412, y = 166, from = { "plan_hook_press" }, src = "idea", art = "storage",
 			when = "когда рюкзак заполнится", say = "Лишнее не выбрасывай. Поставь ящик, ещё пригодится." },
-		{ id = "onboarding_raft", x = 0.26, y = 0.77, from = { "onboarding_logs" }, src = "idea", art = "raft",
+		{ id = "onboarding_raft", x = 164, y = 256, from = { "onboarding_logs" }, src = "idea", art = "raft",
 			when = "после первых брёвен", say = "На этих досках долго не проживёшь. Сделай молоток и строй." },
-		{ id = "onboarding_beet", x = 0.45, y = 0.77, from = { "onboarding_raft" }, src = "idea", art = "garden",
+		{ id = "onboarding_beet", x = 300, y = 272, from = { "onboarding_raft" }, src = "idea", art = "garden",
 			when = "когда расширишь плот", say = "Нашёл свёклу? Не ешь всё сразу, посади." },
-		{ id = "onboarding_purifier", x = 0.64, y = 0.77, from = { "onboarding_beet" }, src = "idea", art = "water",
+		{ id = "onboarding_purifier", x = 462, y = 270, from = { "onboarding_beet" }, src = "idea", art = "water",
 			when = "когда захочется пить", say = "Морскую воду не пей. Очиститель спасёт и тебя, и грядку." },
-		{ id = "onboarding_bed", x = 0.83, y = 0.77, from = { "onboarding_purifier" }, src = "idea",
+		{ id = "onboarding_bed", x = 596, y = 262, from = { "onboarding_purifier" }, src = "idea", art = "bed",
 			when = "к первой ночи", say = "Ночи тут долгие. Сделай лежанку до темноты." },
 	} },
 	{ title = "Глава 2. Чужие берега", nodes = {
-		{ id = "plan_station", x = 0.08, y = 0.23, src = "radio", art = "radio",
+		{ id = "plan_station", x = 60, y = 100, src = "radio", art = "radio",
 			when = "со второго дня", say = "Слышу станцию. Это она травит воду. Найди клапан и закрой." },
-		{ id = "plan_harpoon", x = 0.26, y = 0.23, from = { "plan_station" }, src = "radio", art = "harpoon",
+		{ id = "plan_harpoon", x = 190, y = 142, from = { "plan_station" }, src = "radio", art = "harpoon", tilt = -32,
 			when = "с третьего дня", say = "Пираты уже видят твой плот. Сделай острогу, пока они не приплыли." },
-		{ id = "outpost_clear", x = 0.45, y = 0.23, from = { "plan_harpoon" }, src = "radio", art = "tower",
+		{ id = "outpost_clear", x = 320, y = 98, from = { "plan_harpoon" }, src = "radio", art = "tower",
 			when = "с девятого дня", say = "Впереди их застава. Сначала сними часовых на вышках." },
-		{ id = "outpost_burn", x = 0.64, y = 0.23, from = { "outpost_clear" }, src = "urgent",
+		{ id = "outpost_burn", x = 450, y = 138, from = { "outpost_clear" }, src = "urgent", art = "torch",
 			when = "когда очистишь заставу", say = "Красные кусты расползаются. Жги всё, пока не поздно." },
-		{ id = "outpost_islands", x = 0.86, y = 0.23, from = { "outpost_burn" }, src = "radio", art = "camp", boss = true,
-			gives = "острова", when = "после разговора с повстанцем", say = "Прогони их с трёх островов. Люди вернутся домой." },
-		{ id = "plan_convoy", x = 0.45, y = 0.50, from = { "outpost_burn" }, src = "radio", art = "boat",
+		{ id = "outpost_islands", x = 690, y = 104, from = { "outpost_burn" }, src = "radio", art = "camp", boss = true,
+			gives = "острова", givesArt = "camp", when = "после разговора с повстанцем", say = "Прогони их с трёх островов. Люди вернутся домой." },
+		{ id = "plan_convoy", x = 530, y = 236, from = { "outpost_burn" }, src = "radio", art = "boat",
 			when = "с одиннадцатого дня", say = "Идёт грузовой катер. Охрана устала, самое время проверить ящики." },
-		{ id = "plan_iron", x = 0.64, y = 0.50, from = { "plan_convoy" }, src = "idea",
+		{ id = "plan_iron", x = 628, y = 268, from = { "plan_convoy" }, src = "idea", art = "iron",
 			when = "после грузового рейса", say = "У них теперь пулемёты. Дерево их не остановит, нужно железо." },
-		{ id = "plan_plantation", x = 0.86, y = 0.50, from = { "plan_iron" }, src = "urgent",
+		{ id = "plan_plantation", x = 716, y = 238, from = { "plan_iron" }, src = "urgent", art = "bush",
 			when = "когда обошьёшь палубу", say = "Нашёл, откуда берётся зараза. Сожги поле целиком." },
-		{ id = "story_farm_build", x = 0.08, y = 0.77, src = "idea", art = "farm",
-			gives = "ферма", when = "когда купишь ферму у пресса", say = "Одной рыбой команду не прокормишь. Нужна ферма." },
-		{ id = "story_tavern_build", x = 0.26, y = 0.77, from = { "story_farm_build" }, src = "idea", art = "tavern",
-			gives = "жители", when = "когда купишь таверну у пресса", say = "Построй таверну. Про твой плот уже говорят, люди придут." },
+		{ id = "story_farm_build", x = 66, y = 268, src = "idea", art = "farm",
+			gives = "ферма", givesArt = "farm", when = "когда купишь ферму у пресса", say = "Одной рыбой команду не прокормишь. Нужна ферма." },
+		{ id = "story_tavern_build", x = 204, y = 270, from = { "story_farm_build" }, src = "idea", art = "tavern",
+			gives = "жители", givesArt = "person", when = "когда купишь таверну у пресса", say = "Построй таверну. Про твой плот уже говорят, люди придут." },
 	} },
 }
 Graph.DEFAULT_SAY = "Дело на сегодня. Сделаешь, и плот станет крепче."
