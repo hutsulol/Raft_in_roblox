@@ -409,7 +409,7 @@ function Pirate:decide(dt, nowClk, stunned)
 		self:cancelAim()
 		return
 	end
-	if self.boat.retreating then
+	if self.boat.retreating or self.boat.warning then
 		self:cancelAim()
 		self.target = nil
 		self:play(post.hold)
@@ -709,7 +709,8 @@ end
 -- проходим близко, но не впритирку: у большого плота свой габарит
 function Boat:passOffset()
 	local raftRad = self.raftRad
-	return math.max(self.spec.distance or PASS_OFFSET, raftRad + math.max(PASS_CLEAR, (self.halfHull or 16) + 7))
+	local distance = self.warning and self.warning.warningDistance or self.spec.distance
+	return math.max(distance or PASS_OFFSET, raftRad + math.max(PASS_CLEAR, (self.halfHull or 16) + 7))
 end
 
 function Boat:aliveCrew()
@@ -1001,6 +1002,7 @@ function Boat:advance(speed, dt)
 	local pos = from + dir * (speed * dt)
 	local half = self.halfHull or 16
 	local limit = self.raftRad + half + 1
+	if self.warning then limit = math.max(limit, self:passOffset() - 5) end
 	pos = outside(pos, self.lastCtr, limit, -self.heading)
 	for _, island in ipairs(self.islands or {}) do
 		local center = flat(island.center)

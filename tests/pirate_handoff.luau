@@ -47,7 +47,9 @@ local function noop() end
 local boat = { crew = {}, spec = { drop = 3 }, raid = {} }
 local world = { GetServerTimeNow = os.clock }
 local Pirate = { hideAim = noop, reveal = noop, die = function() error("смерть осталась у катера") end }
+local rules = table.clone(require("../src/ServerScriptService/RaidRules"))
 local env = {
+	RaidRules = rules,
 	_G = api, Vector3 = r.Vector3, CFrame = r.CFrame, active = {}, activeBoats = { boat },
 	Pirate = Pirate, Workspace = world, task = { defer = noop }, dbg = noop,
 	typeof = function(v) return if type(v) == "table" and v.Humanoid then "Instance" else typeof(v) end,
@@ -71,6 +73,9 @@ for _, landed in { false, true } do
 	boat.crew = { post }
 	local tracked
 	boat.raid.onBoarder = function(m) assert(boat.crew[1] == post) tracked = m end
+	rules.BOARDING = false
+	assert(not api.PirateBoatOverboard(guard) and not tracked and boat.crew[1] == post)
+	rules.BOARDING = true
 	assert(api.PirateBoatOverboard(guard) and not api.PirateBoatOverboard(guard))
 	assert(tracked == guard and #boat.crew == 0 and guard.Parent == world)
 	if landed then

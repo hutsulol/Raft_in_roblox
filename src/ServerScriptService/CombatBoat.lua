@@ -112,6 +112,11 @@ function Combat.turn(t, dt, point)
 		and math.abs(t.yaw-yaw) < .01 and math.abs(t.pitch-pitch) < .01
 end
 
+-- Когда катер один, первая очередь показывает угрозу настилу. Затем каждая четвёртая.
+function Combat.targetsRaft(p, profile)
+	return (p.volley or 0) % 4 == (profile.firstOnRaft and 0 or 3)
+end
+
 -- Ствол должен удерживать ту же цель всю подготовку, включая знак над головой.
 function Combat.trigger(p, fire, now, id, raft, profile)
 	if p.lock ~= id then
@@ -150,7 +155,7 @@ function Combat.repair(b, dt)
 end
 
 function Combat.launch(b, center)
-	if not b.raid or b.phase ~= "ESCORT" or not b.folder.Parent or b:aliveCrew() == 0 then return nil end
+	if not b.raid or not b.raid.onBoarder or b.phase ~= "ESCORT" or not b.folder.Parent or b:aliveCrew() == 0 then return nil end
 	local d = b.originCF:PointToObjectSpace(center)
 	if not b.raftRad or d.Magnitude > b:passOffset() + 18 then return false end
 	b.boardingUntil = b.age + 1.4

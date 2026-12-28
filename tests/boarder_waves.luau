@@ -4,6 +4,9 @@ local function loadFile(name, env)
 	return luau.load(fs.readFile("src/"..name..".lua"), {environment=env, debugName=name})()
 end
 local brain = loadFile("ServerScriptService/BoarderBrain", {Vector3=r.Vector3})
+-- Весь прежний набор проверяет возвращаемый режим с высадкой.
+local rules = table.clone(require("../src/ServerScriptService/RaidRules"))
+rules.BOARDING = true
 local flight = loadFile("ReplicatedStorage/HarpoonFlight", {Vector3=r.Vector3})
 local function simulate(night, n, interrupt, secret, raid, cleared, deploy)
 	local lighting, day, attrs = {ClockTime=10}, {Value=night}, {}
@@ -89,7 +92,7 @@ local function simulate(night, n, interrupt, secret, raid, cleared, deploy)
 		Vector3=r.Vector3, Instance=r.Instance, Color3=r.Color3, Enum=r.Enum,
 		task={spawn=spawn,wait=coroutine.yield}, Random={new=function() return rng end},
 		game={GetService=function(_,k) return services[k] end}, _G=globals,
-		script={Parent={WaitForChild=function() return brain end}}, require=function(m) return m end,
+		script={Parent={WaitForChild=function(_,key) return key == "RaidRules" and rules or brain end}}, require=function(m) return m end,
 		print=function() end, warn=function(msg) assert(msg:find("mock"),msg) end,
 	})
 	if secret then assert(globals.SetSecretWave("frost")) end
