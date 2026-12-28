@@ -16,6 +16,7 @@
 local Lighting          = game:GetService("Lighting")
 local Players           = game:GetService("Players")
 local Brain             = require(script.Parent:WaitForChild("BoarderBrain"))
+local RaidRules         = require(script.Parent:WaitForChild("RaidRules"))
 local Workspace         = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -31,9 +32,8 @@ local DIRECTIONS = {
 
 -- hpMult относится к пловцам и резервному патрулю, crewHP — к каждому морпеху.
 -- ⚠️ ЗОМБИ-ПОЖИРАТЕЛЕЙ В НОЧАХ БОЛЬШЕ НЕТ (решение владельца, 2026-12-25): нападают
--- только боевые катера и пираты. Парусные корабли из обычных ночей тоже ушли.
--- Корпус имеет фиксированную прочность. На первой волне часть здоровья пловцов
--- передана катеру, между очередями длинная пауза.
+-- только катера. Парусные корабли из обычных ночей тоже ушли.
+-- Уровни катеров общие. Параметры боя ниже — для режима с абордажем.
 local WAVES = {
 	[1] = { boats = 1, levels = {1}, pirates = 2, hpMult = 1, crewHP = 20, reserveHP = 160, rounds = 3, pause = 12, damage = 1,
 		squad = { crewHP = 20, rounds = 4, pause = 2, damage = 5 } },
@@ -44,7 +44,7 @@ local WAVES = {
 }
 local RAID_DMG_PER_NIGHT = 0.04 -- урон катеров по плоту растёт на 4% за каждую ночь осады
 
--- До осады только учебный абордаж без тумана. Ночь 5 играет первую строку таблицы.
+-- До осады только учебная ночь без тумана. Ночь 5 играет первую строку таблицы.
 local SIEGE_FROM_DAY = 5
 
 -- ⚠️ СЕКРЕТНАЯ ВОЛНА (тест): код 67 в поле дня кнопки «Начать ночь» — ночь пятого
@@ -66,12 +66,19 @@ local function waveFor(nightNumber)
 		secretWave = nil
 		return w
 	end
-	if nightNumber == 3 then return { tutorial = true, pirates = 1, hpMult = 1 } end
+	if nightNumber == 3 then
+		if not RaidRules.BOARDING then return RaidRules.warning end
+		return { tutorial = true, pirates = 1, hpMult = 1 }
+	end
 	if nightNumber < SIEGE_FROM_DAY then return nil end
 	return WAVES[nightNumber - SIEGE_FROM_DAY + 1]
 end
 
-local function raidPlan(wave, count, mult)
+local function raidPlan(wave, count, mult, night, living)
+	if not RaidRules.BOARDING then
+		if wave.tutorial or not wave.boats then return 0, 1, wave end
+		return 0, 1, RaidRules.profile(night - SIEGE_FROM_DAY + 1, living)
+	end
 	if not wave.reserveHP then return count, mult, wave end
 	-- В первый раз прыгают ровно двое. За третьего в кооперативе стреляет турель.
 	local profile = count > wave.pirates and wave.squad or wave
@@ -188,8 +195,9 @@ local function spawnWave(nightNumber)
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if hum and Brain.living(hum.Health, char:GetAttribute("RescueState")) then living += 1 end
 	end
-	local count, pirateHp = Brain.wave(wave.pirates or 0, hp, living, wave.tutorial)
-	local passengers, passengerHp, profile = raidPlan(wave, count, pirateHp)
+	local count, pirateHp = 0, 1
+	if RaidRules.BOARDING then count, pirateHp = Brain.wave(wave.pirates or 0, hp, living, wave.tutorial) end
+	local passengers, passengerHp, profile = raidPlan(wave, count, pirateHp, nightNumber, living)
 	print(("[WaveDebug] night %d wave, storm side dir=%s hpMult=%.2f"):format(nightNumber, tostring(dir), hp))
 
 	-- эта ночь ещё не зачищена: сбрасываем список на СВОИХ врагов (остатки прошлых
@@ -230,11 +238,13 @@ local function spawnWave(nightNumber)
 			ships[rng:NextInteger(1, #ships)]:SetAttribute("CrateNight", nightNumber)
 		end
 		local dmg = 1 + RAID_DMG_PER_NIGHT * math.max(0, nightNumber - SIEGE_FROM_DAY)
+		local ammo = not RaidRules.BOARDING and wave.boats and rng:NextNumber() < .5
 		for i = 1, (wave.boats or 0) do
 			if enemies ~= waveEnemies or isDay() then return end
 			if _G.SpawnRaidBoat then
 				-- Первый вышедший несёт ящик. Метка нужна до первого попадания.
-				local boat, why, launch = _G.SpawnRaidBoat(dir, hp, dmg, trackWaveEnemy, wave.levels[i], profile, boats == 0)
+				local boat, why, launch = _G.SpawnRaidBoat(dir, hp, dmg, RaidRules.BOARDING and trackWaveEnemy or nil,
+					wave.levels[i], profile, boats == 0, ammo and boats == 0)
 				if typeof(boat) == "Instance" then
 					boats += 1
 					if launch then table.insert(launches, launch) end
@@ -246,6 +256,7 @@ local function spawnWave(nightNumber)
 			end
 			if i < wave.boats then task.wait(SPAWN_GAP) end
 		end
+		if not RaidRules.BOARDING then return end
 		if #launches > 0 then count, pirateHp = passengers, passengerHp end
 		-- Носитель известен до появления в мире: первого пловца могут убить сразу.
 		local carrier = count > 0 and _G.SpawnAmmoCase and rng:NextNumber() < 0.5 and rng:NextInteger(1, count)
@@ -304,7 +315,7 @@ end
 
 -- the storm cloud is up from FOG_AT of the day, through the whole night, until the next dawn
 -- ⚠️ ДО ПЯТОГО ДНЯ ТУМАНА НЕТ ВООБЩЕ.
--- Он телеграфирует волну, а волны до этого дня не будет — поднятая стена без
+-- Он предупреждает об осаде. Для учебного прохода поднятая стена без
 -- атаки только пугала бы впустую. Ночь 5 наступает в конце пятого дня, и туман
 -- поднимается в тот же день, за 40% до заката: игрок видит, что идёт первая.
 local function stormUp()

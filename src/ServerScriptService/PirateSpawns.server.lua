@@ -20,6 +20,9 @@
 -- player raft, and keeps Humanoid.JumpPower at 0 so they don't try
 -- to jump off the edge.
 
+-- У этого плота свой таймер, независимый от WaveDirector.
+if not require(script.Parent:WaitForChild("RaidRules")).BOARDING then return end
+
 local rs                = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local RunService        = game:GetService("RunService")

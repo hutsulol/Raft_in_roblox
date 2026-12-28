@@ -56,6 +56,9 @@ end
 Players.PlayerAdded:Connect(watchPlayer)
 for _, player in Players:GetPlayers() do watchPlayer(player) end
 
+-- Защита после возрождения нужна и стрелкам катеров. Ниже только десант.
+if not require(script.Parent:WaitForChild("RaidRules")).BOARDING then return end
+
 _G.DismissSwimmingPirates = function()
 	dawn += 1
 	for model in active do model:SetAttribute("Retreat", true) end
@@ -966,7 +969,7 @@ local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier, launch)
 	return pirate -- WaveDirector tracks wave participants until they're all dead
 end
 
-local SPAWN_ENABLED = false -- TEMP: swimming pirates OFF (set true to re-enable)
+local SPAWN_ENABLED = false -- Старый автономный таймер. Даже при абордаже спавном управляет WaveDirector.
 task.spawn(function()
 	while true do
 		task.wait(SPAWN_INTERVAL)
