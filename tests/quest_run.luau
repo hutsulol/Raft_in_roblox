@@ -18,6 +18,8 @@ local function server(db)
 	env.os.date = os.date
 	env.require = function(k)
 		if k == "QuestRun" then return require("../src/ServerScriptService/Quests/QuestRun") end
+		if k == "QuestRewards" then return require("../src/ServerScriptService/Quests/QuestRewards") end
+		if k == "QuestDirector" then return require("../src/ServerScriptService/Quests/QuestDirector") end
 		return modules[k] or k
 	end
 	e._G.GetInventoryCapacity = function() return 30 end

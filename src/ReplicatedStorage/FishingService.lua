@@ -286,7 +286,9 @@ function Service.start(spot,options)
   end
   local tip=rodHeld:FindFirstChild("RodTipAuthored") or Instance.new("Attachment")
   local tipWorld=point(.6,5.3300682,-7.592633)
-  if rod.Name~="raft_fishing_rod" then
+  local authored=rod:GetAttribute("RodTip")   -- кончик в осях стержня: у новой станции катушка расширяет габарит
+  if typeof(authored)=="Vector3" then tipWorld=rod.CFrame*authored
+  elseif rod.Name~="raft_fishing_rod" then
    -- новый стержень: кончик — угол его габарита, дальний от хвата
    local best=-1
    for _,sx in ipairs({-.5,.5}) do for _,sy in ipairs({-.5,.5}) do for _,sz in ipairs({-.5,.5}) do
@@ -454,6 +456,7 @@ function Service.start(spot,options)
          if worked then player:SetAttribute("PirateFraction",acc-whole) end
          if worked and type(result)=="number" then
           paid=true; fill(0); spot:SetAttribute("SoldFish",(spot:GetAttribute("SoldFish") or 0)+1)
+          if _G.OnQuestEvent then pcall(_G.OnQuestEvent,player,"sold:Fish",1) end
           spot:SetAttribute("LastFishWeightKg",weightKg); spot:SetAttribute("LastFish",fishDef.id)
           -- попап держится над ящиком улова (деталь едет вместе с плотом)
           event:FireAllClients(part(spot,"raft_fishing_catch_1"),point(-3,1.5,2.8),price,weightKg,fishDef.id)

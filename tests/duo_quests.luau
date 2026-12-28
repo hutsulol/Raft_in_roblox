@@ -27,7 +27,7 @@ local function noop() end
 local env = {
 	_G = globals, Players = players, states = states, pendingFisher = pending, leaving = {},
 	initialized = { [a] = true, [b] = true }, playRadio = noop,
-	markDirty = noop, schedulePush = noop, openNextInChain = noop,
+	markDirty = noop, schedulePush = noop, openNextInChain = noop, fixReward = noop,
 	CHAIN_AFTER_REWARD = {}, RESUME_AFTER = {}, RESUME_THOUGHT = {},
 	st = stage, LOG = "", save = noop, day = function() return 2 end,
 	pickResident = function() return "fisherman" end, residentClaimed = {},

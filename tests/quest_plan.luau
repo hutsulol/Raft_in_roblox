@@ -50,7 +50,7 @@ local function changed(self, key)
 	self.signals[key] = self.signals[key] or signal()
 	return self.signals[key]
 end
-local world = { signals = {}, GetAttribute = child, GetAttributeChangedSignal = changed }
+local world = { signals = {}, FindFirstChild = child, GetChildren = function() return {} end, GetAttribute = child, GetAttributeChangedSignal = changed }
 local function flag(key, value)
 	world[key] = value
 	changed(world, key).fire()
@@ -106,10 +106,15 @@ g.AddResourceToInventory = function(p, name, count)
 	p.items[name] = (p.items[name] or 0) + count
 	return count, 0
 end
+g.AddPirate = function(p, n)
+	p.Pirate = (p.Pirate or 0) + n
+	return p.Pirate
+end
 luau.load(fs.readFile(base .. "QuestState.server.lua"), { environment = {
 	_G = g, game = game, workspace = world, print = noop,
 	script = { Parent = { WaitForChild = child, QuestPlan = plan, PlanRadio = radio,
-		QuestRun = require("../src/ServerScriptService/Quests/QuestRun") } },
+		QuestRun = require("../src/ServerScriptService/Quests/QuestRun"),
+		QuestRewards = require("../src/ServerScriptService/Quests/QuestRewards"), QuestDirector = require("../src/ServerScriptService/Quests/QuestDirector") } },
 	require = function(m) return m end,
 	task = {
 		spawn = function(fn, ...) coroutine.wrap(fn)(...) end,
@@ -155,6 +160,22 @@ local function spear(p)
 	credit(p, "crafted:Harpoon")
 	credit(p, "kill:ThrownHarpoonPirate")
 end
+--[[ Награду считает QuestRewards (сами числа — в tests/quest_rewards). Здесь
+     проверяем обещание: выплачено ровно то, что стояло на карточке, и один раз. ]]
+local function owned(p)
+	local all = clone(p.items)
+	all.Coins = p.Pirate
+	return all
+end
+local function pays(p, id, act)
+	local parts, before = p.visible[id].reward.parts, owned(p)
+	assert(#parts > 0, "Без награды " .. id)
+	act()
+	local after = owned(p)
+	for _, part in ipairs(parts) do before[part.name] = (before[part.name] or 0) + part.count end
+	for name, n in pairs(after) do assert(before[name] == n, ("%s: %s %s вместо %s"):format(id, name, n, tostring(before[name]))) end
+	for name in pairs(before) do assert(after[name], id .. ": не выдано " .. name) end
+end
 
 local a, b = join(1), join(2)
 assert(a.tracked == "onboarding_logs" and a.visible[first])
@@ -166,25 +187,26 @@ assert(a.tracked == first and a.visible.onboarding_raft)
 credit(a, "hook:landed", 6)
 assert(b.visible[first].objectives[1].progress == 0)
 leave(a)
-a = join(1, true, 14)
+a = join(1, true, 3)
 assert(a.tracked == first and not a.visible.onboarding_logs)
 assert(a.visible[first].objectives[1].progress == 6)
 credit(a, "press:cycle")
 credit(a, "hook:landed", 4)
-assert(a.visible[first].rewardPending and not a.items.Plank)
+assert(a.visible[first].rewardPending and not next(a.items))
 leave(a)
 a = join(1, true, 30, true)
-assert(a.visible[first].rewardPending and not a.items.Plank)
+assert(a.visible[first].rewardPending and not next(a.items))
 a.free = 0
 a.RaftSaveApplied = true
 changed(a, "RaftSaveApplied").fire()
 flush()
 act(a, "claimReward", first)
-assert(a.visible[first].rewardPending and not a.items.Plank)
+assert(a.visible[first].rewardPending and not next(a.items))
 a.free = 15
 act(a, "claimReward", first)
 act(a, "claimReward", first)
-assert(a.items.Plank == 15 and not a.visible[first] and not a.visible[second])
+-- За крюк и пресс — две клетки плота: 4 бревна и 4 пластика, ровно один раз.
+assert(a.items.Log == 4 and a.items.Plastic == 4 and not a.visible[first] and not a.visible[second])
 flag("PlanStationReady", true)
 assert(not a.visible[second])
 day(2)
@@ -223,25 +245,26 @@ saves.Player_3 = { permanentlyCompleted = { onboarding_logs = true, story_farm_b
 local c = join(3, true)
 assert(not next(c.items) and c.visible[first] and not c.visible[third])
 assert(c.visible.onboarding_raft.objectives[1].progress == 1 and g.GetQuestState(c).permanentlyCompleted.story_farm_build)
-hook(c)
-assert(c.visible[third] and not c.visible[second] and c.items.Plank == 15)
-spear(c)
+pays(c, first, function() hook(c) end)
+assert(c.visible[third] and not c.visible[second])
+pays(c, third, function() spear(c) end)
 assert(c.visible.outpost_clear.objectives[1].progress == 1)
 act(c, "getState")
 assert(c.visible.outpost_clear.objectives[1].progress == 1)
 world.PlanOutpostKills = 2
-credit(b, "killed:OutpostPirate")
+pays(b, "outpost_clear", function() credit(b, "killed:OutpostPirate") end)
 assert(a.tracked == "onboarding_raft" and b.visible.outpost_burn and c.visible.outpost_burn)
 world.PlanOutpostBurns = 12
-credit(c, "burned:VirusCrop", 12)
+-- Общий шаг закрывает c, а a и b получают каждый своё обещанное.
+pays(a, "outpost_burn", function()
+	pays(b, "outpost_burn", function() credit(c, "burned:VirusCrop", 12) end)
+end)
 flag("PlanOutpostCleared", true)
-assert(a.items.Log == 6 and a.items.Plastic == 6 and b.items.Log == 6 and b.items.Plastic == 6)
 local late = join(4)
-hook(late)
-spear(late)
+pays(late, first, function() hook(late) end)
+pays(late, third, function() spear(late) end)
 assert(not late.visible.outpost_clear and not late.visible.outpost_burn)
 assert(g.GetQuestState(late).permanentlyCompleted.outpost_burn)
-assert(late.items.Plank == 15 and not late.items.Log and not late.items.Plastic)
 leave(late)
 late = join(4, false)
 assert(not late.visible[first] and not next(late.items))
@@ -256,14 +279,13 @@ saves.Player_5 = { permanentlyCompleted = {outpost_clear = true},
 	active = {outpost_burn = { progress = {7} }} }
 local saved = join(5, true)
 assert(not saved.visible.outpost_burn)
-hook(saved)
+pays(saved, first, function() hook(saved) end)
 assert(saved.visible[third] and not saved.visible[second])
 saved.Backpack = { GetChildren = function() return {{Name = "Harpoon", IsA = function() return true end}} end }
 act(saved, "getState")
 assert(saved.visible[third].objectives[1].progress == 1)
-credit(saved, "kill:ThrownHarpoonPirate")
+pays(saved, third, function() credit(saved, "kill:ThrownHarpoonPirate") end)
 assert(saved.visible.outpost_burn.objectives[1].progress == 7)
-assert(not saved.items.Log and not saved.items.Plastic)
 
 -- Проверяем источники событий, включая отказы сервера и разные типы целей.
 local function source(path, firstLine, after, name, env)
@@ -565,13 +587,17 @@ local function play30(size)
 				assert(g.GetQuestState(p).radioReply == options[i].planReply)
 			end
 			convoySchedule()
+			local before = {}
+			for i, p in ipairs(team) do p.free, before[i] = 0, owned(p) end
 			robBoat(team[size])
-			for _, p in ipairs(team) do
-				assert(p.visible[id].rewardPending and p.items.Log == 6)
+			for i, p in ipairs(team) do
+				assert(p.visible[id].rewardPending and (p.items.Log or 0) == (before[i].Log or 0))
 				p.free = 60
-				act(p, "claimReward", id)
-				act(p, "claimReward", id)
-				assert(p.items.Log == 66)
+				pays(p, id, function()
+					act(p, "claimReward", id)
+					act(p, "claimReward", id)
+				end)
+				assert(p.items.Log >= (before[i].Log or 0) + 30)
 			end
 		elseif n == 14 then
 			flag("PlanIronTiles", 3)
@@ -609,23 +635,29 @@ play30(2)
 
 -- При входе на готовый плот не выдаём оплату за сделанное до открытия.
 local guest = join(45)
-hook(guest)
-spear(guest)
-assert(not guest.items.Log and g.GetQuestState(guest).permanentlyCompleted.plan_plantation)
+pays(guest, first, function() hook(guest) end)
+pays(guest, third, function() spear(guest) end)
+assert(g.GetQuestState(guest).permanentlyCompleted.plan_plantation)
 resetWorld()
 day(30)
 local solo = join(60)
 hook(solo)
 flag("PlanStationReady", false)
 spear(solo)
+local had = owned(solo)
+local function unpaid()
+	for name, n in pairs(owned(solo)) do if had[name] ~= n then return false end end
+	return true
+end
 flag("PlanOutpostMissing", true)
 assert(solo.visible.plan_convoy)
 flag("PlanConvoyMissing", true)
-assert(solo.visible.plan_iron and not solo.items.Log)
-flag("PlanIronTiles", 5)
+assert(solo.visible.plan_iron and unpaid())
+pays(solo, "plan_iron", function() flag("PlanIronTiles", 5) end)
 assert(solo.visible.plan_plantation)
+had = owned(solo)
 flag("PlanPlantationMissing", true)
-assert(not solo.visible.plan_plantation and not solo.items.Log)
+assert(not solo.visible.plan_plantation and unpaid())
 print("PASS: 30 дней соло и вдвоём, пропуски, рейс, разные плиты, поле, эфир и обе развязки")
 
 -- Куплены обе постройки, но отслеживание снято и часть событий уже прошла.
@@ -652,10 +684,11 @@ p = join(70, true)
 assert(p.visible[farm] and p.visible[hall] and not p.tracked)
 assert(p.visible[farm].objectives[1].progress == 1 and p.visible[farm].objectives[2].progress == 1)
 act(p, "getState")
-assert(not p.items.Compost)
+assert(not next(p.items))
 build("Raft_farm_block")
-credit(p, "built:FarmBlock")
-assert(p.items.Compost == 6 and not p.visible[farm])
+local ahead = p.visible[hall].reward.parts
+pays(p, farm, function() credit(p, "built:FarmBlock") end)
+assert(not p.visible[farm])
 leave(p)
 build("IslandHall")
 stage.stage = "done"
@@ -664,9 +697,16 @@ assert(not next(p.items))
 p.RaftSaveApplied = true
 changed(p, "RaftSaveApplied").fire()
 flush()
-assert(p.items.Log == 8 and not p.items.Compost)
+-- Выплачено обещанное до выхода и ни штукой больше.
+local function exact()
+	local n = 0
+	for name in pairs(p.items) do n += 1 end
+	for _, part in ipairs(ahead) do if p.items[part.name] ~= part.count then return false end end
+	return n == #ahead
+end
+assert(exact())
 credit(p, "built:IslandHall")
-assert(not g.TrackQuest(p, hall) and p.items.Log == 8)
+assert(not g.TrackQuest(p, hall) and exact())
 leave(p)
 p = join(70, true)
 assert(not next(p.items) and not p.visible[farm] and not p.visible[hall])
@@ -686,6 +726,7 @@ source("PoisonCoveStory", "local missionStart =", "if RunService:IsStudio()", "m
 local id = "poisoncove_pirate"
 local early, late = join(71), join(72)
 start.fire(early)
+local gift = early.visible[id].reward.parts[1]
 pirate.PirateState = "Dead"
 credit(early, "kill:CovePirate")
 assert(not late.visible[id])
@@ -696,14 +737,15 @@ late = join(72, true)
 assert(late.PoisonCoveMissionActive and late.visible[id].objectives[1].progress == 1)
 captive.Freed = true
 credit(early, "freed:CoveCaptive")
-assert(early.items.Log == 4 and late.items.Log == 4)
+assert(early.items[gift.name] == gift.count and late.items[gift.name] == gift.count)
 local last = join(73)
 last.QuestRewardHalf_poisoncove_pirate = true
 start.fire(last)
-assert(last.items.Log == 2 and last.PoisonCoveMissionActive == false)
+local halved = math.max(1, gift.count // 2)
+assert(last.items[gift.name] == halved and last.PoisonCoveMissionActive == false)
 start.fire(last)
 act(last, "getState")
-assert(last.items.Log == 2 and not last.visible[id])
+assert(last.items[gift.name] == halved and not last.visible[id])
 leave(last)
 last = join(73, true)
 start.fire(last)

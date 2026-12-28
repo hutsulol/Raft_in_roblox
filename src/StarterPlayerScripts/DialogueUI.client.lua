@@ -496,11 +496,13 @@ local function findNpc(modelName)
 	if typeof(modelName) == "Instance" and modelName:IsA("Model") and modelName:IsDescendantOf(Workspace) then
 		npc = modelName
 	elseif type(modelName) == "string" then
-		npc = Workspace
-		for part in string.gmatch(modelName, "[^/]+") do
+		-- «@RS/…» — модель из ReplicatedStorage: в мире её может ещё не быть
+		local stored = string.sub(modelName, 1, 4) == "@RS/"
+		npc = stored and ReplicatedStorage or Workspace
+		for part in string.gmatch(stored and string.sub(modelName, 5) or modelName, "[^/]+") do
 			npc = npc and npc:FindFirstChild(part)
 		end
-		if npc == Workspace then npc = nil end
+		if npc == Workspace or npc == ReplicatedStorage then npc = nil end
 	end
 	local head = npc and npc:FindFirstChild("Head", true)
 	if not head or not head:IsA("BasePart") then return nil end
@@ -749,6 +751,7 @@ local advance   -- forward declaration
 local claimPending
 local choices, choice = {}, 1
 local dialogueQueue = {}   -- ключи, которые ждут, пока закроется текущий диалог
+local sceneOn = false      -- идёт сцена: чужие реплики ждут её конца
 local claimedKeys = {}   -- [ключ] = true: награду из этого диалога уже забрали — повтор не играем
 
 local claimPill = require(ReplicatedStorage:WaitForChild("ClaimRewardPill")).new(plate, function() return uiScale.Scale end)
@@ -835,6 +838,7 @@ local function closeDialogue()
 	column.Visible = false
 	current, currentKey, lineIndex = nil, nil, 0
 	-- следующий из очереди — после закрытия, а не поверх
+	if sceneOn then return end
 	local nextKey = table.remove(dialogueQueue, 1)
 	if nextKey then task.defer(startDialogue, nextKey) end
 end
@@ -958,11 +962,11 @@ end
      реплика доходила до середины и стартовала заново. Теперь тот же ключ, пока
      он на экране, игнорируем, а другой ставим в очередь — он начнётся, когда
      игрок дочитает текущий. ]]
-function startDialogue(key)
+function startDialogue(key, fromScene)
 	local dialogue = Defs.dialogues[key]
 	if not dialogue or not dialogue.lines[1] then return end
 	if claimedKeys[key] then return end   -- запоздалый повтор сцены с уже забранной наградой
-	if current then
+	if current or (sceneOn and not fromScene) then
 		if key ~= currentKey and not table.find(dialogueQueue, key) then
 			table.insert(dialogueQueue, key)
 		end
@@ -1011,6 +1015,24 @@ end)
 -- с клиента: мысли игрока после катсцен и прочие локальные реплики без наград —
 -- серверу о них знать незачем (см. WaveTelegraph: туман)
 _G.StartLocalDialogue = startDialogue
+-- Сцена забирает окно реплик: мысли игрока («хочу пить») не лезут поверх её героя
+-- и договариваются после. drop — реплики, которые после сцены уже не нужны.
+_G.DialogueScene = function(on, drop)
+	if on and not sceneOn and current and not claimPending then
+		local back = currentKey
+		sceneOn = true
+		closeDialogue()
+		table.insert(dialogueQueue, 1, back)
+	end
+	sceneOn = on == true
+	for i = #dialogueQueue, 1, -1 do
+		if drop and table.find(drop, dialogueQueue[i]) then table.remove(dialogueQueue, i) end
+	end
+	if not sceneOn and not current then
+		local nextKey = table.remove(dialogueQueue, 1)
+		if nextKey then task.defer(startDialogue, nextKey) end
+	end
+end
 -- какой диалог сейчас на экране (nil — окно закрыто): торговец открывает лавку,
 -- только когда игрок дочитал его речь (MerchantYachtClient)
 -- второе значение — номер реплики: сцена с чемоданом меняет по нему жест

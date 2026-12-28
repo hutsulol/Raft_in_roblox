@@ -152,6 +152,7 @@ local function bind(island, slot, count, box, joints, y)
 		end
 		island:SetAttribute("SearchedFurniture",Loot.mark(island:GetAttribute("SearchedFurniture"),id))
 		prompt:Destroy()
+		if _G.OnQuestEvent then pcall(_G.OnQuestEvent,player,"searched:Furniture",1) end
 		reveal(box,joints,item,def,y)
 		if _G.PirateIslandShot then _G.PirateIslandShot(box.Position,18) end
 		if item=="Empty" then notify(player,def.label,"Здесь пусто.")

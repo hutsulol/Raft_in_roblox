@@ -1,12 +1,7 @@
 -- QuestCatalog.server.lua
--- Static, read-only catalog of every quest in the game. Built up
--- across C1 → C5 (this file) and read by QuestState.server.lua
--- (lands in C6). Published on _G.QuestCatalog so the rest of the
+-- Static, read-only catalog of every quest in the game. Read by
+-- QuestState.server.lua. Published on _G.QuestCatalog so the rest of the
 -- server can iterate it without re-requiring a module.
---
--- C1 (this commit): empty scaffold + shape comment. The actual quest
--- entries land in C2 (story #1), C3 (story #2), C4 (4 dailies), and
--- C5 (4 timed challenges).
 --
 -- Quest entry shape (every entry must conform):
 --   {
@@ -29,10 +24,13 @@
 
 local catalog = {}
 
--- ═══ БЕТА-ТЕСТ: в игре ТОЛЬКО онбординг-квест ═══
--- Сюжет, ежедневные и испытания временно не регистрируются (блок if ниже).
--- Для возврата всего каталога поставь false.
-local BETA_ONLY_ONBOARDING = true
+-- ═══ НАГРАДЫ ═══
+-- Сколько и чего заплатить, решает QuestRewards в момент выдачи: смотрит, чего
+-- игроку не хватает на следующий шаг. В записи квеста лишь поправки к расчёту:
+--   skip  = {Garden = true}  — шаг, который этот же квест и просит сделать;
+--   share = 0.5              — задание крупнее обычного;
+--   extra = {{"Beet", 2}}    — без чего следующий квест невыполним.
+-- ⚠️ reward ОСТАЁТСЯ ТОЛЬКО ДЛЯ СТАРЫХ СЕЙВОВ: им платим то, что обещали тогда.
 
 -- C2 onward writes into `catalog` via the helpers below. Doing it
 -- through helpers (instead of inline table construction) gives us a
@@ -64,7 +62,8 @@ addQuest({
 	id    = "onboarding_logs",
 	kind  = "story",
 	title = "Первое дерево",
-	body  = "Выловите 3 бревна из океана.",
+	body  = "Плот держится на честном слове. Вылови крюком три бревна.",
+	share = 1,
 	icon  = "rbxassetid://121862782555497",
 	objectives = {
 		{ eventType = "resource:Log", goal = 3, label = "Собери брёвна" },
@@ -87,7 +86,9 @@ addQuest({
 	id    = "onboarding_raft",
 	kind  = "story",
 	title = "Расширение плота",
-	body  = "На плоту стало тесно. Собери молоток и пристрой новую клетку пола.",
+	body  = "Тесно даже одному. Молоток в руки — и плот станет больше.",
+	skip  = { Hammer = true, Tiles = true },
+	extra = { { "Beet", 2 } },
 	icon  = "rbxassetid://86264127232874",   -- иконка молотка из крафта
 	objectives = {
 		{ eventType = "crafted:Hammer",   goal = 1, label = "Скрафти молоток" },
@@ -111,7 +112,9 @@ addQuest({
 	id    = "onboarding_beet",
 	kind  = "story",
 	title = "Свой огород",
-	body  = "Свёклу можно не есть, а посадить. Вылови из океана компост, скрафти грядку (4 дерева и 3 компоста), поставь её и посади свёклу. Дождись, пока она вырастет, и собери урожай.",
+	body  = "Свёклу можно съесть сейчас, а можно посадить и есть каждый день.",
+	skip  = { Garden = true },
+	waitAfter = 1,   -- посажено: пока растёт, трекер показывает другое дело
 	icon  = "rbxassetid://80108091374305",
 	objectives = {
 		-- Метка КОРОТКАЯ: она едет на HUD-трекер, а там строка обрезается многоточием
@@ -132,7 +135,8 @@ addQuest({
 	id    = "storage_box",
 	kind  = "story",
 	title = "Место для вещей",
-	body  = "В рюкзаке нет места. Скрафти малый контейнер (вкладка «Разное», 6 дерева), поставь его на плот и переложи в него лишнее.",
+	body  = "Рюкзак трещит по швам. Ящик на плоту сбережёт лишнее.",
+	skip  = { Box = true },
 	icon  = "rbxassetid://86632287242518",   -- иконка малого контейнера из крафта
 	objectives = {
 		{ eventType = "crafted:SmallContainer", goal = 1, label = "Скрафти малый контейнер" },
@@ -160,7 +164,8 @@ addQuest({
 	id    = "onboarding_purifier",
 	kind  = "story",
 	title = "Пресная вода",
-	body  = "Скрафти кружку и очиститель, залей морскую воду — и пусти её в дело.",
+	body  = "Вокруг океан, а пить нечего. Очиститель сделает воду чистой.",
+	skip  = { Water = true },
 	icon  = "rbxassetid://90221080738714",
 	-- ПОСЛЕДНЯЯ ЦЕЛЬ — ГЛОТОК, а не заливка. Смысл цепочки в том, чтобы утолить
 	-- жажду, а между заливкой очистителя и глотком ещё два действия: дождаться
@@ -207,7 +212,8 @@ addQuest({
 	id    = "onboarding_bed",
 	kind  = "story",
 	title = "Ночлег",
-	body  = "На голых досках ночь не пережить. Собери лежанку: 5 брёвен и 3 листвы.",
+	body  = "На голых досках ночь не пережить. Собери лежанку.",
+	skip  = { Bed = true },
 	icon  = "rbxassetid://97461315404202",   -- иконка лежанки из инвентаря
 	objectives = {
 		{ eventType = "crafted:Bed", goal = 1, label = "Скрафти лежанку" },
@@ -225,15 +231,13 @@ addQuest({
 -- Поднимается на второй день, на 30% дня (StartIsleStory.server.lua): катсцена,
 -- мысль «земля!», и сразу первый квест. Дальше звенья открывает CHAIN.
 --
--- ⚠️ ЭТИ ТРИ ЖИВУТ ВЫШЕ BETA_ONLY_ONBOARDING НАМЕРЕННО.
--- Всё, что ниже флага, в бете не регистрируется вовсе — а сцена с островом идёт
--- сразу за онбордингом и должна работать именно в бете.
 -- Первая миссия ядовитого острова. Выдаётся после разговора по рации (PoisonCoveStory).
 addQuest({
 	id    = "poisoncove_pirate",
 	kind  = "story",
 	title = "Без шума",
-	body  = "Голос в рации просит помочь пленному. Убери пирата и останься незамеченным. Если пират заметит тебя — награда уменьшится вдвое.",
+	body  = "Голос в рации просит спасти пленного. Заметят тебя — награда вдвое меньше.",
+	share = 0.5,
 	icon  = "rbxassetid://96691360298069",
 	objectives = {
 		{ eventType = "kill:CovePirate", goal = 1, label = "Тихо убери пирата", shared = true },
@@ -248,7 +252,7 @@ addQuest({
 	id    = "startisle_scout",
 	kind  = "story",
 	title = "Земля по курсу",
-	body  = "На горизонте показался остров. Дойди до него и сойди на берег.",
+	body  = "На горизонте остров. Первая суша за всё время.",
 	icon  = "rbxassetid://96691360298069",   -- листва: зелень = суша
 	objectives = {
 		-- шлёт StartIsleStory.server.lua, когда игрок реально стоит НА острове
@@ -266,7 +270,7 @@ addQuest({
 	id    = "startisle_cow",
 	kind  = "story",
 	title = "Дикая корова",
-	body  = "На острове пасётся корова. Добудь её и подбери мясо с туши.",
+	body  = "На лугу пасётся корова. Это ужин на всю команду.",
 	icon  = "rbxassetid://140237721809215",   -- сырое мясо из инвентаря
 	-- ⚠️ ДВЕ ЦЕЛИ: УБИТЬ И ПОДОБРАТЬ.
 	-- С одной только смертью квест закрывался в момент удара, и следом играла
@@ -288,7 +292,7 @@ addQuest({
 	id    = "startisle_meat",
 	kind  = "story",
 	title = "Мясо на углях",
-	body  = "Сырое мясо есть нельзя. Собери мангал, разожги его бревном и пожарь кусок.",
+	body  = "Сырое есть нельзя. Мангал, бревно в огонь — и готово.",
 	icon  = "rbxassetid://110578314998395",   -- жареное мясо
 	objectives = {
 		-- шлёт GrillSystem.server.lua в момент, когда игрок СНИМАЕТ готовое
@@ -309,7 +313,7 @@ addQuest({
 	id    = "startisle_paddle",
 	kind  = "story",
 	title = "Чем грести",
-	body  = "Плот сам от берега не отойдёт. Собери весло — им плот можно править и разгонять.",
+	body  = "Плот сам от берега не отойдёт. С веслом им можно править.",
 	icon  = "rbxassetid://93358108538106",   -- иконка весла из крафта
 	objectives = {
 		-- общий хук крафта: crafted:<имя рецепта> шлёт InventoryCrafting
@@ -327,15 +331,13 @@ addQuest({
 -- CHAIN, а последнее выдаёт сам повстанец при встрече — до разговора его не
 -- существует.
 --
--- Сюжет аванпоста доступен в бете.
--- Всё, что ниже флага, в бете не регистрируется вовсе, а сцена аванпоста идёт
--- сразу за стартовым островом и должна работать именно в бете.
 addQuest({
 	id    = "outpost_clear",
 	kind  = "story",
 	title = "Зачистить остров",
-	body  = "Остров держат пираты: стрелок на левой вышке и охранник на правой. Перебей обоих.",
-	icon  = "rbxassetid://92926554091794",   -- мачете
+	body  = "На вышках двое пиратов. Без них остров снова свободен.",
+	share = 0.5,
+	icon  = "rbxassetid://133241956272699",   -- револьвер
 	objectives = {
 		-- шлёт OutpostIsleStory.server.lua по смерти каждого из гарнизона: свой
 		-- счётчик, а не общий pirate:kill, иначе квест закрыли бы пираты с катера
@@ -351,7 +353,8 @@ addQuest({
 	id    = "outpost_burn",
 	kind  = "story",
 	title = "Выжечь заразу",
-	body  = "Собери огнемёт из двух брёвен, трёх куч мусора и пластиковой канистры. Подожги заражённые грядки, и огонь перекинется на соседние кусты.",
+	body  = "Красная зараза душит поле. Собери огнемёт: огонь сам пойдёт по кустам.",
+	share = 0.5,
 	icon  = "rbxassetid://131695611244502",   -- факел
 	objectives = {
 		-- ⚠️ ЦЕЛЬ МЕНЬШЕ, ЧЕМ КУСТОВ НА ПОЛЕ (их двадцать), И ЭТО НАМЕРЕННО.
@@ -370,7 +373,8 @@ addQuest({
 	id    = "outpost_islands",
 	kind  = "story",
 	title = "Освободить архипелаг",
-	body  = "Повстанцы вернутся на острова, если их освободить. Зачисти ещё три — тогда откроются мастерские островов и лодки между ними.",
+	body  = "Повстанцы вернутся домой, если прогнать пиратов ещё с трёх островов.",
+	share = 0.6,
 	icon  = "rbxassetid://96691360298069",   -- листва: зелень = суша
 	objectives = {
 		-- шлёт OutpostIsleStory.server.lua, когда IslandClearSystem объявляет
@@ -408,8 +412,8 @@ addQuest({
 	id    = "story_fishing_place",
 	kind  = "story",
 	title = "Подарок торговца",
-	body  = "Торговец подарил рыбацкое место. Поставь его на клетку пола у края плота — впереди нужна вода.",
-	icon  = "rbxassetid://97461315404202",
+	body  = "Торговец подарил рыбацкое место. Поставь его на край, лицом к воде.",
+	icon  = "rbxassetid://79355503342560", model = "Raft_fishing_spot",
 	objectives = {
 		{ eventType = "placed:FishingSpot", goal = 1, label = "Поставь рыбацкое место", shared = true },
 	},
@@ -423,8 +427,8 @@ addQuest({
 	id    = "story_assign_fisher",
 	kind  = "story",
 	title = "Первый житель",
-	body  = "Открой «Команду», выбери жителя и поставь его работать на рыбацкое место.",
-	icon  = "rbxassetid://97461315404202",
+	body  = "На плоту новый человек, и он умеет ловить рыбу. Дай ему работу.",
+	icon  = "rbxassetid://79355503342560",
 	objectives = {
 		{ eventType = "assigned:Fisher", goal = 1, label = "Назначь жителя рыбаком", shared = true },
 	},
@@ -438,8 +442,9 @@ addQuest({
 	id    = "story_farm_build",
 	kind  = "story",
 	title = "Своя ферма",
-	body  = "Поставь два участка фермы (2×2 клетки пола), а вплотную к ним — домик фермера.",
-	icon  = "rbxassetid://97461315404202",
+	body  = "Два участка рядом, вплотную к ним домик. И на плоту будут овцы.",
+	skip  = { Farm = true },
+	icon  = "rbxassetid://78760258555926", model = "Raft_farmer_hut",
 	objectives = {
 		{ eventType = "built:FarmBlock", goal = 2, label = "Поставь участки фермы", shared = true },
 		{ eventType = "built:FarmerHut", goal = 1, label = "Поставь домик фермера", shared = true },
@@ -454,8 +459,8 @@ addQuest({
 	id    = "story_tavern_build",
 	kind  = "story",
 	title = "Таверна",
-	body  = "Поставь таверну на 2×2 клетки пола. Её мастера будут собирать новых жителей.",
-	icon  = "rbxassetid://97461315404202",
+	body  = "Сюда придут новые жители. Нужно место две на две клетки.",
+	icon  = "rbxassetid://116178347748793", model = "IslandHall",
 	objectives = {
 		{ eventType = "built:IslandHall", goal = 1, label = "Поставь таверну", shared = true },
 	},
@@ -470,8 +475,8 @@ addQuest({
 local plan = {
 	{
 		id = "plan_hook_press", title = "Крюк и пресс",
-		body = "Вылови крюком 10 предметов. Выбери сырьё в рюкзаке и загрузи его в пресс.",
-		icon = "rbxassetid://121862782555497",
+		body = "Лови хлам крюком, а лишнее пресс на корме превратит в монеты.",
+		icon = "rbxassetid://121862782555497", share = 1,
 		objectives = {
 			{ eventType = "hook:landed", goal = 10, label = "Поймай крюком" },
 			{ eventType = "press:cycle", goal = 1, label = "Запусти пресс" },
@@ -480,7 +485,7 @@ local plan = {
 	},
 	{
 		id = "plan_station", title = "Остановить отраву",
-		body = "Перекрой клапан на ядовитой станции. Можно также взорвать станцию выстрелами.",
+		body = "Станция травит море. Перекрой клапан — и вода очистится.", share = 0.5,
 		icon = "rbxassetid://96691360298069",
 		objectives = {
 			{ eventType = "disabled:PoisonStation", goal = 1, label = "Перекрой клапан", shared = true },
@@ -488,8 +493,8 @@ local plan = {
 	},
 	{
 		id = "plan_harpoon", title = "Первый бросок",
-		body = "Сделай острогу. Зажми и отпусти удар, чтобы убить пирата броском. Целься в пирата на острове или катере. На третью ночь катер пройдёт вдалеке.",
-		icon = "rbxassetid://92926554091794",
+		body = "Пора дать отпор. Зажми удар, отпусти — острога летит в пирата на острове или катере.",
+		icon = "", model = "Harpoon", skip = { Harpoon = true }, share = 0.5,
 		objectives = {
 			{ eventType = "crafted:Harpoon", goal = 1, label = "Сделай острогу" },
 			{ eventType = "kill:ThrownHarpoonPirate", goal = 1, label = "Убей пирата броском" },
@@ -531,7 +536,8 @@ local plan = {
 	},
 	{
 		id = "plan_convoy", title = "Грузовой рейс",
-		body = "Дождись грузового катера с охраной. Обыщи любой груз, пока охрана не видит. При тревоге дождись отбоя или следующего рейса.",
+		body = "Грузовой катер везёт ящики пиратам. Обыщи груз, пока охрана не смотрит.",
+		extra = { { "Log", 30 } }, share = 0.5,
 		icon = "rbxassetid://116178347748793",
 		objectives = { { eventType = "looted:Convoy", goal = 1, label = "Обыщи груз на катере", shared = true } },
 		reward = { kind = "resource", name = "Log", count = 60, icon = "rbxassetid://116178347748793" },
@@ -550,13 +556,13 @@ local plan = {
 	},
 	{
 		id = "plan_iron", title = "Железная палуба",
-		body = "В режиме стройки укрепи пять разных плит нижней палубы. Уже обшитые плиты тоже считаются.",
+		body = "Дерево держит пулю плохо. Обшей железом пять плит нижней палубы.", share = 0.5,
 		icon = "rbxassetid://96450657403376",
 		objectives = { { eventType = "reinforced:RaftFloor", goal = 5, label = "Обшей железом плиты", shared = true, live = true } },
 	},
 	{
 		id = "plan_plantation", title = "Плантация",
-		body = "На острове с террасами подожги поле заразы наверху. Дожги огнемётом все уцелевшие кусты.",
+		body = "На террасах растёт зараза. Сожги поле до последнего куста.", share = 0.5,
 		icon = "rbxassetid://131695611244502",
 		objectives = { { eventType = "burned:Plantation", goal = 1, label = "Выжги поле на террасах", shared = true } },
 	},
@@ -663,210 +669,79 @@ for day, row in ipairs(plan) do
 	end
 end
 
-if not BETA_ONLY_ONBOARDING then
+-- ═══ ДЕЛО ПЛОТА: одно короткое дело в день, с четвёртого дня ═══════════
+-- Заполняет дни, на которые в плане нет истории. Каждое дело платит за
+-- следующее улучшение; накопили на него — приходит order_up_* с просьбой это
+-- улучшение сделать. Какое дело сегодня — QuestDirector, выдача — syncOrder в
+-- QuestState. Они повторяются, поэтому permanent здесь нет намеренно.
+-- Все цели общие: плот один, дело одно на команду.
+-- ⚠️ НИ ОДНОГО ДЕЛА ПРО АБОРДАЖ: ночью приходят только катера, на палубу они
+-- не лезут.
+for _, row in ipairs({
+	{
+		id = "order_hook", title = "Улов плота", icon = "rbxassetid://121862782555497",
+		body = "Волна несёт добро мимо. Не дай ему уплыть.",
+		objectives = { { eventType = "hook:landed", goal = 8, label = "Поймай крюком", shared = true } },
+	},
+	{
+		id = "order_fish", title = "Рыба на продажу", icon = "rbxassetid://79355503342560",
+		body = "Рыбак обещал полный ящик. Накорми его и дай работать.",
+		objectives = { { eventType = "sold:Fish", goal = 5, label = "Рыбак продаёт рыбу", shared = true } },
+	},
+	{
+		id = "order_deck", title = "Палуба шире", icon = "rbxassetid://86264127232874",
+		body = "Команде тесно. Пристрой место под новые постройки.",
+		objectives = { { eventType = "built:RaftFloor", goal = 3, label = "Пристрой клетки плота", shared = true } },
+	},
+	{
+		id = "order_boat", title = "Катер на дно", icon = "rbxassetid://133241956272699", share = 0.5,
+		body = "Пиратский катер кружит рядом. Пробей ему корпус первым.",
+		objectives = { { eventType = "sunk:PirateBoat", goal = 1, label = "Потопи катер пиратов", shared = true } },
+	},
+	{
+		id = "order_press", title = "Хлам в монеты", icon = "rbxassetid://93617165412571",
+		body = "Лишнее сырьё гниёт в рюкзаке. Пресс на корме берёт всё.",
+		objectives = { { eventType = "press:cycle", goal = 4, label = "Запусти пресс", shared = true } },
+	},
+	{
+		id = "order_search", title = "Чужие шкафы", icon = "rbxassetid://86632287242518",
+		body = "Хозяева бежали с острова в спешке. Посмотри, что осталось.",
+		objectives = { { eventType = "searched:Furniture", goal = 3, label = "Обыщи мебель на острове", shared = true } },
+	},
+}) do
+	row.kind, row.gated, row.order, row.prefer = "story", true, true, "coins"
+	addQuest(row)
+end
+for name, text in pairs({
+	Raft_fishing_spot = { "Улов побольше", "Монет хватает. С новым местом рыба пойдёт дороже.", "Улучши рыбацкое место" },
+	Raft_farmer_hut   = { "Крепкая ферма", "Монет хватает. Фермер просит дом получше.", "Улучши домик фермера" },
+	IslandHall        = { "Таверна для всех", "Монет хватает. Новые жители придут быстрее.", "Улучши таверну" },
+}) do
+	addQuest({
+		id = "order_up_" .. name, kind = "story", gated = true, upgrade = name, only = "Deck", share = 0.6,
+		title = text[1], body = text[2], icon = "rbxassetid://86264127232874",
+		model = name,
+		objectives = { { eventType = "upgraded:" .. name, goal = 1, label = text[3], shared = true } },
+	})
+end
 
--- ─── Story quest #1 — Lost in the Woods (C2) ───────────────────────
--- Early-game story arc: the player chops the path open, scavenges
--- the trash for raft mats, and crafts their first workbench. Three
--- objectives matching the user's reference design. Reward is a
--- single Woodcutter's Chest. Permanent so it never re-rolls.
-addQuest({
-	id    = "lostInTheWoods",
-	kind  = "story",
-	title = "Lost in the Woods",
-	body  = "The path is blocked. Clear the way and find your way forward.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "resource:Log",       goal = 10, label = "Chop down trees" },
-		{ eventType = "resource:Plastic",   goal = 15, label = "Collect pieces of trash" },
-		{ eventType = "crafted:WorkBench",  goal = 1,  label = "Build a workbench" },
-	},
-	reward    = {
-		kind  = "item",
-		name  = "WoodcutterChest",
-		label = "Woodcutter's Chest",
-		icon  = "rbxassetid://82337855669175",
-		count = 1,
-		rare  = true, -- ЭПИЧЕСКАЯ награда: в меню квестов слот светится фиолетовым (QuestMenu)
-	},
-	permanent = true,
-})
-
--- ─── Story quest #2 — Stranded Survivor (C3, placeholder) ──────────
--- Second story arc, focused on raft expansion + survival mechanics.
--- Final reward + balance numbers are provisional; the user can fine-
--- tune after testing. Same permanent contract as story #1 — never
--- re-rolls, never duplicates.
-addQuest({
-	id    = "strandedSurvivor",
-	kind  = "story",
-	title = "Stranded Survivor",
-	body  = "The sea won't feed itself. Build out the raft and stockpile.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "crafted:WorkBench",  goal = 1,  label = "Craft a workbench" },
-		{ eventType = "crafted:WallPanel",  goal = 4,  label = "Build wall panels" },
-		{ eventType = "resource:Log",       goal = 50, label = "Stockpile logs" },
-	},
-	reward    = {
-		kind  = "item",
-		name  = "SurvivorChest",
-		label = "Survivor's Chest",
-		icon  = "rbxassetid://82337855669175",
-		count = 1,
-		rare  = true, -- ЭПИЧЕСКАЯ награда: в меню квестов слот светится фиолетовым (QuestMenu)
-	},
-	permanent = true,
-})
-
--- ─── Daily quest pool (C4) ──────────────────────────────────────────
--- 6 candidates; the daily-roll logic in C7 will randomly pick 4 each
--- day from this pool, filtered against the player's permanentlyCompleted
--- set so already-crafted single-use objectives (workbench) don't
--- re-appear.
---
--- Single-objective quests by design — multi-step quests live in the
--- story arc instead. Numbers are tuned for ~5–10 minutes of casual
--- play each, so a player who logs in once a day can plausibly clear
--- all 4 in one session.
-addQuest({
-	id    = "daily_logs",
-	kind  = "daily",
-	title = "Fallen Branches",
-	body  = "Chop down 10 logs.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "resource:Log", goal = 10, label = "Chop logs" },
-	},
-	reward = { kind = "resource", name = "Log", count = 10 },
-})
-
-addQuest({
-	id    = "daily_plastic",
-	kind  = "daily",
-	title = "Plastic Patrol",
-	body  = "Fish 8 plastic canisters out of the sea.",
-	icon  = "rbxassetid://82407088576684",
-	objectives = {
-		{ eventType = "resource:Plastic", goal = 8, label = "Collect plastic" },
-	},
-	reward = { kind = "resource", name = "Plastic", count = 8 },
-})
-
-addQuest({
-	id    = "daily_leaves",
-	kind  = "daily",
-	title = "Green Harvest",
-	body  = "Gather 12 bunches of leaves.",
-	icon  = "rbxassetid://137638372265731",
-	objectives = {
-		{ eventType = "resource:Leaves", goal = 12, label = "Gather leaves" },
-	},
-	reward = { kind = "resource", name = "Leaves", count = 6 },
-})
-
-addQuest({
-	id    = "daily_stones",
-	kind  = "daily",
-	title = "Stone Cold",
-	body  = "Mine 6 stones from floating rocks.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "resource:Stone", goal = 6, label = "Mine stones" },
-	},
-	-- rare = true — ДЕМО эпического свечения в меню квестов (влияет только на вид слота).
-	-- Убери флаг или перенеси на нужный квест, когда проверишь.
-	reward = { kind = "resource", name = "Stone", count = 6, rare = true },
-})
-
-addQuest({
-	id    = "daily_craft_workbench",
-	kind  = "daily",
-	title = "First Workshop",
-	body  = "Craft your very first workbench.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "crafted:WorkBench", goal = 1, label = "Craft workbench" },
-	},
-	reward = { kind = "resource", name = "Log", count = 15 },
-	-- Single-use: once a player has crafted a workbench, this quest
-	-- is filtered out of every future daily roll. Other crafting-
-	-- gate dailies follow the same pattern.
-	permanent = true,
-})
-
-addQuest({
-	id    = "daily_plant_berries",
-	kind  = "daily",
-	title = "Sunny Garden",
-	body  = "Plant 5 berry bushes.",
-	icon  = "rbxassetid://98928050466796",
-	objectives = {
-		{ eventType = "planted:BerryBush", goal = 5, label = "Plant berry bushes" },
-	},
-	reward = { kind = "resource", name = "Leaves", count = 10 },
-})
-
--- ─── Timed challenges (C5) ──────────────────────────────────────────
--- Player presses "Start" on the card, which kicks off a timer; the
--- challenge auto-shows in the upper-right tracker (Phase H) and the
--- card flips to a live countdown. If the goal isn't hit before the
--- timer expires the quest disappears with no reward and the player
--- has to wait for the next day's pool. Phase F drives the timer +
--- expiry server-side; this catalog just declares durations + goals.
-addQuest({
-	id    = "challenge_logs_30s",
-	kind  = "challenge",
-	title = "Speed Chopper",
-	body  = "Chop 10 logs before time runs out.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "resource:Log", goal = 10, label = "Chop logs" },
-	},
-	reward      = { kind = "resource", name = "Log", count = 25 },
-	durationSec = 30,
-})
-
-addQuest({
-	id    = "challenge_pirate_kills_30s",
-	kind  = "challenge",
-	title = "Quick Draw",
-	body  = "Defeat 3 hostile pirates before time runs out.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "pirate:kill", goal = 3, label = "Defeat hostile pirates" },
-	},
-	reward      = { kind = "resource", name = "Plastic", count = 15 },
-	durationSec = 30,
-})
-
-addQuest({
-	id    = "challenge_stones_45s",
-	kind  = "challenge",
-	title = "Quarry Sprint",
-	body  = "Mine 5 stones in 45 seconds.",
-	icon  = "rbxassetid://121862782555497",
-	objectives = {
-		{ eventType = "resource:Stone", goal = 5, label = "Mine stones" },
-	},
-	reward      = { kind = "resource", name = "Stone", count = 12 },
-	durationSec = 45,
-})
-
-addQuest({
-	id    = "challenge_plastic_60s",
-	kind  = "challenge",
-	title = "Reef Cleanup",
-	body  = "Fish 8 plastic canisters in 60 seconds.",
-	icon  = "rbxassetid://82407088576684",
-	objectives = {
-		{ eventType = "resource:Plastic", goal = 8, label = "Collect plastic" },
-	},
-	reward      = { kind = "resource", name = "Plastic", count = 20 },
-	durationSec = 60,
-})
-
-end -- BETA_ONLY_ONBOARDING
+--[[ ⚠️ СНЯТЫЕ КВЕСТЫ: В ИГРЕ ИХ НЕТ, НО СТАРЫЕ СЕЙВЫ О НИХ ПОМНЯТ.
+     «Наруби десять брёвен», «три пирата за 30 секунд» и две английские истории
+     про верстак и стены выброшены: ни верстака, ни рубки на воде в игре больше
+     нет. Отметка «пройдено» в сейве остаётся как есть, начатое молчит, а
+     незабранную награду платим отсюда. Сундуков-наград тоже нет — вместо них
+     материалы. ]]
+local function old(name, count)
+	return { reward = { kind = "resource", name = name, count = count } }
+end
+local retired = {
+	lostInTheWoods = old("Log", 10), strandedSurvivor = old("Log", 10),
+	daily_logs = old("Log", 10), daily_plastic = old("Plastic", 8), daily_leaves = old("Leaves", 6),
+	daily_stones = old("Stone", 6), daily_craft_workbench = old("Log", 15), daily_plant_berries = old("Leaves", 10),
+	challenge_logs_30s = old("Log", 25), challenge_pirate_kills_30s = old("Plastic", 15),
+	challenge_stones_45s = old("Stone", 12), challenge_plastic_60s = old("Plastic", 20),
+}
+for id, row in pairs(retired) do row.id = id end
 
 -- ─── Filtered views (helper queries used by QuestState in C6+) ───────
 -- Returned tables are fresh copies so callers can mutate freely.
@@ -883,6 +758,7 @@ end
 
 _G.QuestCatalog = {
 	plan       = plan,
+	retired    = retired,
 	get        = function(id) return catalog[id] end,
 	all        = function() return catalog end,
 	getByKind  = getByKind,

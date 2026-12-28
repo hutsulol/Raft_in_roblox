@@ -206,6 +206,8 @@ check("12. Ожидающая награда", function()
 	local state = {pendingRewards = {[id] = true}, historyLog = {}}
 	e.states, e.archivedQuests, e.CHAIN_AFTER_REWARD = {[p] = state}, {}, {}
 	e.markDirty, e.saveState = function() end, function() end
+	e.Rewards = require("../src/ServerScriptService/Quests/QuestRewards")
+	e.event = {FireClient = function() end}
 	local q = "Quests/QuestState"
 	Mock.run(e, Mock.section("Quests/QuestCatalog"))
 	local claim = Mock.run(e, Mock.section(q, "local function rewardFor", "local SCENE_QUESTS")
