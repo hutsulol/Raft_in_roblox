@@ -75,6 +75,33 @@ DialogueDefs.dialogues = {
 		},
 	},
 
+	-- ═══ НОВОЕ НАЧАЛО (EarlyStart): освобождённый с ядовитого острова ═══
+	CaptiveFollows = {
+		npcName = "Освобождённый",
+		npcModel = "@RS/MarineModels/Captive",
+		lines = {
+			{ who = "npc", text = "Ты меня спас… Возвращайся на плот. Я возьму чемодан и догоню!" },
+		},
+	},
+	CaptiveThanks = {
+		npcName = "Освобождённый",
+		npcModel = "@RS/MarineModels/Captive",
+		lines = {
+			{ who = "npc", text = "Спасибо тебе! Я уже не верил, что выберусь с того острова." },
+			{ who = "npc", text = "До пиратов я был рыбаком. Помогу тебе с едой, это моя благодарность." },
+			{ who = "npc", text = "Все снасти со мной, в чемодане. Покажи только, где мне встать." },
+		},
+	},
+	CaptiveEscaped = {
+		npcName = "Беглец",
+		npcModel = "@RS/MarineModels/Captive",
+		lines = {
+			{ who = "npc", text = "Не стреляй! Я сбежал от пиратов и плыл всю ночь." },
+			{ who = "npc", text = "До плена я был рыбаком. Пусти на плот, и еда у нас будет каждый день." },
+			{ who = "npc", text = "Все снасти со мной, в чемодане. Покажи только, где мне встать." },
+		},
+	},
+
 	-- ═══ СЮЖЕТ ТОРГОВЦА (MerchantStory.server): подарок → ферма → таверна ═══
 	MerchantFishingGift = {
 		npcName = "Торговец",

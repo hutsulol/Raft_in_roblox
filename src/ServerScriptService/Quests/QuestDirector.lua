@@ -15,7 +15,7 @@ local RANK = {
 	onboarding_logs = 1,
 	poisoncove_pirate = 2, startisle_scout = 2, startisle_cow = 2, startisle_meat = 2, startisle_paddle = 3,
 	outpost_clear = 2, outpost_burn = 2,
-	onboarding_raft = 4, onboarding_purifier = 5, plan_hook_press = 6, onboarding_beet = 7,
+	early_first_building = 3, onboarding_raft = 4, onboarding_purifier = 5, plan_hook_press = 6, onboarding_beet = 7,
 	story_fishing_place = 8, story_assign_fisher = 8, story_farm_build = 9, story_tavern_build = 9,
 	plan_station = 10, plan_harpoon = 10,
 	onboarding_bed = 11, storage_box = 12,

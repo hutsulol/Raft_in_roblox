@@ -173,6 +173,10 @@ local function bind(island)
 		local hit = Workspace:Raycast(Vector3.new(pos.X, root.Position.Y + 12, pos.Z), Vector3.new(0, -40, 0), env)
 		return hit and hit.Position.Y or nil
 	end
+	-- чемодан, с которым пленный потом придёт на плот (EarlyStart)
+	if require(ReplicatedStorage:WaitForChild("EarlyStart")).ENABLED then
+		require(ReplicatedStorage:WaitForChild("CaptiveSuitcase")).placeNear(island, cm, groundAt)
+	end
 
 	-- ПОВОРОТ. Пока пират ходит сам, его не крутим через CFrame (это и давало рывки
 	-- и «телепорты»): лицом к цели его плавно разворачивает AlignOrientation.
@@ -767,7 +771,9 @@ remote.OnServerEvent:Connect(function(player, action)
 		task.delay(FREE_TIME, function()
 			if not cm.Parent then return end
 			cm:SetAttribute("Freed", true)
+			Workspace:SetAttribute("CoveCaptiveFreedBy", player.UserId)
 			Workspace:SetAttribute("CoveCaptiveFreed", true)
+			if typeof(_G.StartDialogue) == "function" then pcall(_G.StartDialogue, player, "CaptiveFollows") end
 			credit("freed:CoveCaptive")
 			for _, p in ipairs(missionPlayers()) do p:SetAttribute("PoisonCoveMissionActive", false) end
 			print(("[Ядовитый остров] %s освободил пленного"):format(player.Name))

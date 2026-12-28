@@ -85,6 +85,7 @@ local function tick(now, seconds)
 end
 env.script = { Parent = { WaitForChild = child, QuestPlan = require("../src/ServerScriptService/Quests/QuestPlan") } }
 rs.HammerTabs = require("../src/ReplicatedStorage/HammerTabs")
+rs.EarlyStart = require("../src/ReplicatedStorage/EarlyStart")
 rs.SurvivorDefs = { CATALOG = { fisherman = {} } }
 rs.AssetFind = {}
 rs.DialogueDefs = require("../src/ReplicatedStorage/DialogueDefs")
