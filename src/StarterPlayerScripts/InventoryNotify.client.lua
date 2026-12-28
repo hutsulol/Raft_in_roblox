@@ -92,6 +92,16 @@ container.Position = UDim2.new(1, -16, 1,
 container.Size = UDim2.fromOffset(340, 420)
 container.BackgroundTransparency = 1
 container.Parent = hud
+if Hud.topLayout and (game:GetService("UserInputService").TouchEnabled or Hud.isPhone()) then
+	hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local function place()
+		local view = hud.AbsoluteSize
+		local b = Hud.topLayout.bottom(view.X, view.Y)
+		container.Position = UDim2.new(1, -144, 1, -b.clearance - 8)
+	end
+	hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
+end
 
 -- ⚠️ НА ТЕЛЕФОНЕ КАРТОЧКИ «+дерево» СЖИМАЕМ ЦЕЛИКОМ.
 -- Ширина 340 подбиралась на мониторе: на телефоне это почти треть экрана, и стопка

@@ -572,8 +572,14 @@ end
      занимает место над хотбаром, и его высота меняется от длины реплики —
      тут без замера никак. Плашки опасности из лестницы убраны: они узкие,
      живут по центру и с кнопками якоря не пересекаются. ]]
+local topDock = require(ReplicatedStorage:WaitForChild("HudConfig")).HudTop and require(ReplicatedStorage:WaitForChild("HudDock"))
 local function ceilingY()
-	return topOf("DialogueGui", "Column")
+	local dialogue = topOf("DialogueGui", "Column")
+	if topDock then
+		local bar = topDock.hotbarTop()
+		if bar then return math.min(dialogue or math.huge, bar) - gui.AbsolutePosition.Y end
+	end
+	return dialogue
 end
 
 --[[ Масштаб — по общей формуле проекта (InventoryUI.computeUIScale, та же в
@@ -594,7 +600,7 @@ end
 RunService.RenderStepped:Connect(function()
 	if not gui.Enabled then return end
 
-	holderScale.Scale = fitScale()
+	holderScale.Scale = if topDock then math.max(45 / BTN_H, fitScale()) else fitScale()
 
 	local ceiling = ceilingY()
 	if ceiling then

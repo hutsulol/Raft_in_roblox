@@ -33,6 +33,18 @@ holder.ZIndex = 1
 -- AbsolutePosition у всех слоёв в одной системе отсчёта (даже при IgnoreGuiInset),
 -- поэтому сравниваем напрямую и двигаем полосу на разницу.
 task.spawn(function()
+	local top = require(ReplicatedStorage:WaitForChild("HudScale")).topLayout
+	if top then
+		sg.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		local function place()
+			local r = top.content(sg.AbsoluteSize.X).raft
+			holder.Size = UDim2.fromOffset(r.w, r.h)
+			holder.Position = UDim2.new(.5, 0, 0, r.y)
+		end
+		sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		place()
+		return
+	end
 	while holder.Parent do
 		local dc = playerGui:FindFirstChild("DayCounterUI")
 		local row = dc and dc.Enabled and dc:FindFirstChild("TimeRow")

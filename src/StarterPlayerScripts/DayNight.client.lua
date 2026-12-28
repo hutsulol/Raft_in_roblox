@@ -96,6 +96,31 @@ local timeLbl = new("TextButton", {
 	Size = UDim2.fromScale(1, 1), Text = "06:00",
 }, timeRow)
 
+do
+	local top = require(ReplicatedStorage:WaitForChild("HudScale")).topLayout
+	if top then
+		gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		root.AutomaticSize = Enum.AutomaticSize.None
+		root.AnchorPoint = Vector2.zero
+		timeRow.AnchorPoint = Vector2.zero
+		textLbl.AutomaticSize = Enum.AutomaticSize.None
+		textLbl.TextScaled = true
+		new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
+		local function place()
+			local layout = top.content(gui.AbsoluteSize.X)
+			local d, t = layout.day, layout.time
+			root.Position = UDim2.fromOffset(d.x, d.y)
+			root.Size = UDim2.fromOffset(d.w, d.h)
+			textLbl.Size = UDim2.fromOffset(d.w - 50, 40)
+			timeRow.Position = UDim2.fromOffset(t.x, t.y)
+			timeRow.Size = UDim2.fromOffset(t.w, t.h)
+			timeLbl.TextSize = if t.w < 120 then 21 else 26
+		end
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		place()
+	end
+end
+
 task.spawn(function()
 	local slider = require(script.Parent:WaitForChild("OceanTimeSlider"))
 	local remote = ReplicatedStorage:WaitForChild("OceanTimeControl")

@@ -143,13 +143,17 @@ function Layout.bind(root,playerGui,baseWidth,onLayout)
 		local phone=screen:GetAttribute("MobileQuestIntro")
 		if phone==nil then phone=Layout.isMobile() end
 		local x,y,width,factor=Layout.solve(area.X,area.Y,baseWidth,root.Size.Y.Offset,phone,obstacles,screen.Name=="QuestIntroduction")
+		if dock and dock.topLayout then
+			local t = dock.topLayout.content(area.X, phone).tracker
+			x,y,width,factor=t.x,t.y,baseWidth,t.scale
+		end
 		if phone and screen:GetAttribute("MobileQuestToast") then
 			local hotbarGui=playerGui:FindFirstChild("HotbarGui")
 			local bar=hotbarGui and hotbarGui:FindFirstChild("Hotbar")
 			local centerX,top=area.X/2,area.Y-80
 			if bar and bar.Visible and hotbarGui.Enabled then
 				local p,s=bar.AbsolutePosition-origin,bar.AbsoluteSize
-				centerX=p.X+s.X/2;top=p.Y
+				centerX=p.X+s.X/2;top=p.Y-(bar:GetAttribute("StatusHeight") or 0)
 			end
 			x=math.clamp(centerX-width*factor/2,0,math.max(0,area.X-width*factor))
 			y=math.max(0,top-root.Size.Y.Offset*factor-12)
