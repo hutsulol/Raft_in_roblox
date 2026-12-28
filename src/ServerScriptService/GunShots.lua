@@ -109,6 +109,10 @@ local function impactStatus(t,d,full,dir)
 	end
 end
 
+function Shots.boatStatus(model,d,dir)
+	impactStatus({key=model},d,true,dir)
+end
+
 function Shots.harpoon(model)
 	impactStatus({key=model}, Guns.byId.Ballista, true)
 end
@@ -253,7 +257,9 @@ function Shots.launch(model,d,player,from,dir,index,mult,full)
 	if d.effect~="ice" then
 		dir=(CFrame.lookAt(from,from+dir)*CFrame.Angles(math.rad(d.effect=="fan" and 7 or 0),math.rad(spread),0)).LookVector
 	end
-	local ignore={model.Parent}
+	-- Для корабельного ПВО источником служит сам катер. Его родитель — весь Workspace.
+	local platform=if d.effect=="aa" and model:GetAttribute("Friendly") then model else model.Parent
+	local ignore={platform}
 	for _,p in Players:GetPlayers() do if p.Character then table.insert(ignore,p.Character) end end
 	local params,overlap=RaycastParams.new(),OverlapParams.new()
 	params.FilterDescendantsInstances,overlap.FilterDescendantsInstances=ignore,ignore
@@ -261,7 +267,7 @@ function Shots.launch(model,d,player,from,dir,index,mult,full)
 	serial+=1
 	local q={id=serial,d=d,model=model,player=player,from=from,pos=from,dir=dir,age=0,show=show,
 		target=seek and seek.part,params=params,overlap=overlap,mult=mult,full=full,index=index,
-		level=model:GetAttribute("GunLevel") or 0,water=model.Parent.PrimaryPart.Position.Y}
+		level=model:GetAttribute("GunLevel") or 0,water=platform.PrimaryPart.Position.Y}
 	event:FireAllClients("shot",q.id,model,d.model,from,dir,index,q.target)
 	if d.effect=="ice" or d.effect=="chain" then instant(q) else table.insert(active,q) end
 end

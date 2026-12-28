@@ -4,24 +4,37 @@ local function flat(p)
 	return Vector3.new(p.X,0,p.Z)
 end
 
-function A.read(defs, owned, watch)
+function A.read(defs, owned, watch, guns)
 	local boats, order = {}, {}
 	for _, id in defs.order do
 		local item, d = owned[id], defs.byId[id]
+		local old
+		if not item then
+			for alias, spec in defs.legacy do
+				if spec[1]==id and owned[alias] then item,old=owned[alias],spec break end
+			end
+		end
 		if item then
 			if type(item) ~= "table" then item = {stars=item} end
 			local stars = tonumber(item.stars) or 1
 			local hp = tonumber(item.hp) or d.hull
 			if stars ~= stars then stars = 1 end
 			if hp ~= hp then hp = d.hull end
-			boats[id] = {stars=math.clamp(math.floor(stars),1,5), hp=math.clamp(hp,0,d.hull),
+			if old and tonumber(item.hp) then hp=hp*d.hull/old[3] end
+			local mounts={}
+			for i=1,d.mounts do
+				local key=defs.slots[i]
+				local gun=old and old[2] or (type(item.guns)=="table" and item.guns[key])
+				if gun and defs.fits(guns.byId[gun]) then mounts[key]=gun end
+			end
+			boats[id] = {guns=mounts, stars=math.clamp(math.floor(stars),1,5), hp=math.clamp(hp,0,d.hull),
 				sunk=tonumber(item.sunk)}
 		end
 	end
 	local function add(id)
 		if boats[id] and not table.find(order,id) then table.insert(order,id) end
 	end
-	if type(watch.order) == "table" then for _, id in watch.order do add(id) end end
+	if type(watch.order) == "table" then for _, id in watch.order do add(defs.legacy[id] and defs.legacy[id][1] or id) end end
 	for _, id in defs.order do add(id) end
 	return boats, {order=order, day=tonumber(watch.day), spent=tonumber(watch.spent) or 0}
 end
@@ -34,6 +47,8 @@ function A.request(defs, action, id, captain, near, driver, gunner)
 	if action=="Руль" or action=="Турель" then return near and defs.byId[id]~=nil end
 	if not captain or not near then return false end
 	if table.find(defs.commands,action) then return id==nil end
+	local slot=table.find(defs.slots,action)
+	if slot then return defs.byId[id]~=nil and slot<=defs.byId[id].mounts end
 	return (action=="Купить" or action=="Улучшить" or action=="Вывести") and defs.byId[id]~=nil
 end
 
@@ -61,9 +76,9 @@ function A.cap(total,stars,perStar)
 	return total*math.min(.35,.25*(1+(stars-1)*perStar))
 end
 
-function A.damage(watch, day, total, stars, perStar, interval, count)
+function A.damage(watch, day, total, stars, perStar, base)
 	if watch.day~=day then watch.day,watch.spent=day,0 end
-	local shot=total*.25*interval/36*(1+(stars-1)*perStar)/count
+	local shot=base*(1+(stars-1)*perStar)
 	return math.max(0,math.min(shot,A.cap(total,stars,perStar)-watch.spent))
 end
 
@@ -74,10 +89,10 @@ function A.target(id, pos, center, enemies, aim)
 		local toRaft=(center-e.pos).Magnitude
 		local rank=dist
 		if aim then rank=(aim-e.pos).Magnitude
-		elseif id=="Turtle" then rank=toRaft
-		elseif id=="Harpooner" then rank=dist*.12-e.speed+(e.slow and 80 or 0)
-		elseif id=="Chaika" then rank=dist*.18+e.hp*.25
-		elseif id=="Raskat" then rank=-e.hp+dist*.1
+		elseif id=="Patrol" then rank=toRaft
+		elseif id=="rope" then rank=dist*.12-e.speed+(e.slow and 80 or 0)
+		elseif id=="burst" or id=="storm" then rank=dist*.18+e.hp*.25
+		elseif id=="lob" then rank=-e.hp+dist*.1
 		else rank=toRaft*.65+dist*.35 end
 		if rank<score and (not aim or rank<=20) then best,score=e,rank end
 	end
@@ -112,6 +127,8 @@ function A.course(b,dt,center,front,radius,islands,nearby,night,enemy,command,re
 	local tangent=Vector3.new(-radial.Z,0,radial.X)
 	local goal,speed
 	local retreat=A.retreat(b.item,b.def)
+	-- Без оружия продолжаем обход. При аварии всё равно уходим от угрозы.
+	if not retreat and b.turrets and #b.turrets==0 then enemy=nil end
 	if driver and not retreat and offset.Magnitude < dist+175 then
 		b.heading=CFrame.Angles(0,-driver.X*dt*1.35,0):VectorToWorldSpace(b.heading)
 		speed=driver.Z*b.def.speed
@@ -133,10 +150,10 @@ function A.course(b,dt,center,front,radius,islands,nearby,night,enemy,command,re
 		elseif enemy and enemy.pos then
 			local threat=flat(enemy.pos-center)
 			local delta=flat(pos-enemy.pos)
-			if b.id=="Turtle" and threat.Magnitude>1 then
+			if b.id=="Patrol" and threat.Magnitude>1 then
 				goal=center+threat.Unit*(dist+3)
 			elseif delta.Magnitude>1 then
-				local range=b.def.distance*(command=="В атаку" and .78 or 1)
+				local range=(b.distance or 42)*(command=="В атаку" and .78 or 1)
 				local across=Vector3.new(-delta.Z,0,delta.X).Unit*b.side
 				goal=flat(enemy.pos)+delta.Unit*range+across*18
 			end
@@ -146,7 +163,7 @@ function A.course(b,dt,center,front,radius,islands,nearby,night,enemy,command,re
 		if A.segment(pos,goal,center,dist+1) and offset.Magnitude<dist+12 then
 			want=tangent*b.side+radial*.27
 		end
-		if enemy and b.id=="Turtle" and not retreat and want.Magnitude<1 then
+		if enemy and b.id=="Patrol" and not retreat and want.Magnitude<1 then
 			b:steer(flat(enemy.pos-pos),dt)
 		else
 			b:steer(want,dt)
