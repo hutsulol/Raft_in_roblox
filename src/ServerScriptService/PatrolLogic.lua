@@ -223,7 +223,8 @@ end
 -- довернуться на цель, но зона наблюдения от этого не должна ездить.
 function Pirate:postCF()
 	local origin = self.boat.originCF
-	local at = origin:PointToWorldSpace(self:standAt() + Vector3.new(0, 1.5, 0))
+	local pos = self.post.eyeHeight and self.localPos or self:standAt()
+	local at = origin:PointToWorldSpace(pos + Vector3.new(0, self.post.eyeHeight or 1.5, 0))
 	local look = origin:VectorToWorldSpace(self:faceAt())
 	return CFrame.lookAt(at, at + look)
 end
@@ -328,7 +329,7 @@ function Pirate:stepFire(dt)
 			and self.clip.length or SHOT_PERIOD
 	else
 		local pause = BURST_PAUSE_MIN + math.random() * (BURST_PAUSE_MAX - BURST_PAUSE_MIN)
-		local mult = self.coop and COOP_PAUSE[self.boat.spec.id] or 1
+		local mult = self.coop and (COOP_PAUSE[self.boat.spec.id] or self.boat.spec.coopPause) or 1
 		self.shotClock = pause * mult - AIM_TIME
 	end
 end
@@ -677,6 +678,16 @@ function Boat:steer(wantDir, dt)
 	wantDir = flat(wantDir)
 	if wantDir.Magnitude < 1e-3 then return end
 	wantDir = wantDir.Unit
+	for _, other in ipairs(self.neighbours or {}) do
+		local delta = flat(other.originCF.Position - self.originCF.Position)
+		local ahead = delta:Dot(wantDir)
+		local gap = self.halfHull + other.halfHull + 3
+		if ahead > 0 and ahead < gap + 18 and (delta-wantDir*ahead).Magnitude < gap then
+			local side = wantDir:Cross(delta).Y >= 0 and -1 or 1
+			wantDir = rotateY(delta.Unit, side * math.asin(math.min(1, gap/delta.Magnitude)))
+			self.driftDir = nil
+		end
+	end
 	-- обход островов применяется К ЛЮБОМУ курсу: и погоне, и эскорту, и уходу
 	if self.hullPos then
 		wantDir = avoidIslands(self.hullPos, wantDir, self.islands)
@@ -698,7 +709,7 @@ end
 -- проходим близко, но не впритирку: у большого плота свой габарит
 function Boat:passOffset()
 	local raftRad = self.raftRad
-	return math.max(PASS_OFFSET, raftRad + math.max(PASS_CLEAR, (self.halfHull or 16) + 7))
+	return math.max(self.spec.distance or PASS_OFFSET, raftRad + math.max(PASS_CLEAR, (self.halfHull or 16) + 7))
 end
 
 function Boat:aliveCrew()
@@ -724,12 +735,20 @@ function Boat:watch()
 			elseif p.post.name == "Stern" or p.post.name == "Cockpit" then self.helm = p end
 		end
 	end
-	if self.gunner and not aboard(self.gunner) then
+	if self.turret and self.gunner and not aboard(self.gunner) then
+		self.replaceAt = self.replaceAt or self.age + 6
+	end
+	if self.gunner and not aboard(self.gunner)
+		and (not self.turret or (not self.replaced and not self.retreating and self.age >= self.replaceAt)) then
 		local replacement
 		for _, p in ipairs(self.crew) do
 			if aboard(p) and (not replacement or p ~= self.helm) then replacement = p end
 		end
 		if replacement then
+			if self.turret then
+				self.replaced = true
+				replacement.target, replacement.changingPost = nil, true
+			end
 			replacement.post = self.gunner.post
 			replacement:cancelAim()
 			replacement.mirror, replacement.stood = false, true
@@ -796,7 +815,7 @@ function Boat:course(dt, center, front, raftRad, islands, hullPos)
 		self.phase = "DERELICT"
 		self.derelictAt = self.age
 		self.aggro = false
-		self.driftSpeed = topSpeed
+		self.driftSpeed = self.turret and self.currentSpeed or topSpeed
 		self:abandoned()
 	end
 	if self.phase ~= "DERELICT" and self.phase ~= "WRECK" and self.spec.hunts then
@@ -891,6 +910,10 @@ function Boat:course(dt, center, front, raftRad, islands, hullPos)
 		self.escortFor += dt
 		local off = self:passOffset()
 		local orbitSpeed = self.spec.orbit
+		if self.turret and dist > 1 then
+			-- После высадки или обхода не догоняем ушедшую за плот точку.
+			self.orbit = math.atan2(-toRaft.Z, -toRaft.X)
+		end
 		self.orbit += (orbitSpeed / math.max(off, 1)) * self.side * dt
 		local radial  = Vector3.new(math.cos(self.orbit), 0, math.sin(self.orbit))
 		local tangent = Vector3.new(-math.sin(self.orbit), 0, math.cos(self.orbit)) * self.side
@@ -905,8 +928,23 @@ function Boat:course(dt, center, front, raftRad, islands, hullPos)
 		local w = math.clamp(gap / 60, 0, 1)
 		local wantDir = (gap > 1) and (d.Unit * w + base * (1 - w)) or base
 		if wantDir.Magnitude < 0.05 then wantDir = base end
+		-- На траверзе ось турели впереди центра корпуса. При необходимости
+		-- доворачиваем нос, оставляя запас для движения цели по палубе.
+		self.driftDir = nil
+		if self.turret and self.turret.bearing then
+			local bearing = self.turret.bearing
+			if wantDir.Unit:Dot(bearing) < .14 then
+				self.driftDir = wantDir.Unit
+				local sign = bearing:Cross(wantDir).Y >= 0 and 1 or -1
+				wantDir = rotateY(bearing, sign * math.rad(81))
+			end
+		end
 		self:steer(wantDir, dt)
 		speed = math.clamp(cruise.Magnitude + gap * 0.4, 2, self.spec.chase)
+		if self.turret then
+			speed = math.min(speed, math.max(orbitSpeed, (dist-off)*.55 + orbitSpeed))
+		end
+		if self.boardingUntil and self.age < self.boardingUntil then speed = math.min(speed, 4) end
 
 	elseif self.phase == "APPROACH" then
 		-- Цель одна: дойти до плота. Курс пересчитывается каждый кадр, поэтому плот
@@ -952,7 +990,10 @@ end
 
 function Boat:advance(speed, dt)
 	local from = flat(self.originCF.Position)
-	local pos = from + self.heading * (speed * dt)
+	local dir = self.heading
+	-- Небольшой снос на циркуляции, пока нос доворачивает под огонь.
+	if self.phase == "ESCORT" and self.driftDir and dir:Dot(self.driftDir) > .94 then dir = self.driftDir end
+	local pos = from + dir * (speed * dt)
 	local half = self.halfHull or 16
 	local limit = self.raftRad + half + 1
 	pos = outside(pos, self.lastCtr, limit, -self.heading)
@@ -971,6 +1012,21 @@ function Boat:advance(speed, dt)
 				local tangent = rotateY(axis.Unit, math.pi / 2)
 				pos = self.lastCtr + axis.Unit*x + tangent*(tangent:Dot(pos-self.lastCtr) < 0 and -y or y)
 			end
+		end
+	end
+	for _, other in ipairs(self.neighbours or {}) do
+		local center = flat(other.originCF.Position)
+		local separation = half + other.halfHull + 2
+		if (pos-center).Magnitude < separation then
+			local away = outside(pos, center, separation, -self.heading)
+			if (away-self.lastCtr).Magnitude < limit then
+				away = outside(away, self.lastCtr, limit, -self.heading)
+			end
+			local clear = (away-center).Magnitude >= separation - .001
+			for _, isl in ipairs(self.islands or {}) do
+				if (away-flat(isl.center)).Magnitude < (isl.radius or 0)+half+2 then clear = false end
+			end
+			if clear then pos = away elseif (from-self.lastCtr).Magnitude >= limit then pos = from end
 		end
 	end
 	self.currentSpeed = (pos-from).Magnitude / dt

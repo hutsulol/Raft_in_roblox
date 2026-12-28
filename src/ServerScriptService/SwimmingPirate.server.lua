@@ -16,6 +16,7 @@ local CombatSounds      = require(ReplicatedStorage:WaitForChild("CombatSounds")
 
 local Brain = require(script.Parent:WaitForChild("BoarderBrain"))
 local Fire = require(script.Parent:WaitForChild("MarineFire"))
+local Combat = require(script.Parent:WaitForChild("CombatBoat"))
 local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 local TEMPLATE          = "Swimming_Hero"
@@ -41,7 +42,7 @@ local PIRATE_DROP       = 2      -- Pirate coins dropped on death
 -- На рассвете отзываем и пловцов, и бывших охранников. По одному состоянию
 -- на модель, в том числе после повторного захода из воды.
 local active, serial, dawn = {}, 0, 0
-local grace = setmetatable({}, { __mode = "k" })
+local grace = Fire.grace
 local function watchPlayer(player)
 	local function protect(char)
 		grace[char] = os.clock() + Brain.GRACE
@@ -75,12 +76,8 @@ local function floorAt(raft, params, pos, depth)
 	if not raft then return nil end
 	local hit = workspace:Raycast(pos, -Vector3.yAxis * depth, params)
 	if not hit then return nil end
-	local root = hit.Instance
-	while root.Parent and root.Parent ~= raft do root = root.Parent end
-	local name = root.Name:lower()
-	if name == "raft_part" or name == "net_part" or name == "raft_floor_upper" or root == raft.PrimaryPart then
-		return root, hit.Position
-	end
+	local root = Fire.deckPart(raft, hit.Instance)
+	if root then return root, hit.Position end
 	return nil
 end
 
@@ -403,7 +400,7 @@ end
 -- startOnDeck = его закинуло сразу на плот (горящий охранник удачно прыгнул).
 -- Тогда «вынырнуть», «доплыть» и «запрыгнуть» пропускаются целиком: иначе
 -- выныривание стащило бы его с палубы обратно под воду, а прыжок — за борт.
-local function runPirate(pirate, waterY, startOnDeck)
+local function runPirate(pirate, waterY, startOnDeck, launch)
 	local hum, hrp, tracks = setupPirate(pirate)
 	if not hum or not hrp then pirate:Destroy(); return end
 	local swimY = waterY + SWIM_Y_OFFSET
@@ -622,7 +619,17 @@ local function runPirate(pirate, waterY, startOnDeck)
 			faceMove(hrp, p.X, pos.Y, p.Z, away)
 			return true
 		end
-		while t < EMERGE_TIME and not startOnDeck do
+		if launch then
+			play(tracks.jump, false, "Fire_Shake")
+			while t < .75 do
+				t += RunService.Heartbeat:Wait()
+				if not alive() then return end
+				local p = Combat.jump(launch, swimY, t)
+				faceMove(hrp, p.X, p.Y, p.Z, launch.across)
+			end
+			play(tracks.swim or tracks.walk, true, "MeleeRun")
+		end
+		while t < EMERGE_TIME and not startOnDeck and not launch do
 			local dt = RunService.Heartbeat:Wait()
 			if not alive() then return end
 			if not raftPart() then pirate:Destroy() return end
@@ -903,7 +910,7 @@ local function waveSideDir(dirOverride, spread)
 end
 
 local warned = false
-local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier)
+local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier, launch)
 	if activeCount() >= Brain.MAX_WAVE then return end
 	local raft = workspace:FindFirstChild("Raft")
 	local rp = raft and raft.PrimaryPart
@@ -934,8 +941,8 @@ local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier)
 	closing = math.max(closing, 2)
 	local spawnDist = rad + math.clamp(closing * APPROACH_TIME, 60, 280)
 	-- НЕ спавним на суше острова: подбираем ближайший чистый угол над водой
-	local xz = WaterSpawn.pick(center, dir, spawnDist, rp.Position.Y + 80, { raft })
-	local waterY = waterSurfaceAt(xz.X, xz.Z, rp.Position.Y, { raft })
+	local xz = launch and launch.from or WaterSpawn.pick(center, dir, spawnDist, rp.Position.Y + 80, { raft })
+	local waterY = launch and launch.waterY or waterSurfaceAt(xz.X, xz.Z, rp.Position.Y, { raft })
 	print(("[WaveDebug] pirate: center=(%.0f, %.0f) rad=%.0f spawn=(%.0f, %.0f) dir=(%.2f, %.2f)"):format(
 		center.X, center.Z, rad, xz.X, xz.Z, dir.X, dir.Z))
 
@@ -949,10 +956,10 @@ local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier)
 		pirate.WorldPivot = CFrame.new(pirate:GetBoundingBox().Position)
 	end
 	-- start UNDER the water, facing the raft, so it's seen rising out of the sea
-	local startPos = Vector3.new(xz.X, waterY - SUBMERGE_DEPTH, xz.Z)
+	local startPos = launch and launch.from or Vector3.new(xz.X, waterY - SUBMERGE_DEPTH, xz.Z)
 	pcall(function() pirate:PivotTo(CFrame.lookAt(startPos, Vector3.new(center.X, startPos.Y, center.Z))) end)
 	pirate.Parent = workspace
-	runPirate(pirate, waterY)
+	runPirate(pirate, waterY, false, launch)
 	return pirate -- WaveDirector tracks wave participants until they're all dead
 end
 

@@ -65,6 +65,7 @@ local Workspace         = game:GetService("Workspace")
 
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
+local Combat = require(script.Parent:WaitForChild("CombatBoat"))
 local Civilian = require(script.Parent:WaitForChild("BoatCivilian"))
 local Fire = require(script.Parent:WaitForChild("MarineFire"))
 local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
@@ -272,6 +273,13 @@ local RANKS = {
 	Patrol = { Bow = { "Sergeant", "Officer" }, Cockpit = { "Private", "Corporal" }, Roof = "Rifleman" },
 }
 
+for level = 1, 3 do
+	local spec = Combat.spec(level, TYPES.Patrol)
+	TYPES[spec.id] = spec
+	MARINES[spec.id], RANKS[spec.id] = MARINES.Patrol, RANKS.Patrol
+	HULL_HP[spec.id] = spec.hull
+end
+
 local function marineFor(specId, postName)
 	local roster = MARINES[specId]
 	local entry = roster and roster[postName]
@@ -345,6 +353,7 @@ end
 -- Катер ищем ещё и в Workspace: 3D Importer кладёт модель именно туда. Найденный в
 -- мире шаблон переносим в ReplicatedStorage — иначе он так и будет стоять на воде.
 local function findBoatTemplate(spec)
+	if spec.level then return Combat.template(ServerStorage, spec) end
 	local key = "катер_" .. spec.id
 	local tpl = findTemplate(BOAT_TEMPLATE, spec.boatNames, key)
 	if tpl then return tpl end
@@ -630,7 +639,7 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("Tool") then
 			local handle = d:FindFirstChild("Handle")
-			if handle and handle:IsA("BasePart") then
+			if not post.fixed and handle and handle:IsA("BasePart") then
 				gripCF = d.Grip
 				if Fire.isRifle(d.Name) then handle:SetAttribute("BoarderRifle", true) end
 				handle.Name = "Weapon"
@@ -643,11 +652,11 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 		end
 	end
 
-	local hum = preparePerson(model, spec.hp)
+	local hum = preparePerson(model, boat.crewHP or spec.hp)
 
 	-- Ствол в правую руку. Если он уже приехал в модели (Tool выше), внешний шаблон
 	-- не нужен — иначе клонируем его из ReplicatedStorage.
-	if rifleTemplate and not model:FindFirstChild("Weapon") then
+	if not post.fixed and rifleTemplate and not model:FindFirstChild("Weapon") then
 		local rifle = rifleTemplate:Clone()
 		if rifle:IsA("Model") then
 			local p = biggestPart(rifle)
@@ -1050,6 +1059,7 @@ function Pirate:shootRaft(point, damage)
 	local hit = Workspace:Raycast(origin, to, params)
 	local raft = raftModel()
 	if not raft or (hit and not hit.Instance:IsDescendantOf(raft)) then return end
+	if self.boat.turret and (not hit or not Fire.deckPart(raft, hit.Instance)) then return end
 	if hit then point = hit.Position end
 	self.lastShotAt = os.clock()
 	pcall(function()
@@ -1079,6 +1089,24 @@ end
 
 function Pirate:update(dt)
 	if self.dead then return end
+	if self.post.fixed then
+		local t = self.boat.turret
+		if self.post.name == "Bow" and t.swivel then
+			local pos = t.swivel:PointToWorldSpace(self.post.standV)
+			if self.changingPost then
+				local weapon = self.model:FindFirstChild("Weapon")
+				if weapon then weapon:Destroy() end
+				if self:moveTo(dt, pos, t.swivel.LookVector) then self.changingPost = nil end
+			else
+				self.localPos, self.localFace = pos, t.swivel.LookVector
+			end
+		end
+		self:play(self.changingPost and "Walk" or self.post.idle)
+		self:showAim()
+		self:stepAnim(dt)
+		if self.rig then self.rig:apply(self:worldCF(), self.pose) else self.model:PivotTo(self:worldCF()) end
+		return
+	end
 	if self.boat.spec.id=="RaiderL0" and RaiderCombat.crewSupport(self,dt) then self:hideAim() return end
 	if self.boat.spec.id=="RaiderL0" and not self.boat.retreating and not self.model:GetAttribute("OnFire") then
 		local shell=RaiderCombat.threat(self)
@@ -1187,25 +1215,37 @@ local activeBoats = {}
 
 -- Пассажир не входит в crew, даже когда на катере больше никого нет.
 function Boat:spawnCivilian()
+	local t = self.turret
+	local embedded = t and t.groups.Mechanic
 	local spec = self.spec.civilian
 	local folder = spec and ReplicatedStorage:FindFirstChild("MarineModels")
 	local template = folder and folder:FindFirstChild(spec.model)
-	if not template or not template:IsA("Model") then return end
-	local feet, face = Civilian.position(spec, self.scale, self.posts, self.parts, self.folder.PrimaryPart)
-	if not feet then
-		warnOnce(spec.model .. self.spec.id, "нет места на палубе для " .. spec.model)
-		return
+	local feet, face, model, rig
+	if embedded then
+		model = Instance.new("Model")
+		model.Name = "Crew_mechanic"
+		embedded.Parent, t.groups.MechanicArm.Parent = model, model
+		model.PrimaryPart = embedded
+		rig = { hrp = embedded, joints = { Head = {part = embedded} } }
+	else
+		if not template or not template:IsA("Model") then return end
+		feet, face = Civilian.position(spec, self.scale, self.posts, self.parts, self.folder.PrimaryPart)
+		if not feet then
+			warnOnce(spec.model .. self.spec.id, "нет места на палубе для " .. spec.model)
+			return
+		end
+		model = clonePerson(template)
+		rig = Rig.new(model, weldHosts(model))
 	end
-	local model = clonePerson(template)
 	local hum = preparePerson(model, self.spec.hp)
-	local rig = Rig.new(model, weldHosts(model))
+	if embedded then hum.RequiresNeck = false end
 	if not rig or not rig.joints.Head then model:Destroy() return end
-	local loader = spec.model == "Crew_loader"
+	local loader = spec and spec.model == "Crew_loader"
 	local prop = model:FindFirstChild(loader and "Crate" or "Wrench", true)
 	local props = {}
 	for _, d in ipairs(model:GetDescendants()) do
 		if d:IsA("BasePart") then
-			local body = IS_BODY[d.Name] == true
+			local body = embedded ~= nil or IS_BODY[d.Name] == true
 			d.CanTouch, d.CanQuery = body, body
 			if prop and (d == prop or d:IsDescendantOf(prop)) then props[d] = d.Transparency end
 		end
@@ -1245,10 +1285,27 @@ function Boat:updateCivilian(dt)
 	if c.dead or not c.model.Parent then return end
 	if self.damage and dt > 0 and RaiderCombat.crewSupport(c, dt) then return end
 	local now = os.clock()
-	for _, p in ipairs(self.crew) do
-		if p.lastShotAt and p.lastShotAt > (c.lastShot or 0) then c.lastShot = p.lastShotAt end
+	-- Механик налёта прерывается от входящих попаданий и близких промахов.
+	if not self.turret then
+		for _, p in ipairs(self.crew) do
+			if p.lastShotAt and p.lastShotAt > (c.lastShot or 0) then c.lastShot = p.lastShotAt end
+		end
 	end
 	local state, mood = Civilian.state(now, c.lastShot, self:aliveCrew() == 0)
+	if self.turret then
+		local t = self.turret
+		c.state = state
+		local gain = Combat.repair(self, dt)
+		if gain > 0 and (math.floor(self.hullHP) ~= math.floor(self.hullHP-gain)
+			or self.repaired >= self.spec.repairCap or self.hullHP == self.hullMax) then
+			self.folder:SetAttribute("HullHP", self.hullHP)
+		end
+		local arm = gain > 0 and math.sin(now*8)*.16 or 0
+		t.groups.Mechanic.CFrame = self.originCF * t.bodyRel
+		t.groups.MechanicArm.CFrame = self.originCF * CFrame.new(t.shoulder)
+			* CFrame.Angles(arm, 0, 0) * CFrame.new(-t.shoulder) * t.armRel
+		return
+	end
 	if mood ~= c.mood then
 		c.mood = mood
 		MarineCrew.mood(c.model, mood)
@@ -1339,7 +1396,7 @@ local function readMarkers(model, post, origin0, scale)
 	return used
 end
 
-function Boat.new(spec, spawnPos, waterY, heading)
+function Boat.new(spec, spawnPos, waterY, heading, raid)
 	local boatTpl = findBoatTemplate(spec)
 	if not boatTpl then
 		warnOnce("no_boat_" .. spec.id, ("модель катера (%s) не найдена: ожидаю %s в ReplicatedStorage")
@@ -1347,7 +1404,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 		return nil
 	end
 	local pirateTpl = findCrewTemplate(spec)
-	if not pirateTpl then
+	if not pirateTpl and not (spec.level and ReplicatedStorage:FindFirstChild("MarineModels")) then
 		warnOnce("no_crew_" .. spec.id, ("модель экипажа (%s) не найдена: ожидаю %s")
 			:format(spec.ru, table.concat(spec.crewNames, " / ")))
 	end
@@ -1355,8 +1412,10 @@ function Boat.new(spec, spawnPos, waterY, heading)
 
 	local self = setmetatable({}, Boat)
 	self.spec = spec
+	self.crewHP = spec.level and raid.profile.crewHP
 
 	local folder = Instance.new("Model")
+	if raid and raid.carrier == false then folder:SetAttribute("CrateGiven", true) end
 	folder.Name = spec.id == "RaiderL0" and "PirateRaiderBoat" or ((spec.id == "Cargo") and "PirateCargoBoat" or "PiratePatrolBoat")
  folder:SetAttribute("BoatType",spec.id)
  folder:SetAttribute("Hostile",true)
@@ -1373,7 +1432,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	src.Name = "Boat"
 	src.Parent = folder
 
-	local hull = (spec.id == "RaiderL0" and src.PrimaryPart) or src:FindFirstChild("Hull", true) or biggestPart(src)
+	local hull = ((spec.level or spec.id == "RaiderL0") and src.PrimaryPart) or src:FindFirstChild("Hull", true) or biggestPart(src)
 	if not hull or not hull:IsA("BasePart") then
 		warnOnce("no_hull", "в модели катера нет детали Hull")
 		folder:Destroy()
@@ -1383,7 +1442,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 
 	-- масштаб импорта берём из габарита корпуса, а не на веру
 	local maxDim = math.max(hull.Size.X, hull.Size.Y, hull.Size.Z)
-	local scale = maxDim / spec.lenM
+	local scale = spec.level and DEFAULT_SCALE or maxDim / spec.lenM
 	if scale < 0.5 or scale > 12 then scale = DEFAULT_SCALE end
 	-- Масштаб импорта должен быть ×3 у ОБОИХ катеров, иначе они не соотносятся ни
 	-- между собой, ни с экипажем: R6 остаётся ростом 5 студов независимо от того,
@@ -1394,13 +1453,21 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	end
 	self.scale = scale
 	self.halfHull = math.max(HULL_HALF, math.ceil(hull.Size.Magnitude * .5))
+	local combatOrigin
+	if spec.level then
+		combatOrigin, self.posts, self.turret = Combat.prepare(src, spec, Logic)
+		self.halfHull = math.ceil(src:GetAttribute("PropPivot").Magnitude + 1)
+		src:SetAttribute("WaterY", waterY)
+		src:SetAttribute("MaxSpeed", spec.speed)
+		folder:SetAttribute("CombatLevel", spec.level)
+	end
 
 	-- то же, что делает FixImported: якоря, коллизии, скрытые маркеры
 	for _, d in ipairs(folder:GetDescendants()) do
 		if d:IsA("BasePart") then
 			d.Anchored = true
 			-- твёрдый корпус для высадки, зазор при движении держит PatrolLogic
-			d.CanCollide = (d == hull)
+			if not spec.level then d.CanCollide = (d == hull) end
 			if d.Name:sub(1, 3) == "Pt_" then
 				d.Transparency = 1
 				d.CanCollide = false
@@ -1418,7 +1485,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	end
 
 	-- начало координат катера: ватерлиния и диаметральная плоскость
-	local origin0 = hull.CFrame * CFrame.new(spec.hullToOrigin * scale)
+	local origin0 = combatOrigin or hull.CFrame * CFrame.new(spec.hullToOrigin * scale)
 
 	-- НОС. Предполагать, что нос лежит по локальной -Z корпуса, нельзя: у
 	-- импортированного меша ось может оказаться любой, и тогда катер идёт лагом.
@@ -1434,7 +1501,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 		end
 		front:Destroy()
 	end
-	if not bow then
+	if not bow and not spec.level then
 		-- Front есть не у всех моделей. Огневые точки левого и правого борта дают ту
 		-- же информацию: вектор между ними — это траверз, а нос = вверх × траверз.
 		local pPort = src:FindFirstChild(spec.posts[1].mPort, true)
@@ -1453,16 +1520,16 @@ function Boat.new(spec, spawnPos, waterY, heading)
 		local yaw = math.atan2(-bow.X, -bow.Z)
 		origin0 = origin0 * CFrame.Angles(0, yaw, 0)
 		dbg(("нос по %s: доворот %.0f°"):format(how, math.deg(yaw)))
-	else
+	elseif not spec.level then
 		warnOnce("no_front_" .. spec.id,
 			("нос катера (%s) определить нечем — считаю по локальной -Z корпуса"):format(spec.ru))
 	end
 
 	-- посты: сперва числа из crew.json, потом — точки из модели, если они есть
 	local markerParts = {}
-	self.posts = {}
+	self.posts = self.posts or {}
 	local fromMarkers = 0
-	for _, srcPost in ipairs(spec.posts) do
+	for _, srcPost in ipairs(spec.posts or {}) do
 		local p = Logic.post(srcPost, scale)
 		local used = readMarkers(folder, p, origin0, scale)
 		for m in pairs(used) do
@@ -1506,11 +1573,13 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	-- смещения всех деталей относительно origin запоминаем один раз
 	self.parts = {}
 	for _, d in ipairs(folder:GetDescendants()) do
-		if d:IsA("BasePart") and d ~= light then
+		if d:IsA("BasePart") and d ~= light and d:GetAttribute("Group") ~= "Mechanic"
+			and d:GetAttribute("Group") ~= "MechanicArm" then
 			table.insert(self.parts, { part = d, rel = origin0:ToObjectSpace(d.CFrame) })
 		end
 	end
 
+	if self.turret then Combat.bind(self.turret, self.parts) end
 	local pos = Vector3.new(spawnPos.X, waterY, spawnPos.Z)
 	self.originCF = CFrame.lookAt(pos, pos + heading)
 	self.waterY = waterY
@@ -1525,6 +1594,7 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	self.escortFor = 0
 	self.orbit = 0
 
+	if raid then folder:SetAttribute("NightRaid", true) end
 	folder.Parent = Workspace
 
 	-- ЭКИПАЖ. У каждого поста свой морпех (см. MARINES) и своё оружие. Если модели
@@ -1568,6 +1638,11 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	end
 
 	self.hadCrew = #self.crew > 0
+	if spec.level and not self.hadCrew then
+		folder:Destroy()
+		warnOnce("combat_crew", "катер не вышел: нет экипажа")
+		return nil
+	end
 	self:spawnCivilian()
 	if spec.id=="RaiderL0" then
 		RaiderCombat.register(self)
@@ -1581,6 +1656,9 @@ function Boat.new(spec, spawnPos, waterY, heading)
 	end
 	if DEBUG_ZONES then self:buildZones() end
 	self:place(0)
+	if spec.level then
+		for _, p in self.crew do p:update(0) end
+	end
 	local roster = {}
 	for _, p in ipairs(self.crew) do
 		table.insert(roster, ("%s:%s"):format(p.post.name, p.crewName or "?"))
@@ -1694,6 +1772,7 @@ function Boat:wreck(pos)
 	if self.phase == "WRECK" then return end
 	self.phase = "WRECK"
 	self:markSunk()
+	self.folder:SetAttribute("NightRaid", nil)
 	self.folder:SetAttribute("RaidOver", true)
 	self.wreckAt = self.age
 	self.aggro = false
@@ -1740,6 +1819,7 @@ function Boat:place(dt)
 end
 
 function Boat:retreat()
+	self.folder:SetAttribute("NightRaid", nil)
 	self.folder:SetAttribute("RaidOver", true)
 	self.folder:SetAttribute("Retreating", true)
 	-- Подбитый катер бросает груз, чтобы уйти: награда за бой не пропадает.
@@ -1747,6 +1827,7 @@ function Boat:retreat()
 end
 
 function Boat:abandoned()
+	self.folder:SetAttribute("NightRaid", nil)
 	self.folder:SetAttribute("RaidOver", true) -- для учёта волны: враг выбит
 	self:dropCrate()
 	dbg(("экипаж выбит — катер брошен, затонет через %d с"):format(DERELICT_SINK))
@@ -1771,6 +1852,99 @@ function Boat:dropCrate()
 	end
 end
 
+local function deckTarget(hrp, raft, now)
+	local char = hrp and hrp.Parent
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 or not char:IsDescendantOf(Workspace) or char:GetAttribute("RescueState")
+		or char:FindFirstChildOfClass("ForceField") or now < (Fire.grace[char] or 0)
+		or hum:GetState() == Enum.HumanoidStateType.Swimming then return nil end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { raft }
+	params.RespectCanCollide = true
+	local hit = Workspace:Raycast(hrp.Position, -Vector3.yAxis * 7, params)
+	return hit and Fire.deckPart(raft, hit.Instance) and hum
+end
+
+function Boat:aimTurret(dt, raft)
+	local t, p = self.turret, self.gunner
+	t.ready, t.bearing = false, nil
+	if not self.raid or self.phase ~= "ESCORT" or not p or p.dead or p.overboard or p.changingPost
+		or p.hum.Health <= 0 or p.model:GetAttribute("OnFire") then
+		if p and not p.dead then p:hideAim() end
+		return
+	end
+	local origin = self.originCF:PointToWorldSpace(t.axle)
+	if self.age >= (t.scanAt or 0) and (p.burstLeft or 0) == 0 then
+		t.scanAt = self.age + .2
+		p.target = nil
+		-- Каждая четвёртая очередь по плоту, даже если на палубе есть цель.
+		if (p.volley or 0) % 4 ~= 3 then
+			local best, now = math.huge, os.clock()
+			self.aimedAt = self.aimedAt or setmetatable({}, {__mode="k"})
+			for _, hrp in p:targets() do
+				local d = (hrp.Position-origin).Magnitude
+				local score = (self.aimedAt[hrp] or -1) + d*.001
+				-- При занятом лимите ждём своей очереди, иначе лишние залпы уходят в плот.
+				if score < best and d > 5 and d <= 105 and deckTarget(hrp, raft, now) then
+					local muzzle = origin + (hrp.Position-origin).Unit * (t.tip-t.axle).Magnitude
+					if p:hasLOS(muzzle, hrp) then p.target, best = hrp, score end
+				end
+			end
+		end
+	end
+	if p.target and not p.target.Parent then p.target = nil end
+	local point = p.target and p.target.Position or (_G.GetRaftNearestPoint and _G.GetRaftNearestPoint(origin))
+		or raft.PrimaryPart.Position
+	t.point = point
+	local d = flat(point - origin)
+	if d.Magnitude > 105 or d.Magnitude < 5 then return end
+	t.ready = Combat.turn(t, dt, self.originCF:PointToObjectSpace(point))
+	if self.heading:Dot(d.Unit) < -.1 or p.aiming or (p.burstLeft or 0) > 0 then t.bearing = d.Unit end
+end
+
+function Boat:fireTurret(raft)
+	local t, p = self.turret, self.gunner
+	if not p or p.dead or p.overboard then return end
+	if not t.ready then p:cancelAim() return end
+	local now, target = os.clock(), p.target
+	local hum = target and deckTarget(target, raft, now)
+	if target and not hum then p:cancelAim() p.target = nil return end
+	local point = t.point
+	local origin = self.originCF:PointToWorldSpace(t.muzzle)
+	local to = point - origin
+	-- Не исключаем даже свой корпус. Для урона плоту нужна именно клетка настила.
+	local function impact(dir)
+		local hit = Workspace:Raycast(origin, dir * (to.Magnitude + 2))
+		if not hit then return false end
+		if target then return hit.Instance:IsDescendantOf(target.Parent) end
+		return hit.Instance:IsDescendantOf(raft) and Fire.deckPart(raft, hit.Instance) ~= nil
+	end
+	if not impact(to.Unit) then p:cancelAim() return end
+	local profile = self.raid.profile
+	if not Combat.trigger(p, Fire, now, target and target.Parent or raft, not target, profile) then return end
+	if target and self.aimedAt then self.aimedAt[target] = self.age end
+	local spread = math.rad(.55)
+	local dir = (CFrame.lookAt(origin, point) * CFrame.Angles((math.random()*2-1)*spread,
+		(math.random()*2-1)*spread, 0)).LookVector
+	p.lastShotAt = now
+	p.model:SetAttribute("ShotsFired", (p.model:GetAttribute("ShotsFired") or 0)+1)
+	if impact(dir) then
+		if target then
+			local speed = flat(target.AssemblyLinearVelocity - raft.PrimaryPart:GetVelocityAtPosition(point)).Magnitude
+			if math.random() < Logic.chance(to.Magnitude, speed) then
+				damageWithSource(hum, profile.damage, "пиратский катер")
+			end
+		elseif _G.DamageRaft then
+			_G.DamageRaft(RAID_SHOT_DAMAGE * self.raid.dmgMult)
+		end
+	end
+	pcall(function()
+		require(ReplicatedStorage.MuzzleFX).burst(origin, dir, {scale=.5, smoke=false})
+		require(ReplicatedStorage.CombatSounds).play("mgShot", origin)
+	end)
+end
+
 function Boat:update(dt)
 	self.age += dt
 	self.t += dt
@@ -1785,13 +1959,20 @@ function Boat:update(dt)
 	local radius = _G.GetRaftRadius and _G.GetRaftRadius()
 	local raftRad = radius and radius * math.sqrt(2) or 20
 	local hull = self.folder.PrimaryPart
+	if self.turret then
+		self.neighbours = self.neighbours or {}
+		table.clear(self.neighbours)
+		for _, other in activeBoats do
+			if other ~= self then table.insert(self.neighbours, other) end
+		end
+	end
 	local speed = self:course(dt, center, raftFront(raft), raftRad, _G.IslandPositions, hull and hull.Position)
 
 	-- ═══ НАЛЁТ: ОГОНЬ ПО ПЛОТУ ═══
 	if self.raid and self.phase == "ESCORT" and dist < self:passOffset() + RAID_FIRE_GAP then
 		local aimRadius = (radius or 14) * 0.6
 		for _, p in ipairs(self.crew) do
-			if not p.dead and not p.fall and not p.aiming and not p.model:GetAttribute("OnFire")
+			if not p.post.fixed and not p.dead and not p.fall and not p.aiming and not p.model:GetAttribute("OnFire")
 				and p.model:GetAttribute("CombatPriority") ~= "CANNONBALL" then
 				p.raftShotIn = (p.raftShotIn or math.random() * RAID_SHOT_EVERY) - dt
 				if p.raftShotIn <= 0 then
@@ -1843,7 +2024,9 @@ function Boat:update(dt)
 		return false
 	end
 
+	if self.turret then self:aimTurret(dt, raft) end
 	self:place(dt)
+	if self.turret then self:fireTurret(raft) end
 	for _, pirate in ipairs(self.crew) do
 		pirate:update(dt)
 	end
@@ -1872,6 +2055,7 @@ function Boat:update(dt)
 end
 
 function Boat:destroy()
+	for _, p in self.crew do Fire.cancel(p) end
 	self.folder:Destroy()
 end
 
@@ -1922,8 +2106,13 @@ local function spawnBoat(spec, opts)
 	end
 
 	-- WaterSpawn проверяет центр. Борт тоже должен поместиться на воде.
-	local half = math.ceil(spec.lenM * DEFAULT_SCALE * .5) + 2
+	local half = spec.level and 18 or math.ceil(spec.lenM * DEFAULT_SCALE * .5) + 2
 	local function fits(pos)
+		if opts.raid then
+			for _, other in activeBoats do
+				if flat(pos-other.originCF.Position).Magnitude < half+other.halfHull+3 then return false end
+			end
+		end
 		for _, island in ipairs(_G.IslandPositions or {}) do
 			if flat(pos - island.center).Magnitude < (island.radius or 0) + half then return false end
 		end
@@ -1931,7 +2120,7 @@ local function spawnBoat(spec, opts)
 	end
 	if not fits(spawnXZ) then
 		for i = 1, 8 do
-			local alt = rotateY(dir, math.rad(45 * i))
+			local alt = rotateY(dir, math.rad(opts.raid and math.ceil(i/2)*15*(i%2 == 0 and -1 or 1) or 45*i))
 			local p = ok and WaterSpawn and WaterSpawn.pick(center, alt, dist, center.Y + 90, { raft })
 			if p and fits(p) then spawnXZ = p break end
 		end
@@ -1941,7 +2130,7 @@ local function spawnBoat(spec, opts)
 	local heading = flat(center - spawnXZ)
 	heading = (heading.Magnitude > 1e-3) and heading.Unit or Vector3.new(0, 0, -1)
 
-	local boat = Boat.new(spec, spawnXZ, waterY, heading)
+	local boat = Boat.new(spec, spawnXZ, waterY, heading, opts.raid)
 	if opts.convoy then
 		Workspace:SetAttribute("PlanConvoyMissing", not boat or boat.cargoLeft == 0)
 		if boat then boat.convoy = true end
@@ -1949,13 +2138,15 @@ local function spawnBoat(spec, opts)
 	if not boat then return nil, "нет модели катера (" .. spec.ru .. ")" end
 	if opts.raid then
 		local hpMult = opts.raid.hpMult or 1
-		boat.raid = { dmgMult = opts.raid.dmgMult or 1 }
-		boat.folder:SetAttribute("NightRaid", true)
-		for _, p in ipairs(boat.crew) do
-			p.hum.MaxHealth *= hpMult
-			p.hum.Health = p.hum.MaxHealth
+		boat.raid = opts.raid
+		boat.raid.dmgMult = opts.raid.dmgMult or 1
+		if not spec.level then
+			for _, p in ipairs(boat.crew) do
+				p.hum.MaxHealth *= hpMult
+				p.hum.Health = p.hum.MaxHealth
+			end
 		end
-		if boat.hullHP then
+		if boat.hullHP and not spec.level then
 			boat.hullHP *= hpMult
 			boat.hullMax = boat.hullHP
 			boat.folder:SetAttribute("HullHP", boat.hullHP)
@@ -1982,10 +2173,25 @@ _G.SpawnPatrolBoat = function(opts)
 	return boat ~= nil, why
 end
 -- боевой катер ночной волны: возвращает модель, WaveDirector ведёт по ней счёт врагов
-_G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder)
-	local boat, why = spawnBoat(patrolSpec(), { raid = { dir = dir, hpMult = hpMult, dmgMult = dmgMult } })
-	if boat then boat.raid.onBoarder = onBoarder end
-	return boat and boat.folder, why
+_G.SpawnRaidBoat = function(dir, hpMult, dmgMult, onBoarder, level, profile, carrier)
+	local active = 0
+	for _, other in activeBoats do
+		if other.raid and not other.folder:GetAttribute("RaidOver") then active += 1 end
+	end
+	if active >= 3 then return nil, "лимит катеров налёта" end
+	local spec = level and TYPES["CombatL"..level]
+	if spec and not findBoatTemplate(spec) then
+		warnOnce("combat_missing", "нет модели в ServerStorage.PirateCombatBoats, выходит патрульный катер")
+		spec = nil
+	end
+	if spec and not profile then profile = {crewHP=40, rounds=4, pause=2, damage=3} end
+	local boat, why = spawnBoat(spec or patrolSpec(), { raid = { dir = dir, hpMult = hpMult,
+		dmgMult = dmgMult, onBoarder = onBoarder, profile = profile, carrier = carrier } })
+	if not boat then return nil, why end
+	return boat.folder, nil, function()
+		local center = boat:center()
+		if center then return Combat.launch(boat, center) end
+	end
 end
 -- рассвет или возрождение плота: катера налёта отворачивают и уходят за горизонт
 _G.DismissRaidBoats = function()
@@ -1994,6 +2200,9 @@ _G.DismissRaidBoats = function()
 		if b.raid and b.phase ~= "DERELICT" and b.phase ~= "WRECK" then
 			b.raid, b.aggro, b.phase = nil, false, "LEAVE"
 			b.raidOver = true
+			b.retreating = true
+			b.folder:SetAttribute("NightRaid", nil)
+			for _, p in b.crew do p:hideAim() end
 			b.folder:SetAttribute("RaidOver", true)
 			local away = raft and flat(b.originCF.Position - raftCenter(raft))
 			b.leaveDir = away and away.Magnitude > 1 and away.Unit or nil
