@@ -43,8 +43,9 @@ function Rules.layout(w, h, navTop, pad, left)
 	}
 end
 
--- Витрина баннера: предметы сменяют друг друга, у каждого своя сценка.
--- Всё считается от времени, без состояния. Доли — от ширины сцены.
+-- Витрина баннера: предметы сменяют друг друга. Рюкзак и пушка просто стоят,
+-- ПП держит боец и стреляет вверх. Всё считается от времени, без состояния.
+-- Доли — от ширины сцены.
 Rules.SHOW = 3
 local function clamp01(x) return math.clamp(x, 0, 1) end
 function Rules.scene(time)
@@ -52,84 +53,33 @@ function Rules.scene(time)
 	local inn, out = clamp01(u / .35) - 1, clamp01((Rules.SHOW - u) / .2)
 	local s = {
 		item = n, scale = math.max(0, (1 + 2.7 * inn^3 + 1.7 * inn^2) * out),
-		x = 0, y = .012 * math.sin(time * 2.4), rot = 0, wide = 1, tall = 1,
-		flash = 0, turn = 0, bits = {},
+		x = 0, y = 0, rot = 0, flash = 0, turn = 0, bits = {},
 	}
+	if n ~= 2 then return s end
 	local function bit(kind, x, y, size, alpha, rot)
 		if alpha > 0 and out >= 1 then
-			table.insert(s.bits, {kind = kind, x = x, y = y, size = size, alpha = clamp01(alpha), rot = rot or 0})
+			table.insert(s.bits, {kind = kind, x = x, y = y, size = size, alpha = clamp01(alpha), rot = rot})
 		end
 	end
-	if n == 1 then
-		-- рюкзак: два прыжка, из него вылетает добыча
-		s.rot = -5
-		for hop = 0, 1 do
-			local t = u - .6 - hop * .95
-			if t > 0 and t < .5 then
-				s.y -= .11 * math.sin(math.pi * t / .5)
-				s.rot = -5 + 9 * math.sin(math.pi * t / .25) * (hop == 0 and 1 or -1)
-			elseif t >= .5 and t < .72 then
-				local p = math.sin(math.pi * (t - .5) / .22)
-				s.wide, s.tall = 1 + .1 * p, 1 - .12 * p
-			end
-			for i = 1, 7 do
-				local a = t - .1
-				if a > 0 and a < .8 then
-					bit("loot", .5 + (i - 4) * .13 * a / .8 * 1.5, .3 - (.95 + .1 * (i % 3)) * a + 1.5 * a * a,
-						.05, (.8 - a) / .25, a * 400 + i * 40)
-				end
-			end
+	local rate, shots = 9, 15
+	local t = u - .55
+	if t <= 0 then return s end
+	local shot = math.floor(t * rate)
+	local part = t * rate - shot
+	if shot < shots then
+		local kick = math.exp(-5 * part)
+		s.x, s.y, s.rot = .004 * kick, .014 * kick, 1.6 * kick
+		s.flash, s.turn = clamp01(1 - part / .5), shot * 47
+	end
+	for i = 0, shots - 1 do
+		local a = t - i / rate
+		if a > 0 and a < .7 then
+			bit("shell", .2 - (.1 + .07 * (i % 3)) * a, .23 - (.5 + .1 * (i % 2)) * a + 2 * a * a,
+				.04, (.7 - a) / .2, a * 700 + i * 50)
 		end
-	elseif n == 2 then
-		-- ППШ: очередь, отдача, гильзы и трассеры
-		s.rot = -8
-		local rate, shots = 9, 15
-		local t = u - .6
-		if t > 0 then
-			local shot = math.floor(t * rate)
-			local part = t * rate - shot
-			if shot < shots then
-				local kick = math.exp(-5 * part)
-				s.x, s.y = -.035 * kick, s.y + .008 * kick
-				s.rot = -8 - 3 * kick
-				s.flash, s.turn = clamp01(1 - part / .5), shot * 47
-			end
-			for i = 0, shots - 1 do
-				local a = t - i / rate
-				if a > 0 and a < .7 then
-					bit("shell", .52 - (.32 + .1 * (i % 3)) * a, .4 - (.95 + .12 * (i % 2)) * a + 2.3 * a * a,
-						.045, (.7 - a) / .2, a * 700 + i * 50)
-				end
-				if a > 0 and a < .13 then
-					bit("tracer", .93 + a * 1.6, .385 - a * .22, .12, (.13 - a) / .06, -8)
-				end
-			end
-		end
-	else
-		-- пушка: два залпа с откатом, ядром, искрами и дымом
-		for shot = 0, 1 do
-			local a = u - .75 - shot * 1.05
-			if a > 0 then
-				if shot == 1 or a < 1.05 then
-					local kick = math.exp(-5.5 * a)
-					s.x, s.y = -.07 * kick, s.y + .02 * kick
-					s.rot = -7 * kick
-					s.wide, s.tall = 1 + .1 * kick, 1 - .08 * kick
-					s.flash, s.turn = clamp01(1 - a / .22), shot * 60
-				end
-				if a < .9 then
-					for i = 1, 4 do
-						bit("smoke", .72 + .05 * i + .16 * a, .4 - .03 * i - .3 * a, .1 + .16 * a, .55 * (1 - a / .9))
-					end
-				end
-				if a < .4 then bit("ball", .72 + a * 1.1, .4 + a * .2, .1 + a * .45, (.4 - a) / .15) end
-				if a < .6 then
-					for i = 1, 9 do
-						local d = math.rad(-85 + i * 17)
-						bit("ember", .72 + math.cos(d) * a * .75, .4 + math.sin(d) * a * .75 + .7 * a * a, .035, (.6 - a) / .3, i * 30)
-					end
-				end
-			end
+		if a > 0 and a < .13 then
+			local d = .1 + a * 1.6
+			bit("tracer", .162 - .17 * d, .007 - .985 * d, .12, (.13 - a) / .06, 80)
 		end
 	end
 	return s

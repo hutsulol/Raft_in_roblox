@@ -121,7 +121,7 @@ local function art(parent, key, z)
 		part(.15,.16,.70,.32,"55dfbf",0,8)
 		part(.24,.56,.52,.29,"a85632",0,5)
 		part(.43,.36,.14,.24,"ffcd4a")
-	elseif key == Config.Weapon then
+	elseif key == Config.Weapon or key == "Hero" then
 		shapes.Rotation = -25
 		part(.03,.44,.49,.18,"af552b",-10)
 		part(.33,.31,.61,.16,"526982")
@@ -182,12 +182,10 @@ local function triangle(parent, name, z)
 end
 
 local SHORT = {"РЮКЗАК", "ПП", "ПУШКА"}
--- дуло на картинке предмета, доли картинки; у рюкзака его нет
-local MUZZLE = {nil, Vector2.new(.97,.43), Vector2.new(.73,.39)}
-local BIT = {   -- цвет, вытянутость, круглая ли
-	loot = {"ffd34d", 1, false}, shell = {"f0b64a", .42, false}, tracer = {"fff2a8", .14, true},
-	ball = {"ff7a1e", 1, true}, ember = {"ffc23d", 1, false}, smoke = {"d9dde6", 1, true},
-}
+-- ПП на баннере держит боец; дуло — доли его картинки
+local PICTURE = {"Backpack", "Hero", Config.Building}
+local MUZZLE = {[2] = Vector2.new(.133,.051)}
+local BIT = {shell = {"f0b64a", .42, false}, tracer = {"fff2a8", .14, true}}   -- цвет, вытянутость, круглая ли
 
 local function banner(root, t)
 	local dock = make("Frame", root, "Offer")
@@ -208,7 +206,7 @@ local function banner(root, t)
 	for i, item in items do
 		local node = make("Frame", stage, item[1], 5)
 		node.AnchorPoint = Vector2.new(.5,.5)
-		local pic = art(node, item[1], 5)
+		art(node, PICTURE[i], 5)
 		if MUZZLE[i] then
 			local f = make("Frame", node, "Flash", 7)
 			f.AnchorPoint, f.Position = Vector2.new(.5,.5), scale(MUZZLE[i].X, MUZZLE[i].Y)
@@ -224,9 +222,9 @@ local function banner(root, t)
 		end
 		nodes[i] = node
 	end
-	-- гильзы, искры и дым берём из готового набора, новых не создаём
+	-- гильзы и трассеры берём из готового набора, новых не создаём
 	local pool = {}
-	for i = 1, 40 do
+	for i = 1, 10 do
 		local p = make("Frame", stage, "Bit", 6)
 		p.AnchorPoint, p.Visible = Vector2.new(.5,.5), false
 		p.BackgroundTransparency = 0
@@ -266,14 +264,14 @@ local function banner(root, t)
 		glow.Size = scale(1.15 + .06 * pulse, 1 + .06 * pulse)
 		for _, tri in {rim, body} do tri.Rotation = still and 0 or 2.5 * math.sin(time * 1.2) end
 		local node = nodes[shown]
-		local size = ({.6, .98, .74})[shown] * s.scale
-		node.Size = scale(size * s.wide, size * s.tall)
+		local size = ({.6, .92, .74})[shown] * s.scale
+		node.Size = scale(size, size)
 		node.Position, node.Rotation = scale(.5 + s.x, .42 + s.y), s.rot
 		grow.Scale = math.max(.01, s.scale)
 		local f = flashes[shown]
 		if f then
 			f.Visible = s.flash > 0
-			local w = (shown == 2 and .26 or .6) * (.6 + .4 * s.flash)
+			local w = .24 * (.6 + .4 * s.flash)
 			f.Size, f.Rotation = scale(w, w), s.turn
 		end
 		for i, p in pool do
