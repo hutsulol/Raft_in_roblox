@@ -55,25 +55,20 @@ end
      места. Вода, еда и здоровье — три тонкие полоски слева сверху под кнопками
      Roblox, под ними задание одной строкой, новые предметы — вверху правее
      центра, снизу только занятые слоты. ]]
--- Верхняя полоса, область TopbarSafeInsets. Деньги — главное число игры:
--- крупно, по центру экрана (center — его середина в координатах области), день и
--- часы строкой ровно под ними. Справа круглые кнопки вплотную. На узком экране
--- столбик сдвигается влево, чтобы не лечь на кнопки.
-function Layout.phoneTop(width, count, center)
-	local size = 44
+-- Верхняя полоса, область TopbarSafeInsets: одна прямоугольная панель у правого
+-- края (образец владельца) — слева деньги, дальше значки через тонкие линии.
+-- Деньги растут влево по длине числа; money — самое большое место под них.
+function Layout.phoneTop(width, count)
 	local pitch = 44
+	local start = width - count * pitch
 	local menu = {}
 	for i = 1, count do
-		menu[i] = { x = width - (count - i + 1) * pitch, y = 7, w = size, h = size }
+		menu[i] = { x = start + (i - 1) * pitch, y = 7, w = 44, h = 44 }
 	end
-	local free = width - count * pitch
-	local half = math.min(70, free / 2 - 2)
-	local x = math.round(math.clamp(center or width / 2, half + 2, free - half - 2))
 	return {
-		menu = menu, center = x,
-		-- наибольшие размеры; капсулы сжимаются по тексту и стоят по центру
-		money = { x = x - half, y = 4, w = half * 2, h = 32 },
-		day = { x = x - half, y = 39, w = half * 2, h = 17 },
+		menu = menu,
+		bar = { x = start, y = 9, w = count * pitch, h = 40 },
+		money = { x = start - 124, y = 9, w = 124, h = 40 },
 	}
 end
 
@@ -99,13 +94,15 @@ function Layout.phone(width, height)
 	local slots = 44 / 86 * k
 	local noticeScale = .6 * k
 	local noticeX = math.round(208 * k)
-	local itemsX = math.max(math.round(width * .55), math.ceil(noticeX + 340 * noticeScale + 8))
+	local itemsX = math.max(math.round(width * .55), math.ceil(noticeX + 340 * noticeScale + 8), math.ceil(width / 2 + 90 * k + 6))
 	return {
 		k = k,
 		vitals = box(8, 0, math.round(132 * k), math.round(46 * k)),
 		quest = { x = 8, y = math.round(52 * k), scale = .8 * k },
-		raft = box(math.round(width / 2 - 90 * k), 0, math.round(180 * k), math.round(15 * k)),
-		notice = { x = noticeX, y = math.round(22 * k), w = 340 * noticeScale, h = 70 * noticeScale, scale = noticeScale },
+		-- день и часы — ровно по центру экрана, прочность плота под ними
+		day = box(math.round(width / 2 - 65), 0, 130, 18),
+		raft = box(math.round(width / 2 - 90 * k), 21, math.round(180 * k), math.round(15 * k)),
+		notice = { x = noticeX, y = math.round(23 + 16 * k), w = 340 * noticeScale, h = 70 * noticeScale, scale = noticeScale },
 		items = box(itemsX, math.round(22 * k), math.round(170 * k), math.round(34 * k)),
 		air = box(math.round(width / 2 - 85 * k), math.round(height - 74 * k), math.round(170 * k), math.round(16 * k)),
 		slots = { scale = slots, bottom = 1, barH = math.ceil(98 * slots), status = math.ceil(22 * k) },

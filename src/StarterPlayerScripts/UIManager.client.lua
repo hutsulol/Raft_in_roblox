@@ -724,21 +724,32 @@ if thin then
 		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
 	}, playerGui)
 	balanceRow.Parent = topGui
-	-- Деньги — главное число: крупно, золотом, по центру экрана сверху. Капсула
-	-- обнимает число, поэтому монета с числом всегда посередине.
-	local gold = Color3.fromRGB(255, 209, 64)
-	balanceRow.AnchorPoint = Vector2.new(0.5, 0)
+	-- Одна прямоугольная панель справа сверху (образец владельца): слева деньги,
+	-- дальше значки меню через тонкие линии. Сами кнопки живут в своих слоях,
+	-- здесь только подложка; левый край панели едет за длиной числа.
+	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+	local menuBar = new("Frame", { Name = "MenuBar", BorderSizePixel = 0,
+		BackgroundColor3 = Glyph.DISC, BackgroundTransparency = Glyph.BAR_ALPHA }, topGui)
+	balanceRow.AnchorPoint = Vector2.new(1, 0)
 	balanceRow.AutomaticSize = Enum.AutomaticSize.X
-	balanceRow.BackgroundColor3, balanceRow.BackgroundTransparency = Color3.fromRGB(18, 18, 21), 0.1
-	new("UICorner", { CornerRadius = UDim.new(1, 0) }, balanceRow)
-	new("UIStroke", { Thickness = 2, Color = gold, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, balanceRow)
-	balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, 4), UDim.new(0, 13)
+	balanceRow.BackgroundColor3, balanceRow.BackgroundTransparency = Glyph.DISC, Glyph.BAR_ALPHA
+	balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, 9), UDim.new(0, 11)
 	balanceLayout.Padding = UDim.new(0, 6)
-	if balanceIcon then balanceIcon.Size = UDim2.fromOffset(26, 26) end
+	if balanceIcon then balanceIcon.Size = UDim2.fromOffset(25, 25) end
 	balanceTextSize:Destroy()
-	coinLbl.TextScaled, coinLbl.TextSize = false, 23
+	coinLbl.TextScaled, coinLbl.TextSize = false, 20
 	coinLbl.AutomaticSize = Enum.AutomaticSize.X
-	coinLbl.TextColor3, coinLbl.Font = gold, Enum.Font.GothamBlack
+	coinLbl.TextColor3, coinLbl.Font = Color3.fromRGB(255, 209, 64), Enum.Font.GothamBold
+	-- линия по низу: у денег внутри списка её не положить, поэтому тянем от меню
+	local under = Glyph.line(topGui, UDim2.new(), UDim2.new(), 0.25)
+	local splits = {}
+	for i = 1, 6 do splits[i] = Glyph.line(menuBar, UDim2.fromOffset((i - 1) * 44, 9), UDim2.new(0, 1, 1, -18), 0.7) end
+	local function underline()
+		local width = balanceRow.AbsoluteSize.X
+		under.Position = UDim2.new(0, menuBar.Position.X.Offset - width, 0, menuBar.Position.Y.Offset + menuBar.Size.Y.Offset)
+		under.Size = UDim2.fromOffset(menuBar.Size.X.Offset + width, 1)
+	end
+	balanceRow:GetPropertyChangedSignal("AbsoluteSize"):Connect(underline)
 	-- Подсказка о болезни справа от полосок: под ними стоит задание.
 	tipHolder.AnchorPoint = Vector2.zero
 	tipHolder.Position = UDim2.new(1, 8, 0, -30)
@@ -760,17 +771,21 @@ if thin then
 		hoverBtn.Size = UDim2.fromOffset(r.vitals.w, r.vitals.h)
 		airRow.Position = UDim2.fromOffset(r.air.x, r.air.y)
 		airRow.Size = UDim2.fromOffset(r.air.w, r.air.h)
-		local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
-		local middle = workspace.CurrentCamera.ViewportSize.X / 2 - topGui.AbsolutePosition.X
-		local bar = thin.phoneTop(topGui.AbsoluteSize.X, count, middle)
-		balanceRow.Position = UDim2.fromOffset(bar.center, bar.money.y)
-		balanceRow.Size = UDim2.fromOffset(0, bar.money.h)
-		coinLbl.Size = UDim2.fromOffset(0, bar.money.h)
+		local count = Hud.phoneMenu()
+		local top = thin.phoneTop(topGui.AbsoluteSize.X, count)
+		menuBar.Position, menuBar.Size = UDim2.fromOffset(top.bar.x, top.bar.y), UDim2.fromOffset(top.bar.w, top.bar.h)
+		for i, line in ipairs(splits) do line.Visible = i <= count end
+		balanceRow.Position = UDim2.fromOffset(top.bar.x, top.bar.y)
+		balanceRow.Size = UDim2.fromOffset(0, top.bar.h)
+		coinLbl.Size = UDim2.fromOffset(0, top.bar.h)
+		underline()
 	end
 	coinLbl:FindFirstChildOfClass("UIStroke").Enabled = false
 	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
 	topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
-	player:GetAttributeChangedSignal("HasBackpack"):Connect(statusStrip)
+	for _, key in ipairs({ "HasBackpack", "TeamUnlocked", "HasResidents" }) do
+		player:GetAttributeChangedSignal(key):Connect(statusStrip)
+	end
 	statusStrip()
 end
 

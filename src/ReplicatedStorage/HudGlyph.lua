@@ -7,6 +7,9 @@ local Glyph = {}
 
 Glyph.DISC = Color3.fromRGB(18, 18, 21)
 Glyph.DISC_ALPHA = 0.2
+-- общая панель телефона
+Glyph.BAR_ALPHA = 0.18
+Glyph.LINE = Color3.fromRGB(225, 228, 232)
 
 Glyph.shapes = {
 	quest = { { 12, 12, 15, 19, 2.5, line = 2 }, { 12, 7.5, 7, 1.8, .9 }, { 12, 12, 7, 1.8, .9 }, { 10.5, 16.5, 4, 1.8, .9 } },
@@ -103,17 +106,42 @@ Glyph.menu = {
 	SettingsButton = { "gear", "OpenSettings" }, SurvivorsButtonGui = { "team", "Icon" }, BackpackButton = { "bag", "OpenInventory" },
 }
 
-function Glyph.dress(guiName, root)
+-- Тонкая линия: разделитель или нижний край панели.
+function Glyph.line(parent, pos, size, alpha)
+	local line = Instance.new("Frame")
+	line.Name = "Line"
+	line.BorderSizePixel = 0
+	line.BackgroundColor3, line.BackgroundTransparency = Glyph.LINE, alpha
+	line.Position, line.Size = pos, size
+	line.Parent = parent
+	return line
+end
+
+-- plain — телефон: значок без круга, круги заменяет общая панель.
+function Glyph.dress(guiName, root, plain)
 	local spec = Glyph.menu[guiName]
 	local target = spec and (if spec[2] then root:FindFirstChild(spec[2]) else root)
 	if not target or target:GetAttribute("Glyph") then return end
 	target:SetAttribute("Glyph", spec[1])
 	local side = if target.Size.X.Offset > 0 then target.Size.X.Offset else root.Size.X.Offset
-	local _, rim = Glyph.disc(target, spec[1], side)
+	local rim, mark
+	if plain then
+		mark = Glyph.draw(target, spec[1], side * .56, Glyph.LINE)
+	else
+		_, rim = Glyph.disc(target, spec[1], side)
+	end
 	-- Карта сама меняет картинку, когда открывается; закрытая — с тусклым кругом.
 	local function clear()
 		if target.Image ~= "" then target.Image = "" end
-		rim.Transparency = if target.ImageTransparency > 0 then .6 else 0
+		local closed = target.ImageTransparency > 0
+		if rim then rim.Transparency = if closed then .6 else 0 end
+		if mark then
+			for _, part in ipairs(mark:GetChildren()) do
+				if part.BackgroundTransparency < 1 and part.BackgroundColor3 ~= Glyph.DISC then
+					part.BackgroundColor3 = if closed then Color3.fromRGB(110, 113, 118) else Glyph.LINE
+				end
+			end
+		end
 	end
 	target:GetPropertyChangedSignal("Image"):Connect(clear)
 	target:GetPropertyChangedSignal("ImageTransparency"):Connect(clear)

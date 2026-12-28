@@ -617,8 +617,19 @@ end
 
 -- Сохраняем авторские кнопки, подписи, события и анимацию рюкзака.
 -- Порядок задаётся именем слоя, а не порядком запуска LocalScript.
+-- Телефон: в общей панели не должно быть дыр. «Команда» открывается с первым
+-- жителем, рюкзак — с покупкой; пока их нет, их места нет вовсе.
+function HudScale.phoneMenu()
+	local me = game:GetService("Players").LocalPlayer
+	local team = me:GetAttribute("TeamUnlocked") == true or me:GetAttribute("HasResidents") == true
+	local bag = me:GetAttribute("HasBackpack") == true
+	return 4 + (team and 1 or 0) + (bag and 1 or 0), team
+end
+
 local function topRelayout(pg)
 	local count = pg.Parent:GetAttribute("HasBackpack") == true and 6 or 5
+	local team = true
+	if HudScale.phoneLayout then count, team = HudScale.phoneMenu() end
 	local slots
 	for i = #dockEntries, 1, -1 do
 		local e = dockEntries[i]
@@ -628,6 +639,10 @@ local function topRelayout(pg)
 			continue
 		end
 		local index = topLayout.order[gui.Name]
+		if index and not team then
+			if index == 5 then continue end
+			if index == 6 then index = 5 end
+		end
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
 		slots = slots or if HudScale.phoneLayout
 			then topLayout.phoneTop(gui.AbsoluteSize.X, count).menu
@@ -637,7 +652,7 @@ local function topRelayout(pg)
 				if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
 			end
 		end
-		Glyph.dress(gui.Name, e.root)
+		Glyph.dress(gui.Name, e.root, HudScale.phoneLayout ~= nil)
 		local slot = slots[index]
 		local icon = e.icon and e.icon() or e.root.Size.X.Offset
 		local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)

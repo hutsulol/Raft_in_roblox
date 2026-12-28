@@ -67,17 +67,18 @@ local function phone(case, count, system, busy, slots, area)
 	end
 	local function box(x, y, rw, rh) return { x = x, y = y, w = rw, h = rh } end
 	add("Roblox", box(0, -58, system, 58))
-	local top = layout.phoneTop(w - system, count, w / 2 - system)
+	local top = layout.phoneTop(w - system, count)
 	for i, r in ipairs(top.menu) do add("menu" .. i, box(system + r.x, r.y - 58, r.w, r.h), true, true) end
-	for _, key in ipairs({ "money", "day" }) do
-		local r = top[key]
-		add(key, box(system + r.x, r.y - 58, r.w, r.h), false, true)
-	end
-	-- «999.9M» цифрой 23: монета 28, отступы 23, число до 88
-	assert(top.money.w >= 139, "деньги не влезут")
-	if width >= 740 and count == 5 then assert(math.abs(system + top.center - w / 2) <= 1, "деньги не по центру") end
+	local m, bar = top.money, top.bar
+	add("money", box(system + m.x, m.y - 58, m.w, m.h), false, true)
+	assert(m.x + m.w == bar.x and m.y == bar.y and m.h == bar.h, "панель не сплошная")
+	assert(bar.x == top.menu[1].x and bar.x + bar.w == top.menu[count].x + 44)
+	-- «999.9M» цифрой 20: монета 25, отступы 26, число до 73
+	assert(m.w >= 124, "деньги не влезут")
 	local p = layout.phone(w, h)
 	add("vitals", p.vitals, false, true)
+	add("day", p.day, false, true)
+	assert(math.abs(p.day.x + p.day.w / 2 - w / 2) <= 1, "день не по центру")
 	local q = p.quest
 	-- Видимая строка 34, касание 56 (с запасом 11 сверху и снизу).
 	assert(56 * q.scale >= 44)
@@ -116,7 +117,7 @@ local checked = 0
 local calm, fight
 for _, case in ipairs({ {812, 375, 44, 21}, {844, 390, 47, 21}, {667, 375, 0, 0}, {740, 360, 0, 0}, {932, 430, 59, 21}, {1024, 768, 0, 0}, {1180, 820, 0, 20} }) do
 	for _, system in ipairs({ 164, 232 }) do
-		for count = 5, 6 do
+		for count = 4, 6 do
 			for _, slots in ipairs({ 1, 4, 8 }) do
 				for _, busy in ipairs({ false, true }) do
 					local share = phone(case, count, system, busy, slots)

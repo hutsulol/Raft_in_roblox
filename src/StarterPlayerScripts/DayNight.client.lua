@@ -100,19 +100,18 @@ do
 	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
 	local top, thin = hud.topLayout, hud.phoneLayout
 	if top then
-		gui.ScreenInsets = if thin then Enum.ScreenInsets.TopbarSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
+		gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 		root.AutomaticSize = Enum.AutomaticSize.None
 		root.AnchorPoint = Vector2.zero
 		timeRow.AnchorPoint = Vector2.zero
-		-- Телефон: одна строка «солнце, день, часы» ровно под деньгами. Ширина —
+		-- Телефон: одна строка «солнце, день, часы» ровно по центру экрана. Ширина —
 		-- по тексту, поэтому содержимое всегда посередине капсулы.
 		local sunMark, moonMark
 		if thin then
 			local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
 			root.AnchorPoint = Vector2.new(0.5, 0)
 			root.AutomaticSize = Enum.AutomaticSize.X
-			root.BackgroundColor3, root.BackgroundTransparency = Glyph.DISC, 0.12
-			new("UICorner", { CornerRadius = UDim.new(1, 0) }, root)
+			root.BackgroundColor3, root.BackgroundTransparency = Glyph.DISC, Glyph.BAR_ALPHA
 			new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, root)
 			timeRow.LayoutOrder, timeRow.AutomaticSize = 3, Enum.AutomaticSize.X
 			timeLbl.AutomaticSize = Enum.AutomaticSize.X
@@ -140,16 +139,14 @@ do
 		end
 		local function place()
 			if thin then
-				local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
-				local middle = workspace.CurrentCamera.ViewportSize.X / 2 - gui.AbsolutePosition.X
-				local r = thin.phoneTop(gui.AbsoluteSize.X, count, middle)
-				local h = r.day.h
+				local day = thin.phone(gui.AbsoluteSize.X, gui.AbsoluteSize.Y).day
+				local h = day.h
 				iconSlot.Size = UDim2.fromOffset(13, 13)
 				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 5)
-				root.Position, root.Size = UDim2.fromOffset(r.center, r.day.y), UDim2.fromOffset(0, h)
+				root.Position, root.Size = UDim2.new(0.5, 0, 0, day.y), UDim2.fromOffset(0, h)
 				textLbl.Size, timeLbl.Size = UDim2.fromOffset(0, h), UDim2.fromOffset(0, h)
 				-- место строки ведёт список; Position читает ползунок времени админа
-				timeRow.Position, timeRow.Size = UDim2.fromOffset(0, r.day.y), UDim2.fromOffset(0, h)
+				timeRow.Position, timeRow.Size = UDim2.fromOffset(0, day.y), UDim2.fromOffset(0, h)
 				return
 			end
 			local layout = top.content(gui.AbsoluteSize.X)
@@ -162,7 +159,6 @@ do
 			timeLbl.TextSize = if t.w < 120 then 21 else 26
 		end
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-		if thin then player:GetAttributeChangedSignal("HasBackpack"):Connect(place) end
 		place()
 	end
 end
