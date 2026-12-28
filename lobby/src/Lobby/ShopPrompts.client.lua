@@ -37,6 +37,7 @@ local player = Players.LocalPlayer
        Load    — ЗАГРУЗИТЬ ИГРУ ]]
 local PROMPTS = {
 	Arsenal = { menu = "Weapons", action = "Арсенал" },
+	Shop = { menu = "Shop", action = "Магазин" },
 }
 
 local HOLD_DURATION = 0.5   -- сек: «при зажатии», а не по короткому нажатию

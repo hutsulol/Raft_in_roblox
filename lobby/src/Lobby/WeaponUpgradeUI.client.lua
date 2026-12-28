@@ -446,8 +446,15 @@ end
 -- ⚠️ selectedId объявлена ниже по файлу, поэтому берём её через _G-независимую
 -- ссылку: функция вызывается уже после загрузки всего скрипта.
 local selectedIdRef
+--[[ Витрина-помост (атрибут ShowAll): у каждой пушки своя тумба, поэтому пока
+     меню закрыто, видны все. Меню открыли — остаётся одна выбранная, чтобы
+     соседние не лезли в кадр. ]]
 local function applySelectionToWorld()
 	if not arsenalRoot or not selectedIdRef then return end
+	if arsenalRoot:GetAttribute("ShowAll") and _G.LobbyCameraOwner ~= "Weapons" then
+		for _, w in ipairs(Config.Weapons) do setModelVisible(weaponModel(w.id), true) end
+		return
+	end
 	showOnly(selectedIdRef())
 end
 
@@ -1261,8 +1268,9 @@ local function closeMenu()
 	tellMerchant("Close")
 	root.Visible = false
 	chrome.Visible = false
-	-- витрину не трогаем: выбранная пушка остаётся стоять и после закрытия
 	restoreCamera()
+	-- на помосте снова видны все пушки; на старом круге остаётся выбранная
+	applySelectionToWorld()
 	unfreezePlayer()
 end
 
@@ -1372,6 +1380,7 @@ task.spawn(function()
 		task.wait(1)
 	end
 	if not root then return end
+	if root:GetAttribute("Still") then return end   -- помост стоит на сваях, не качается
 
 	local okPivot, base = pcall(function() return root:GetPivot() end)
 	if not okPivot or not base then return end

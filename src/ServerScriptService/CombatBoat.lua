@@ -142,6 +142,11 @@ function Combat.targetsRaft(p, profile)
 	return (p.volley or 0) % 4 == (profile.firstOnRaft and 0 or 3)
 end
 
+-- Когда катер один, первая очередь показывает угрозу настилу. Затем каждая четвёртая.
+function Combat.targetsRaft(p, profile)
+	return (p.volley or 0) % 4 == (profile.firstOnRaft and 0 or 3)
+end
+
 -- Ствол должен удерживать ту же цель всю подготовку, включая знак над головой.
 function Combat.trigger(p, fire, now, id, raft, profile)
 	if p.lock ~= id then

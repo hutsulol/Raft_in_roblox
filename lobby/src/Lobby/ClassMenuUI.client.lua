@@ -200,7 +200,6 @@ local classes = {
 		name = "ДАЙВЕР",
 		icon = "\u{2693}\u{FE0F}", -- ⚓ (эмодзи-стиль → гарантированно рисуется)
 		stars = 1,
-		price = 5000,
 		models = { "StarterCharacter", "Diver", "diver", "DiverCharacter" },
 		perks = {
 			"Полная защита от радиации океана",
@@ -217,7 +216,6 @@ local classes = {
 		name = "ВЫЖИВШИЙ",
 		icon = "\u{1F480}", -- 💀 (эмодзи → гарантированно рисуется)
 		stars = 2,
-		price = 15000,
 		models = { "survivor", "Survivor", "SurvivorCharacter" },
 		perks = {
 			"Медленнее расходуются голод и жажда",
