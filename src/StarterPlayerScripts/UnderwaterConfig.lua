@@ -2,7 +2,7 @@
 -- перекрывает флаг, в опубликованной игре атрибут не учитывается.
 local rgb = Color3.fromRGB
 return {
-    UNDERWATER_ENABLED = false,
+    UNDERWATER_ENABLED = true,
     hysteresis = .09, -- студа в обе стороны до поправки ближней плоскости
     enter = .16, exit = .21, wash = .24, peak = .038, blur = 9,
     jump = 64, -- перенос камеры без перехода через поверхность
