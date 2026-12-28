@@ -29,14 +29,11 @@
       "LobbyMenuTheme": {
         "$path": "src/Shared/LobbyMenuTheme.lua"
       },
-      "MerchantClips": {
-        "$path": "src/Shared/MerchantClips.lua"
+      "KeeperMoves": {
+        "$path": "src/Shared/KeeperMoves.lua"
       },
       "MerchantKit": {
         "$className": "Folder",
-        "MerchantAnim": {
-          "$path": "src/Shared/MerchantAnim.lua"
-        },
         "ShopSignal": {
           "$className": "RemoteEvent"
         },
@@ -70,8 +67,8 @@
         "LobbyNpcAnimator": {
           "$path": "src/Lobby/LobbyNpcAnimator.server.lua"
         },
-        "MerchantBrain": {
-          "$path": "src/Lobby/MerchantBrain.server.lua"
+        "ArsenalKeeper": {
+          "$path": "src/Lobby/ArsenalKeeper.server.lua"
         },
         "LeaderBoard": {
           "$path": "src/Lobby/LeaderBoard.server.lua"
@@ -129,8 +126,8 @@
           "LobbyMusic": {
             "$path": "src/Lobby/LobbyMusic.client.lua"
           },
-          "MerchantAnimClient": {
-            "$path": "src/Lobby/MerchantAnimClient.client.lua"
+          "ArsenalKeeperClient": {
+            "$path": "src/Lobby/ArsenalKeeperClient.client.lua"
           },
           "LeaderBoardUI": {
             "$path": "src/Lobby/LeaderBoardUI.client.lua"
