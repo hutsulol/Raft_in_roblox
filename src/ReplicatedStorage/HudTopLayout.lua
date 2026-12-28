@@ -55,11 +55,11 @@ end
      места. Вода, еда и здоровье — три тонкие полоски слева сверху под кнопками
      Roblox, под ними задание одной строкой, новые предметы — вверху правее
      центра, снизу только занятые слоты. ]]
--- Верхняя полоса, область TopbarSafeInsets: слева две капсулы
--- (деньги; день и часы), справа круглые кнопки вплотную. Не хватает ширины —
--- прячутся часы, потом день. pill — тёмная подложка, цифры лежат внутри неё.
-function Layout.phoneTop(width, count, height)
-	local k = Layout.phoneScale(height)
+-- Верхняя полоса, область TopbarSafeInsets. Деньги — главное число игры:
+-- крупно, по центру экрана (center — его середина в координатах области), день и
+-- часы строкой ровно под ними. Справа круглые кнопки вплотную. На узком экране
+-- столбик сдвигается влево, чтобы не лечь на кнопки.
+function Layout.phoneTop(width, count, center)
 	local size = 44
 	local pitch = 44
 	local menu = {}
@@ -67,20 +67,13 @@ function Layout.phoneTop(width, count, height)
 		menu[i] = { x = width - (count - i + 1) * pitch, y = 7, w = size, h = size }
 	end
 	local free = width - count * pitch
-	k = math.clamp(math.min(k, free / 228), 1, 1.3)
-	local function box(x, w) return { x = math.round(x * k), y = 7, w = math.round(w * k), h = 44 } end
-	local hours, day = free >= 228, free >= 178
-	local function pill(x, w)
-		local r = box(x, w)
-		r.h = math.round(30 * k)
-		r.y = 29 - math.round(r.h / 2)
-		return r
-	end
+	local half = math.min(70, free / 2 - 2)
+	local x = math.round(math.clamp(center or width / 2, half + 2, free - half - 2))
 	return {
-		menu = menu, k = k, money = pill(6, 78),
-		pill = day and pill(90, if hours then 134 else 84) or nil,
-		day = day and box(98, 72) or nil,
-		time = hours and box(172, 44) or nil,
+		menu = menu, center = x,
+		-- наибольшие размеры; капсулы сжимаются по тексту и стоят по центру
+		money = { x = x - half, y = 4, w = half * 2, h = 32 },
+		day = { x = x - half, y = 39, w = half * 2, h = 17 },
 	}
 end
 

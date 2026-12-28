@@ -104,21 +104,25 @@ do
 		root.AutomaticSize = Enum.AutomaticSize.None
 		root.AnchorPoint = Vector2.zero
 		timeRow.AnchorPoint = Vector2.zero
-		textLbl.AutomaticSize = Enum.AutomaticSize.None
-		textLbl.TextScaled = true
-		-- Телефон: белые цифры в тёмной капсуле, как кнопки Roblox рядом.
-		local pill, sunMark, moonMark
+		-- Телефон: одна строка «солнце, день, часы» ровно под деньгами. Ширина —
+		-- по тексту, поэтому содержимое всегда посередине капсулы.
+		local sunMark, moonMark
 		if thin then
 			local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
-			pill = new("Frame", { Name = "Pill", BackgroundColor3 = Glyph.DISC, BackgroundTransparency = 0.12,
-				BorderSizePixel = 0, ZIndex = 0 }, gui)
-			new("UICorner", { CornerRadius = UDim.new(1, 0) }, pill)
-			local size = math.round(16 * thin.phoneScale(workspace.CurrentCamera.ViewportSize.Y))
+			root.AnchorPoint = Vector2.new(0.5, 0)
+			root.AutomaticSize = Enum.AutomaticSize.X
+			root.BackgroundColor3, root.BackgroundTransparency = Glyph.DISC, 0.12
+			new("UICorner", { CornerRadius = UDim.new(1, 0) }, root)
+			new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, root)
+			timeRow.LayoutOrder, timeRow.AutomaticSize = 3, Enum.AutomaticSize.X
+			timeLbl.AutomaticSize = Enum.AutomaticSize.X
+			timeRow.Parent = root
+			textLbl.TextSize, timeLbl.TextSize = 12, 12
+			local size = 13
 			sunLbl.Text, moonLbl.Text = "", ""
 			sunMark = Glyph.draw(sunLbl, "sun", size, Color3.fromRGB(255, 209, 102))
 			moonMark = Glyph.draw(moonLbl, "moon", size, Color3.fromRGB(190, 214, 255))
 			textLbl.Font, timeLbl.Font = Enum.Font.GothamBold, Enum.Font.GothamMedium
-			textLbl.TextXAlignment, timeLbl.TextXAlignment = Enum.TextXAlignment.Left, Enum.TextXAlignment.Left
 			timeLbl.TextColor3 = Color3.fromRGB(200, 206, 216)
 			-- смена дня и ночи возвращает обводку, поэтому красим её под капсулу
 			textLbl.TextStrokeColor3, timeLbl.TextStrokeColor3 = Glyph.DISC, Glyph.DISC
@@ -129,26 +133,23 @@ do
 			Lighting:GetPropertyChangedSignal("ClockTime"):Connect(marks)
 			marks()
 		end
-		new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
+		if not thin then
+			textLbl.AutomaticSize = Enum.AutomaticSize.None
+			textLbl.TextScaled = true
+			new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
+		end
 		local function place()
 			if thin then
 				local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
-				local r = thin.phoneTop(gui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
-				root.Visible, timeRow.Visible, pill.Visible = r.day ~= nil, r.time ~= nil, r.pill ~= nil
-				if r.pill then
-					pill.Position, pill.Size = UDim2.fromOffset(r.pill.x, r.pill.y), UDim2.fromOffset(r.pill.w, r.pill.h)
-				end
-				local icon = math.round(16 * r.k)
-				iconSlot.Size = UDim2.fromOffset(icon, icon)
+				local middle = workspace.CurrentCamera.ViewportSize.X / 2 - gui.AbsolutePosition.X
+				local r = thin.phoneTop(gui.AbsoluteSize.X, count, middle)
+				local h = r.day.h
+				iconSlot.Size = UDim2.fromOffset(13, 13)
 				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 5)
-				if r.day then
-					root.Position, root.Size = UDim2.fromOffset(r.day.x, r.day.y), UDim2.fromOffset(r.day.w, r.day.h)
-					textLbl.Size = UDim2.fromOffset(r.day.w - icon - 5, icon)
-				end
-				if r.time then
-					timeRow.Position, timeRow.Size = UDim2.fromOffset(r.time.x, r.time.y), UDim2.fromOffset(r.time.w, r.time.h)
-					timeLbl.TextSize = math.round(13 * r.k)
-				end
+				root.Position, root.Size = UDim2.fromOffset(r.center, r.day.y), UDim2.fromOffset(0, h)
+				textLbl.Size, timeLbl.Size = UDim2.fromOffset(0, h), UDim2.fromOffset(0, h)
+				-- место строки ведёт список; Position читает ползунок времени админа
+				timeRow.Position, timeRow.Size = UDim2.fromOffset(0, r.day.y), UDim2.fromOffset(0, h)
 				return
 			end
 			local layout = top.content(gui.AbsoluteSize.X)

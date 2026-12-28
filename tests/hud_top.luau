@@ -67,18 +67,15 @@ local function phone(case, count, system, busy, slots, area)
 	end
 	local function box(x, y, rw, rh) return { x = x, y = y, w = rw, h = rh } end
 	add("Roblox", box(0, -58, system, 58))
-	local top = layout.phoneTop(w - system, count, height)
+	local top = layout.phoneTop(w - system, count, w / 2 - system)
 	for i, r in ipairs(top.menu) do add("menu" .. i, box(system + r.x, r.y - 58, r.w, r.h), true, true) end
-	for _, key in ipairs({ "money", "pill" }) do
+	for _, key in ipairs({ "money", "day" }) do
 		local r = top[key]
-		if r then add(key, box(system + r.x, r.y - 58, r.w, r.h), false, true) end
+		add(key, box(system + r.x, r.y - 58, r.w, r.h), false, true)
 	end
-	assert(top.money and (top.pill ~= nil) == (top.day ~= nil))
-	for _, key in ipairs({ "day", "time" }) do
-		local r, pill = top[key], top.pill
-		assert(not r or r.x >= pill.x and r.x + r.w <= pill.x + pill.w, key .. " вне капсулы")
-	end
-	if top.time then assert(top.day.x + top.day.w <= top.time.x) end
+	-- «999.9M» цифрой 23: монета 28, отступы 23, число до 88
+	assert(top.money.w >= 139, "деньги не влезут")
+	if width >= 740 and count == 5 then assert(math.abs(system + top.center - w / 2) <= 1, "деньги не по центру") end
 	local p = layout.phone(w, h)
 	add("vitals", p.vitals, false, true)
 	local q = p.quest

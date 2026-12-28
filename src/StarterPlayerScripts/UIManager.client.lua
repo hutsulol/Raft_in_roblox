@@ -724,17 +724,21 @@ if thin then
 		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
 	}, playerGui)
 	balanceRow.Parent = topGui
-	-- Тёмная капсула вместо жёлтых цифр с толстой обводкой: монета и белое число.
-	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
-	balanceRow.AutomaticSize = Enum.AutomaticSize.None
-	balanceRow.BackgroundColor3, balanceRow.BackgroundTransparency = Glyph.DISC, 0.12
+	-- Деньги — главное число: крупно, золотом, по центру экрана сверху. Капсула
+	-- обнимает число, поэтому монета с числом всегда посередине.
+	local gold = Color3.fromRGB(255, 209, 64)
+	balanceRow.AnchorPoint = Vector2.new(0.5, 0)
+	balanceRow.AutomaticSize = Enum.AutomaticSize.X
+	balanceRow.BackgroundColor3, balanceRow.BackgroundTransparency = Color3.fromRGB(18, 18, 21), 0.1
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, balanceRow)
-	coinLbl.TextColor3, coinLbl.Font = Color3.new(1, 1, 1), Enum.Font.GothamBold
-	coinLbl.TextXAlignment = Enum.TextXAlignment.Left
-	if balanceIcon then
-		balanceIcon.Image = ""
-		Glyph.draw(balanceIcon, "coin", math.round(16 * thin.phoneScale(workspace.CurrentCamera.ViewportSize.Y)), Color3.fromRGB(255, 209, 102))
-	end
+	new("UIStroke", { Thickness = 2, Color = gold, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, balanceRow)
+	balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, 4), UDim.new(0, 13)
+	balanceLayout.Padding = UDim.new(0, 6)
+	if balanceIcon then balanceIcon.Size = UDim2.fromOffset(26, 26) end
+	balanceTextSize:Destroy()
+	coinLbl.TextScaled, coinLbl.TextSize = false, 23
+	coinLbl.AutomaticSize = Enum.AutomaticSize.X
+	coinLbl.TextColor3, coinLbl.Font = gold, Enum.Font.GothamBlack
 	-- Подсказка о болезни справа от полосок: под ними стоит задание.
 	tipHolder.AnchorPoint = Vector2.zero
 	tipHolder.Position = UDim2.new(1, 8, 0, -30)
@@ -757,15 +761,11 @@ if thin then
 		airRow.Position = UDim2.fromOffset(r.air.x, r.air.y)
 		airRow.Size = UDim2.fromOffset(r.air.w, r.air.h)
 		local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
-		local bar = thin.phoneTop(topGui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
-		local m = bar.money
-		local icon, pad = math.round(16 * bar.k), math.round(8 * bar.k)
-		balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, pad), UDim.new(0, pad)
-		balanceLayout.Padding = UDim.new(0, 5)
-		balanceRow.Position, balanceRow.Size = UDim2.fromOffset(m.x, m.y), UDim2.fromOffset(m.w, m.h)
-		if balanceIcon then balanceIcon.Size = UDim2.fromOffset(icon, icon) end
-		coinLbl.Size = UDim2.fromOffset(m.w - icon - 5 - pad * 2, icon)
-		balanceTextSize.MinTextSize, balanceTextSize.MaxTextSize = 9, icon - 2
+		local middle = workspace.CurrentCamera.ViewportSize.X / 2 - topGui.AbsolutePosition.X
+		local bar = thin.phoneTop(topGui.AbsoluteSize.X, count, middle)
+		balanceRow.Position = UDim2.fromOffset(bar.center, bar.money.y)
+		balanceRow.Size = UDim2.fromOffset(0, bar.money.h)
+		coinLbl.Size = UDim2.fromOffset(0, bar.money.h)
 	end
 	coinLbl:FindFirstChildOfClass("UIStroke").Enabled = false
 	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)

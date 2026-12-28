@@ -630,7 +630,7 @@ local function topRelayout(pg)
 		local index = topLayout.order[gui.Name]
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
 		slots = slots or if HudScale.phoneLayout
-			then topLayout.phoneTop(gui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y).menu
+			then topLayout.phoneTop(gui.AbsoluteSize.X, count).menu
 			else topLayout.menu(gui.AbsoluteSize.X, count)
 		if HudScale.phoneLayout then
 			for _, d in ipairs(e.root:GetDescendants()) do
