@@ -33,11 +33,12 @@ holder.ZIndex = 1
 -- AbsolutePosition у всех слоёв в одной системе отсчёта (даже при IgnoreGuiInset),
 -- поэтому сравниваем напрямую и двигаем полосу на разницу.
 task.spawn(function()
-	local top = require(ReplicatedStorage:WaitForChild("HudScale")).topLayout
+	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+	local top, thin = hud.topLayout, hud.phoneLayout
 	if top then
 		sg.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 		local function place()
-			local r = top.content(sg.AbsoluteSize.X).raft
+			local r = if thin then thin.phone(sg.AbsoluteSize.X, sg.AbsoluteSize.Y).raft else top.content(sg.AbsoluteSize.X).raft
 			holder.Size = UDim2.fromOffset(r.w, r.h)
 			holder.Position = UDim2.new(.5, 0, 0, r.y)
 		end
@@ -85,6 +86,12 @@ local label = HudStyle.label({
 	font = Enum.Font.GothamBlack, textSize = 16, color = Color3.fromRGB(255, 255, 255),
 	strokeT = 0.25, zIndex = 6,
 })
+
+if require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then
+	track.Size = UDim2.new(1, -2, 1, -2)
+	fillGloss.Visible = false
+	label.TextScaled = true
+end
 
 local TweenService = game:GetService("TweenService")
 local function update()

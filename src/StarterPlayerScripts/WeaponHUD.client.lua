@@ -77,7 +77,8 @@ mk("UIListLayout", {
      (перезарядка, HudScale.actionSlot), и хотбар тянется почти до края.
      Блок «РЕВОЛЬВЕР · 6/6 · запас 18» ложился поверх последних слотов хотбара
      (эмулятор iPhone, 2026-11-24). Наверху справа во время стрельбы свободно. ]]
-if require(game:GetService("ReplicatedStorage"):WaitForChild("HudScale")).isPhone() then
+local Hud = require(game:GetService("ReplicatedStorage"):WaitForChild("HudScale"))
+if Hud.isPhone() and not Hud.phoneLayout then
 	root.AnchorPoint = Vector2.new(1, 0)
 	root.Position = UDim2.new(1, -16, 0, 6)
 	mk("UIScale", { Scale = 0.7 }, root)
@@ -160,6 +161,27 @@ mk("TextLabel", {
 	TextStrokeColor3 = BLACK, TextStrokeTransparency = 0.2, Text = "ПЕРЕЗАРЯДКА — [R]",
 }, reloadHint)
 
+-- Тонкая раскладка: только «4 /18» прямо над кнопкой перезарядки. Название
+-- ствола игрок видит в слоте, пустой магазин — красной цифрой.
+if Hud.phoneLayout then
+	gui.IgnoreGuiInset = true
+	nameLbl.Visible, rarityLbl.Visible, magSizeLbl.Visible = false, false, false
+	sep.Visible, zapasLbl.Visible = false, false
+	root.AnchorPoint = Vector2.new(0.5, 1)
+	ammoRow.Size = UDim2.fromOffset(0, 26)
+	magLbl.Size, reserveLbl.Size = UDim2.fromOffset(0, 26), UDim2.fromOffset(0, 24)
+	magLbl.TextSize, reserveLbl.TextSize = 26, 16
+	task.spawn(function()
+		while root.Parent do
+			if gui.Enabled then
+				local center, size = Hud.actionSlotRect()
+				root.Position = UDim2.fromOffset(center.X, center.Y - size / 2 - 4)
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
 -- ── обновление значений ──
 local function setValues(cfg, cur, magSize, reserve)
 	nameLbl.Text = cfg.name
@@ -170,11 +192,11 @@ local function setValues(cfg, cur, magSize, reserve)
 	cur = cur or 0; magSize = math.max(magSize or 1, 1); reserve = reserve or 0
 	magLbl.Text = tostring(cur)
 	magSizeLbl.Text = "/" .. magSize
-	reserveLbl.Text = tostring(reserve)
+	reserveLbl.Text = (Hud.phoneLayout and "/" or "") .. tostring(reserve)
 	local pct = cur / magSize
 	magLbl.TextColor3 = (cur == 0 and Color3.fromRGB(212, 53, 53))
 		or (pct <= 0.25 and Color3.fromRGB(232, 185, 58)) or WHITE
-	reloadHint.Visible = (cur == 0 and reserve > 0)
+	reloadHint.Visible = cur == 0 and reserve > 0 and not Hud.phoneLayout
 end
 
 -- ── гасим родной ammo-GUI ствола (чтобы не дублировать) ──

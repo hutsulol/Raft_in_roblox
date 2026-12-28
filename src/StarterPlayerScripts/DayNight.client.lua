@@ -97,9 +97,10 @@ local timeLbl = new("TextButton", {
 }, timeRow)
 
 do
-	local top = require(ReplicatedStorage:WaitForChild("HudScale")).topLayout
+	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+	local top, thin = hud.topLayout, hud.phoneLayout
 	if top then
-		gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		gui.ScreenInsets = if thin then Enum.ScreenInsets.TopbarSafeInsets else Enum.ScreenInsets.CoreUISafeInsets
 		root.AutomaticSize = Enum.AutomaticSize.None
 		root.AnchorPoint = Vector2.zero
 		timeRow.AnchorPoint = Vector2.zero
@@ -107,6 +108,24 @@ do
 		textLbl.TextScaled = true
 		new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
 		local function place()
+			if thin then
+				local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
+				local r = thin.phoneTop(gui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
+				root.Visible, timeRow.Visible = r.day ~= nil, r.time ~= nil
+				local icon = math.round(18 * r.k)
+				iconSlot.Size = UDim2.fromOffset(icon, icon)
+				sunLbl.TextSize, moonLbl.TextSize = icon - 3, icon - 3
+				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 3)
+				if r.day then
+					root.Position, root.Size = UDim2.fromOffset(r.day.x, r.day.y), UDim2.fromOffset(r.day.w, r.day.h)
+					textLbl.Size = UDim2.fromOffset(r.day.w - icon - 5, icon)
+				end
+				if r.time then
+					timeRow.Position, timeRow.Size = UDim2.fromOffset(r.time.x, r.time.y), UDim2.fromOffset(r.time.w, r.time.h)
+					timeLbl.TextSize = math.round(14 * r.k)
+				end
+				return
+			end
 			local layout = top.content(gui.AbsoluteSize.X)
 			local d, t = layout.day, layout.time
 			root.Position = UDim2.fromOffset(d.x, d.y)
@@ -117,6 +136,7 @@ do
 			timeLbl.TextSize = if t.w < 120 then 21 else 26
 		end
 		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		if thin then player:GetAttributeChangedSignal("HasBackpack"):Connect(place) end
 		place()
 	end
 end

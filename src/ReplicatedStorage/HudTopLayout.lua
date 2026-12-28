@@ -51,17 +51,51 @@ function Layout.actionSize(bottom, desired)
 	return math.clamp(math.floor(bottom - 96), 44, desired)
 end
 
-function Layout.bottom(width, height)
-	-- 8 ячеек по 86, по 6 между ними и по краям. Оставляем место
-	-- для стика и прыжка даже на планшете с большой высотой.
-	local scale = math.clamp(math.min((width - 300) / 742, height / 620), 45 / 86, 1)
-	local barH = math.ceil(98 * scale)
-	local bottom = math.round(16 * scale)
-	local strip = math.clamp(width - 286, 400, 556)
+--[[ ТЕЛЕФОН И ПЛАНШЕТ (владелец, 2026-12-28): интерфейс занимал слишком много
+     места. Вода, еда и здоровье — три тонкие полоски слева сверху под кнопками
+     Roblox, под ними задание одной строкой, новые предметы — вверху правее
+     центра, снизу только занятые слоты. ]]
+-- Верхняя полоса, область TopbarSafeInsets: слева деньги, день и часы,
+-- справа кнопки. Не хватает ширины — прячутся часы, потом день.
+function Layout.phoneTop(width, count, height)
+	local k = Layout.phoneScale(height)
+	local size = 44
+	local pitch = math.min(48, math.floor((width - 86) / count))
+	local menu = {}
+	for i = 1, count do
+		menu[i] = { x = width - (count - i + 1) * pitch, y = 7, w = size, h = size }
+	end
+	local free = width - count * pitch
+	k = math.clamp(math.min(k, free / 198), 1, 1.3)
+	local function box(x, w) return { x = math.round(x * k), y = 7, w = math.round(w * k), h = 44 } end
 	return {
-		scale = scale, bottom = bottom, barH = barH, strip = strip,
-		airCenter = if width < 960 then width - 144 - 105 else math.round(width / 2),
-		statusBottom = bottom + barH + 8, clearance = bottom + barH + 8 + 49,
+		menu = menu, k = k, money = box(6, 74),
+		day = free >= 154 and box(82, 70) or nil,
+		time = free >= 198 and box(154, 44) or nil,
+	}
+end
+
+function Layout.phoneScale(height)
+	return if height and height >= 500 then 1.3 else 1
+end
+
+-- Остальное — внутри CoreUISafeInsets.
+function Layout.phone(width, height)
+	local k = Layout.phoneScale(height + 58)   -- 58 — верхняя полоса Roblox
+	local function box(x, y, w, h) return { x = x, y = y, w = w, h = h } end
+	local slots = 44 / 86 * k
+	local noticeScale = .6 * k
+	local noticeX = math.round(208 * k)
+	local itemsX = math.max(math.round(width * .55), math.ceil(noticeX + 340 * noticeScale + 8))
+	return {
+		k = k,
+		vitals = box(8, 0, math.round(132 * k), math.round(46 * k)),
+		quest = { x = 8, y = math.round(52 * k), scale = .8 * k },
+		raft = box(math.round(width / 2 - 90 * k), 0, math.round(180 * k), math.round(15 * k)),
+		notice = { x = noticeX, y = math.round(22 * k), w = 340 * noticeScale, h = 70 * noticeScale, scale = noticeScale },
+		items = box(itemsX, math.round(22 * k), math.round(170 * k), math.round(34 * k)),
+		air = box(math.round(width / 2 - 85 * k), math.round(height - 74 * k), math.round(170 * k), math.round(16 * k)),
+		slots = { scale = slots, bottom = 1, barH = math.ceil(98 * slots), status = math.ceil(22 * k) },
 	}
 end
 

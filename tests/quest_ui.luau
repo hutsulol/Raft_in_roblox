@@ -102,6 +102,7 @@ for _, k in ipairs({ "UDim2", "UDim", "Color3", "Vector2", "ColorSequence", "Twe
 env.Enum = R.Enum
 env.TweenInfo = env.TweenInfo or { new = function() return true end }
 env.require = function(k) return assert(modules[k], k) end
+modules.HudScale = {}
 modules.QuestPresentation = luau.load(fs.readFile("src/ReplicatedStorage/QuestPresentation.lua"), { environment = env })()
 
 local function quest(id, progress, goal, extra)
@@ -128,6 +129,19 @@ view:Render(quest("a", 1, 3))
 assert(not view.open and view.counter.Text == "1/3", "прогресс карточку не раскрывает")
 for _, fn in ipairs(view.card.Activated) do fn() end
 assert(view.open)
+
+-- Телефон: свёрнутое задание — одна строка с названием, касание шире строки.
+modules.HudScale.phoneLayout = {}
+local strip = modules.QuestPresentation.new(player)
+strip:Render(quest("a", 0, 3))
+assert(strip.open and not strip.tap.Visible)
+task.step(7)
+assert(not strip.open and strip.root.Size.Y.Offset == 34 and strip.objective.Visible and not strip.foot.Visible)
+assert(strip.tap.Visible and strip.tap.Size.Y.Offset * .8 >= 44)
+for _, fn in ipairs(strip.tap.Activated) do fn() end
+assert(strip.open and strip.objective.Size.X.Offset == 186 and strip.foot.Visible)
+strip:Render(nil)
+modules.HudScale.phoneLayout = nil
 
 -- Награда и сразу следующий снимок: новое задание ждёт конца праздника.
 view:Complete({ quest = "a", title = "Дело a", parts = quest("a", 3, 3).reward.parts })

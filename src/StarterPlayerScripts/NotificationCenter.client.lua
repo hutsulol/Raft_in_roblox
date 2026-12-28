@@ -76,7 +76,9 @@ do
 		local scale = Hud.applyScale(container, 1)
 		local function place()
 			local island = playerGui:FindFirstChild("IslandQuestGui")
-			local r = Hud.topLayout.content(screenGui.AbsoluteSize.X, Hud.isPhone(), island and island.Enabled).notice
+			local view = screenGui.AbsoluteSize
+			local r = if Hud.phoneLayout then Hud.phoneLayout.phone(view.X, view.Y).notice
+				else Hud.topLayout.content(view.X, false, island and island.Enabled).notice
 			container.Position = UDim2.fromOffset(r.x + r.w, r.y)
 			scale.Scale = r.scale
 		end

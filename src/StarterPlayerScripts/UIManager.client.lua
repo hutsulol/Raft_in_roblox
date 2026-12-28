@@ -122,6 +122,15 @@ local BAR_SMALL   = 22    -- высота капсул сытости и жаж�
 local BAR_BIG     = 28    -- высота капсулы здоровья
 local SHADOW_DROP = 3     -- «хард-шэдоу»: смещение вниз без размытия
 local FILL_INSET  = 2     -- заливка утоплена в трек
+-- Телефон: полоски тонкие, значок ростом с палочку, обводка в один пиксель.
+local thin = Hud.phoneLayout
+local LINE = thin and 1.5 or 3
+if thin then
+	local k = thin.phoneScale(workspace.CurrentCamera.ViewportSize.Y)
+	BADGE_SMALL, BADGE_BIG = math.round(14 * k), math.round(14 * k)
+	BAR_SMALL, BAR_BIG = math.round(9 * k), math.round(9 * k)
+	OVER_SMALL, OVER_BIG, SHADOW_DROP, FILL_INSET = 4, 4, 0, 1
+end
 local TWEEN = TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 local function new(class, props, parent)
@@ -346,7 +355,7 @@ local function makeBar(parent, order, width, barH, badgeH, overlap, iconSpec, sc
 		ClipsDescendants = true,
 	}, holder)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, track)
-	local trackLine = new("UIStroke", { Thickness = 3, Color = hex(scheme.line) }, track)
+	local trackLine = new("UIStroke", { Thickness = LINE, Color = hex(scheme.line) }, track)
 
 	local fill = new("Frame", {
 		Name = "Fill",
@@ -365,7 +374,7 @@ local function makeBar(parent, order, width, barH, badgeH, overlap, iconSpec, sc
 		Name = "Gloss",
 		Position = UDim2.new(0, 10, 0, 3), Size = UDim2.new(1, -20, 0, barH >= 28 and 7 or 6),
 		BackgroundColor3 = C.white, BackgroundTransparency = 0.55,
-		BorderSizePixel = 0, ZIndex = 4,
+		BorderSizePixel = 0, ZIndex = 4, Visible = not thin,
 	}, fill)
 	new("UICorner", { CornerRadius = UDim.new(1, 0) }, gloss)
 
@@ -399,9 +408,10 @@ local function makeBar(parent, order, width, barH, badgeH, overlap, iconSpec, sc
 		Rotation = 90,
 		Color = ColorSequence.new(hex(scheme.badgeA), hex(scheme.badgeB)),
 	}, badge)
-	local badgeLine = new("UIStroke", { Thickness = 3, Color = hex(scheme.line) }, badge)
+	local badgeLine = new("UIStroke", { Thickness = LINE, Color = hex(scheme.line) }, badge)
 
-	local icon = makeIcon(badge, iconSpec, math.floor(badgeH * 0.62), 1)
+	local iconSize = if thin then badgeH + 2 else math.floor(badgeH * 0.62)
+	local icon = makeIcon(badge, iconSpec, iconSize, 1)
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.Position = UDim2.fromScale(0.5, 0.5)
 	icon.ZIndex = 7
@@ -437,7 +447,7 @@ local function makeBar(parent, order, width, barH, badgeH, overlap, iconSpec, sc
 
 	function handle.setIcon(spec)
 		local old = icon
-		icon = makeIcon(badge, spec, math.floor(badgeH * 0.62), 1)
+		icon = makeIcon(badge, spec, iconSize, 1)
 		icon.AnchorPoint = Vector2.new(0.5, 0.5)
 		icon.Position = UDim2.fromScale(0.5, 0.5)
 		icon.ZIndex = 7
@@ -672,7 +682,8 @@ local airRow = new("Frame", {
 	Size = UDim2.new(1, 0, 0, BADGE_SMALL + SHADOW_DROP),
 	BackgroundTransparency = 1, Visible = false,
 }, root)
-local airBar = makeBar(airRow, 1, UDim2.fromScale(1, 1), BAR_SMALL, BADGE_SMALL,
+local airBar = makeBar(airRow, 1, UDim2.fromScale(1, 1),
+	thin and BAR_SMALL + 5 or BAR_SMALL, thin and BADGE_SMALL + 4 or BADGE_SMALL,
 	OVER_SMALL, ICON.air, SCHEME.air, true)
 
 task.spawn(function()
@@ -693,34 +704,62 @@ task.spawn(function()
 	refresh()
 end)
 
--- На сенсорном экране над слотами остаётся одна строка. У краёв
--- остаются свободные зоны для джойстика и прыжка.
-if Hud.topLayout and (game:GetService("UserInputService").TouchEnabled or Hud.isPhone()) then
+-- Телефон: вода, еда и здоровье столбиком слева сверху, сразу под кнопками
+-- Roblox; деньги — в верхней полосе рядом с ними. Воздух — над слотами.
+if thin then
 	screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-	local list = root:FindFirstChildOfClass("UIListLayout")
-	list.FillDirection = Enum.FillDirection.Horizontal
-	list.VerticalAlignment = Enum.VerticalAlignment.Center
-	root.AnchorPoint = Vector2.new(.5, 1)
-	root.AutomaticSize = Enum.AutomaticSize.None
 	hudScale.Scale = 1
+	root.AnchorPoint = Vector2.zero
+	root.AutomaticSize = Enum.AutomaticSize.None
+	local list = root:FindFirstChildOfClass("UIListLayout")
+	list.VerticalAlignment = Enum.VerticalAlignment.Top
+	local pair = pairRow:FindFirstChildOfClass("UIListLayout")
+	pair.FillDirection = Enum.FillDirection.Vertical
+	thirstBar.holder.LayoutOrder, hungerBar.holder.LayoutOrder = 1, 2
+	if healthBar.text then healthBar.text.Visible = false end
 	airRow.Parent = screenGui
-	airRow.AnchorPoint = Vector2.new(.5, 1)
-	airRow.Size = UDim2.fromOffset(210, BADGE_SMALL + SHADOW_DROP)
-	tipHolder.AnchorPoint = Vector2.new(1, 1)
-	tipHolder.Position = UDim2.new(1, 0, 0, -6)
+	airBar.text.TextScaled = true
+	local topGui = new("ScreenGui", {
+		Name = "BalanceGui", DisplayOrder = 15, ResetOnSpawn = false,
+		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
+	}, playerGui)
+	balanceRow.Parent = topGui
+	-- Подсказка о болезни справа от полосок: под ними стоит задание.
+	tipHolder.AnchorPoint = Vector2.zero
+	tipHolder.Position = UDim2.new(1, 8, 0, -30)
+	-- Ловим касание всем столбиком: одна полоска тоньше пальца.
+	hoverBtn.AnchorPoint = Vector2.new(0, 1)
+	hoverBtn.Position = UDim2.fromScale(0, 1)
 	statusStrip = function()
 		local view = screenGui.AbsoluteSize
-		local b = Hud.topLayout.bottom(view.X, view.Y)
-		root.Position = UDim2.new(.5, 0, 1, -b.statusBottom)
-		root.Size = UDim2.fromOffset(b.strip, BADGE_BIG + SHADOW_DROP)
-		airRow.Position = UDim2.new(0, b.airCenter, 1, -b.clearance - 4)
-		layoutBalance(1)
-		balanceRow.Size = UDim2.fromOffset(122, 36)
-		local pairWidth = math.floor((b.strip - 122 - ROW_GAP * 2) * .53)
-		pairRow.Size = UDim2.fromOffset(pairWidth, BADGE_SMALL + SHADOW_DROP)
-		healthRow.Size = UDim2.fromOffset(b.strip - pairWidth - 122 - ROW_GAP * 2, BADGE_BIG + SHADOW_DROP)
+		if view.X < 1 then return end
+		local r = thin.phone(view.X, view.Y)
+		local row = BADGE_SMALL
+		local gap = math.floor((r.vitals.h - row * 3) / 2)
+		list.Padding, pair.Padding = UDim.new(0, gap), UDim.new(0, gap)
+		root.Position = UDim2.fromOffset(r.vitals.x, r.vitals.y)
+		root.Size = UDim2.fromOffset(r.vitals.w, r.vitals.h)
+		pairRow.Size = UDim2.new(1, 0, 0, row * 2 + gap)
+		thirstBar.holder.Size, hungerBar.holder.Size = UDim2.new(1, 0, 0, row), UDim2.new(1, 0, 0, row)
+		healthRow.Size = UDim2.new(1, 0, 0, row)
+		hoverBtn.Size = UDim2.fromOffset(r.vitals.w, r.vitals.h)
+		airRow.Position = UDim2.fromOffset(r.air.x, r.air.y)
+		airRow.Size = UDim2.fromOffset(r.air.w, r.air.h)
+		local count = if player:GetAttribute("HasBackpack") == true then 6 else 5
+		local bar = thin.phoneTop(topGui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y)
+		local m = bar.money
+		local icon = math.round(20 * bar.k)
+		balancePadding.PaddingLeft, balancePadding.PaddingRight = UDim.new(0, 0), UDim.new(0, 0)
+		balanceLayout.Padding = UDim.new(0, 3)
+		balanceRow.Position, balanceRow.Size = UDim2.fromOffset(m.x, m.y), UDim2.fromOffset(m.w, m.h)
+		if balanceIcon then balanceIcon.Size = UDim2.fromOffset(icon, icon) end
+		coinLbl.Size = UDim2.fromOffset(m.w - icon - 3, icon)
+		balanceTextSize.MinTextSize, balanceTextSize.MaxTextSize = 9, icon - 3
 	end
+	coinLbl:FindFirstChildOfClass("UIStroke").Thickness = 2
 	screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
+	topGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(statusStrip)
+	player:GetAttributeChangedSignal("HasBackpack"):Connect(statusStrip)
 	statusStrip()
 end
 

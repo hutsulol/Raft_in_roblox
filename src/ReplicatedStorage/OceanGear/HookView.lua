@@ -138,6 +138,13 @@ local function meter()
         mark.Size=UDim2.fromOffset(3.35,2.4)
         pieces[i]=mark
     end
+    -- Кольцо вокруг точки. С пальцем без дела остаётся одна точка прицела.
+    local ringOn=true
+    local function ring(on)
+        if ringOn==on then return end
+        ringOn=on
+        for _,b in pieces do b.Visible=on end
+    end
     local info=Instance.new("TextLabel",g)
     info.Position=UDim2.new(.5,0,1,-144)
     info.AnchorPoint=Vector2.new(.5,1)
@@ -172,8 +179,17 @@ local function meter()
         end
         local pt=input:GetMouseLocation()
         center.Position=if first or not input.MouseEnabled then UDim2.fromScale(.5,.5) else UDim2.fromOffset(pt.X,pt.Y)
-        lens.Visible=ore~=nil and not dig
+        -- На телефоне вместо лупы точка с кольцом: кольцо и заполняется добычей.
+        local finger=input.TouchEnabled and not input.MouseEnabled
+        lens.Visible=ore~=nil and not dig and not finger
         center.Visible=not lens.Visible
+        local near=finger and (ore~=nil or dig~=nil)
+        ring(not finger or near or charge>0)
+        if near then
+            info.AnchorPoint,info.Position=Vector2.new(.5,0),UDim2.new(.5,0,.5,30)
+        else
+            info.AnchorPoint=Vector2.new(.5,1)
+        end
         if lens.Visible then lens.Position=center.Position end
         local amount=math.floor(36*charge)
         if amount~=last then
@@ -242,13 +258,34 @@ return function(gui,avatar,firstPerson)
     end)
     local touch=Instance.new("TextButton",gui)
     touch.Visible=false
+    -- Большая круглая кнопка над прыжком, под большим пальцем: точка в центре
+    -- экрана целится, палец только держит. То же место, что у перезарядки.
+    touch.Name="HookAction"
+    touch.AutoButtonColor=false
     touch.Position=UDim2.new(1,-176,1,-192)
-    touch.Size=UDim2.fromOffset(86,48)
+    touch.Size=UDim2.fromOffset(80,80)
     touch.TextColor3=Color3.new(1,1,1)
     touch.BackgroundColor3=Color3.fromHex("124366")
-    touch.Font=Enum.Font.GothamBold
-    touch.TextSize=14
-    Instance.new("UICorner",touch)
+    touch.BackgroundTransparency=.35
+    touch.Font=Enum.Font.GothamBlack
+    touch.TextScaled=true
+    local pad=Instance.new("UIPadding",touch)
+    pad.PaddingLeft,pad.PaddingRight=UDim.new(.1,0),UDim.new(.1,0)
+    pad.PaddingTop,pad.PaddingBottom=UDim.new(.3,0),UDim.new(.3,0)
+    Instance.new("UITextSizeConstraint",touch).MaxTextSize=17
+    Instance.new("UICorner",touch).CornerRadius=UDim.new(1,0)
+    local rim=Instance.new("UIStroke",touch)
+    rim.ApplyStrokeMode=Enum.ApplyStrokeMode.Border
+    rim.Thickness=2.5
+    rim.Color=Color3.new(1,1,1)
+    rim.Transparency=.25
+    local gold=Color3.fromHex("FFD166")
+    require(game:GetService("ReplicatedStorage").HudScale).actionSlot(touch)
+    local function dress(text,hot,down)
+        if touch.Text~=text then touch.Text=text end
+        rim.Color=if hot then gold else Color3.new(1,1,1)
+        touch.BackgroundTransparency=if down then .1 else .35
+    end
     touch.InputBegan:Connect(function(k) if k.UserInputType==Enum.UserInputType.Touch then begin() end end)
     touch.InputEnded:Connect(function(k) if k.UserInputType==Enum.UserInputType.Touch then stop() end end)
     local saved={}
@@ -488,7 +525,7 @@ return function(gui,avatar,firstPerson)
             if blocked() and (winding or reeling) then cancel() end
             local caption=if cast then ("Тяни  ·  ЛКМ     Улов  %d     Q  Отмена"):format(count)
                 elseif winding then "Отпусти, чтобы бросить" else "Зажми ЛКМ для заброса"
-            if input.TouchEnabled and not input.MouseEnabled then caption=if cast then "Улов  ·  "..count else "Удерживай и отпусти" end
+            if input.TouchEnabled and not input.MouseEnabled then caption=if cast then "Улов  ·  "..count elseif winding then "Отпусти, чтобы бросить" else nil end
             local ready=not blocked() and not swap.busy() and me:GetAttribute("HookEquipped")==true
             local dive=not marker and not winding and mining.under(root)
             local ore=if dive then mining.aim(root,first) else nil
@@ -499,7 +536,10 @@ return function(gui,avatar,firstPerson)
             if not ready or (dig and ore~=dig.node) then mining.stop() end
             screen(ready,first,charge,caption,ore,dig)
             touch.Visible=input.TouchEnabled and ready
-            touch.Text=if dive then "Добыть" elseif cast then "Тянуть" else "Бросить"
+            -- Навёлся на породу — кнопка сама говорит «Держи», как и кольцо в центре.
+            dress(if ore then "ДЕРЖИ" elseif dive then "ДОБЫТЬ" elseif cast then "ТЯНИ"
+                elseif winding then "ОТПУСТИ" else "БРОСОК",
+                ore~=nil or winding~=nil,winding~=nil or reeling~=nil or dig~=nil)
         end
     end
     players.PlayerRemoving:Connect(function(p) if held[p] then destroy(held[p]) held[p]=nil end end)

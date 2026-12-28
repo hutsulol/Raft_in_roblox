@@ -2,8 +2,7 @@
 -- и нижний индикатор телефона не входят в область CoreUISafeInsets.
 local layout = require("../src/ReplicatedStorage/HudTopLayout")
 local cases = {
-	{812, 375, 44, 21, true}, {844, 390, 47, 21, true},
-	{1024, 768, 0, 0, true}, {1920, 1080, 0, 0, false},
+	{1920, 1080, 0, 0, false},
 }
 local function check(case, count, busy, system, island)
 	local width, height, notch, home, touch = unpack(case)
@@ -36,28 +35,9 @@ local function check(case, count, busy, system, island)
 		local factor = if touch and w < 960 then .648 elseif touch then .9 else 1
 		add("island", t.x, t.y + 80 * t.scale + 8, 300 * factor, 53 * factor)
 	end
-	if touch then
-		local b = layout.bottom(w, h)
-		add("stick", 0, h - 128, 138, 128)
-		add("jump", w - 136, h - 108, 136, 108)
-		if busy then
-			add("ammo", w - 216, 6, 200, 84)
-			local bottom = h - 108 - 14
-			local size = layout.actionSize(bottom, 96)
-			add("reload", w - 136, bottom - size, size, size, true)
-		end
-		add("status", (w - b.strip) / 2, h - b.clearance, b.strip, 49)
-		if busy and not island then add("air", b.airCenter - 105, h - b.clearance - 45, 210, 41) end
-		local x = (w - 742 * b.scale) / 2
-		for i = 0, 7 do
-			add("slot" .. i, x + (6 + i * 92) * b.scale, h - b.bottom - 92 * b.scale, 86 * b.scale, 86 * b.scale, true)
-		end
-		assert(b.statusBottom >= b.bottom + 98 * b.scale + 7)
-	else
-		add("status", 16, h - 184, 360, 168)
-		add("hotbar", (w - 742) / 2, h - 126, 742, 98)
-		if busy then add("ammo", w - 322, h - 140, 300, 120) end
-	end
+	add("status", 16, h - 184, 360, 168)
+	add("hotbar", (w - 742) / 2, h - 126, 742, 98)
+	if busy then add("ammo", w - 322, h - 140, 300, 120) end
 end
 
 for _, case in ipairs(cases) do
@@ -69,4 +49,79 @@ for _, case in ipairs(cases) do
 		end
 	end
 end
-print("OK hud_top: 48 layouts")
+
+-- ── телефон и планшет: тонкая раскладка ──
+local function phone(case, count, system, busy, slots, area)
+	local width, height, notch, home = unpack(case)
+	local w, h = width - 2 * notch, height - 58 - home
+	local rects, covered = {}, 0
+	local function add(name, r, tap, ours)
+		assert(r.x >= 0 and r.y >= -58 and r.x + r.w <= w and r.y + r.h <= h, name .. " outside")
+		if tap then assert(r.w >= 44 and r.h >= 44, name .. " target") end
+		for other, o in pairs(rects) do
+			assert(r.x + r.w <= o.x or r.x >= o.x + o.w or r.y + r.h <= o.y or r.y >= o.y + o.h,
+				("%dx%d %s / %s"):format(width, height, name, other))
+		end
+		rects[name] = r
+		if ours then covered += r.w * r.h end
+	end
+	local function box(x, y, rw, rh) return { x = x, y = y, w = rw, h = rh } end
+	add("Roblox", box(0, -58, system, 58))
+	local top = layout.phoneTop(w - system, count, height)
+	for i, r in ipairs(top.menu) do add("menu" .. i, box(system + r.x, r.y - 58, r.w, r.h), true, true) end
+	for _, key in ipairs({ "money", "day", "time" }) do
+		local r = top[key]
+		if r then add(key, box(system + r.x, r.y - 58, r.w, r.h)) covered += r.w * 22 end
+	end
+	assert(top.money)
+	local p = layout.phone(w, h)
+	add("vitals", p.vitals, false, true)
+	local q = p.quest
+	-- Видимая строка 34, касание 56 (с запасом 11 сверху и снизу).
+	assert(56 * q.scale >= 44)
+	local open = area == "open"
+	add("quest", box(q.x, q.y, (open and 248 or 228) * q.scale, (open and 80 or 34) * q.scale), false, true)
+	add("island", box(q.x, q.y + (open and 80 or 34) * q.scale + 8, 195, 35))
+	add("jump", if height < 500 then box(w - 95, h - 90, 70, 70) else box(w - 170, h - 210, 120, 120))
+	add("stick", box(0, h - 128, 138, 128))
+	local b = p.slots
+	local pitch = 92 * b.scale
+	assert(86 * b.scale >= 43.9)
+	local left = (w - slots * pitch) / 2
+	for i = 0, slots - 1 do
+		add("slot" .. i, box(left + i * pitch, h - b.bottom - 92 * b.scale, 86 * b.scale, 86 * b.scale), false, true)
+	end
+	if busy then
+		add("raft", p.raft, false, true)
+		add("notice", p.notice, false, true)
+		add("item", p.items, false, true)
+		add("item2", box(p.items.x, p.items.y + 42 * p.k, p.items.w, p.items.h), false, true)
+		add("air", p.air, false, true)
+		local jump = rects.jump
+		local bottom = jump.y - 14
+		local size = layout.actionSize(bottom, math.clamp(jump.w * 1.1, 64, 120))
+		add("action", box(jump.x + jump.w / 2 - size / 2, bottom - size, size, size), true, true)
+		add("ammo", box(jump.x + jump.w / 2 - 35, bottom - size - 30, 70, 26), false, true)
+	end
+	return covered / (width * height)
+end
+local checked = 0
+local calm, fight
+for _, case in ipairs({ {812, 375, 44, 21}, {844, 390, 47, 21}, {667, 375, 0, 0}, {740, 360, 0, 0}, {932, 430, 59, 21}, {1024, 768, 0, 0}, {1180, 820, 0, 20} }) do
+	for _, system in ipairs({ 164, 232 }) do
+		for count = 5, 6 do
+			for _, slots in ipairs({ 1, 4, 8 }) do
+				for _, busy in ipairs({ false, true }) do
+					local share = phone(case, count, system, busy, slots)
+					phone(case, count, system, busy, slots, "open")
+					checked += 2
+					if case[1] == 812 and slots == 4 and count == 5 then
+						if busy then fight = share else calm = share end
+					end
+				end
+			end
+		end
+	end
+end
+print(("телефон 812x375: занято %.1f%% спокойно, %.1f%% в бою"):format(calm * 100, fight * 100))
+print("OK hud_top: 12 настольных, " .. checked .. " телефонных")

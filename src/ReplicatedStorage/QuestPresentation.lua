@@ -36,6 +36,8 @@ local WIDTH = 248
 -- лишний пиксель здесь отнимается у неё (HudScale.dockBand).
 local OPEN = { w = WIDTH, h = 80, icon = 38, iconPos = 7, bar = { 53, 38, 100, 8 }, count = { 157, 32, 40, 20, 13 } }
 local PILL = { w = 128, h = 50, icon = 36, iconPos = 7, bar = { 52, 31, 64, 8 }, count = { 52, 9, 64, 20, 15 } }
+-- Телефон: одна строка «что сделать · 2/5», полоска идёт по нижнему краю.
+local STRIP = { w = 228, h = 34, icon = 24, iconPos = 4, bar = { 0, 30, 228, 4 }, count = { 172, 5, 48, 23, 15 } }
 local HOLD = 6
 -- Первое задание не прячем: новичок ещё не знает, что пилюля раскрывается.
 local ALWAYS_OPEN = { onboarding_logs = true }
@@ -166,6 +168,12 @@ function Presentation.new(player)
 	gradient(card, C.top, C.bottom)
 	self.card = card
 	self.scale = make("UIScale", {}, card)
+	self.strip = require(script.Parent:WaitForChild("HudScale")).phoneLayout ~= nil
+	if self.strip then
+		-- Строка тонкая, а палец — нет: ловим касание с запасом сверху и снизу.
+		self.tap = make("TextButton", { Name = "Tap", Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
+			Position = UDim2.fromOffset(0, -11), Size = UDim2.fromOffset(STRIP.w, 56), ZIndex = 0 }, self.root)
+	end
 
 	self.icon = make("Frame", { Name = "Icon", BackgroundColor3 = C.dark, BorderSizePixel = 0, ZIndex = 2 }, card)
 	corner(self.icon, 11)
@@ -222,9 +230,11 @@ function Presentation.new(player)
 	self.flyGui = make("ScreenGui", { Name = "QuestRewardFly", ResetOnSpawn = false, IgnoreGuiInset = false, DisplayOrder = 95 }, self.playerGui)
 	self.flyArea = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, self.flyGui)
 
-	card.Activated:Connect(function()
+	local function toggle()
 		if not self.busy and self.q and not ALWAYS_OPEN[self.q.id] then self:SetOpen(not self.open) end
-	end)
+	end
+	card.Activated:Connect(toggle)
+	if self.tap then self.tap.Activated:Connect(toggle) end
 	self.updateLayout = require(script.Parent:WaitForChild("QuestHudPlacement")).bind(self.root, self.playerGui, WIDTH)
 	self:SetOpen(true, true)
 	return self
@@ -235,7 +245,8 @@ function Presentation:SetOpen(open, instant)
 	self.serial += 1
 	local changed = self.open ~= open
 	self.open = open
-	local v = open and OPEN or PILL
+	local strip = self.strip and not open
+	local v = open and OPEN or strip and STRIP or PILL
 	-- Место под трекером (колонка кнопок, карточка острова) считают по root.
 	self.root.Size = UDim2.fromOffset(self.root.Size.X.Offset, v.h)
 	local s = instant and 0 or 0.22
@@ -244,12 +255,17 @@ function Presentation:SetOpen(open, instant)
 	tween(self.track, s, { Position = UDim2.fromOffset(v.bar[1], v.bar[2]), Size = UDim2.fromOffset(v.bar[3], v.bar[4]) })
 	tween(self.counter, s, { Position = UDim2.fromOffset(v.count[1], v.count[2]), Size = UDim2.fromOffset(v.count[3], v.count[4]) })
 	self.counter.TextSize = v.count[5]
-	self.counter.TextXAlignment = open and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-	self.objective.Visible, self.foot.Visible = open, open
+	self.counter.TextXAlignment = (open or strip) and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+	self.objective.Visible, self.foot.Visible = open or strip, open
+	self.objective.Position = if strip then UDim2.fromOffset(34, 4) else UDim2.fromOffset(53, 5)
+	self.objective.TextWrapped = not strip
+	self.objective.TextTruncate = if strip then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
+	if self.tap then self.tap.Visible = strip end
 	-- «?» есть только там, где есть подсказка: кнопка, которая молчит, хуже пустоты.
 	local help = self.q ~= nil and self.hasHelp ~= nil and self.hasHelp(self.q.id)
 	self.helpWrap.Visible = open and help
-	self.objective.Size = UDim2.fromOffset(help and 146 or 186, 30)
+	if self.strip then self.helpWrap.Position, self.helpWrap.Size = UDim2.fromOffset(192, -3), UDim2.fromOffset(56, 56) end
+	self.objective.Size = if strip then UDim2.fromOffset(136, 24) else UDim2.fromOffset(help and 146 or 186, 30)
 	if changed then self.updateLayout() end
 	if open then
 		local serial = self.serial

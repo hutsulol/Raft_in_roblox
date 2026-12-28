@@ -201,7 +201,7 @@ local function getHoveredHotbarSlot()
 
 	for i = 1, HOTBAR_SLOTS do
 		local slot = bar:FindFirstChild("HotbarSlot_" .. i)
-		if slot then
+		if slot and slot.Visible then
 			local absPos = slot.AbsolutePosition
 			local absSize = slot.AbsoluteSize
 			if mousePos.X >= absPos.X and mousePos.X <= absPos.X + absSize.X

@@ -1805,6 +1805,32 @@ task.spawn(function()
 	end
 end)
 
+--[[ ТЕЛЕФОН: ПУСТЫЕ СЛОТЫ НЕ РИСУЕМ, занятые сдвигаем к центру.
+     Открыт рюкзак или предмет тащат — показываем все восемь: в пустой слот
+     нужно куда-то положить. Номера слотов не меняются, меняется только вид. ]]
+local function packHotbar(bar)
+	if not require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then return end
+	local all = player:GetAttribute("BackpackVisible") or dragState.active
+	local step, shown = HOTBAR_SLOT_SIZE + SLOT_PAD, 0
+	for i = 1, HOTBAR_SLOTS do
+		local slot, glow = bar:FindFirstChild("HotbarSlot_" .. i), bar:FindFirstChild("HotbarGlow_" .. i)
+		if not (slot and glow) then continue end
+		local visible = all or slotData[i] ~= nil
+		slot.Visible, glow.Visible = visible, visible
+		if visible then
+			local x = SLOT_PAD + shown * step
+			slot.Position, glow.Position = UDim2.fromOffset(x, SLOT_PAD), UDim2.fromOffset(x - 6, SLOT_PAD - 6)
+			shown += 1
+		end
+	end
+	bar.Size = UDim2.fromOffset(shown * step + SLOT_PAD, bar.Size.Y.Offset)
+end
+local function repackHotbar()
+	local bar = hotbarGui and hotbarGui:FindFirstChild("Hotbar")
+	if bar then packHotbar(bar) end
+end
+player:GetAttributeChangedSignal("BackpackVisible"):Connect(repackHotbar)
+
 function renderAllSlots()
 	local char = player.Character
 
@@ -1812,6 +1838,7 @@ function renderAllSlots()
 	if hotbarGui then
 		local bar = hotbarGui:FindFirstChild("Hotbar")
 		if bar then
+			packHotbar(bar)
 			for i = 1, HOTBAR_SLOTS do
 				local slot = bar:FindFirstChild("HotbarSlot_" .. i)
 				if slot then
@@ -1899,6 +1926,7 @@ end
 local function activateDrag(mousePos)
 	if dragState.active then return end
 	dragState.active = true
+	repackHotbar()
 	dragState.didDrag = true
 	hideTooltip()
 
@@ -1967,7 +1995,7 @@ local function findSlotUnderMouse(mousePos)
 		if bar then
 			for i = 1, HOTBAR_SLOTS do
 				local slot = bar:FindFirstChild("HotbarSlot_" .. i)
-				if slot then
+				if slot and slot.Visible then
 					local p = slot.AbsolutePosition
 					local s = slot.AbsoluteSize
 					if mx >= p.X and mx <= p.X + s.X and my >= p.Y and my <= p.Y + s.Y then
@@ -2017,6 +2045,7 @@ local function cancelDrag()
 	dragState.ghost = nil
 	dragState.ghostGui = nil
 	dragState.startPos = nil
+	repackHotbar()
 end
 
 -- Exposed so other client scripts (e.g. the chest UI) can ask which
@@ -2689,7 +2718,7 @@ local function buildHotbar()
 	hotbarGui.DisplayOrder = 5
 	hotbarGui.Parent = playerGui
 	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
-	local top = hud.topLayout and (UserInputService.TouchEnabled or hud.isPhone()) and hud.topLayout
+	local top = hud.phoneLayout
 	if not top then attachResponsiveScale(hotbarGui) end
 	--[[ ⚠️ ХОТБАР ПОГАСИЛИ (молоток: стройка гасит весь HUD) — КАДРЫ-МОДЕЛИ НА ПОЛКУ.
 	     Выключенный ViewportFrame не рисуется, а после включения строит модель
@@ -2722,15 +2751,16 @@ local function buildHotbar()
 	local fit = Instance.new("UIScale",bar)
 	if top then
 		hotbarGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-		edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		edge.Enabled = false
+		bar.BackgroundTransparency = 1
 	end
 	local function layout()
 		local view = hotbarGui.AbsoluteSize
 		if top then
-			local b = top.bottom(view.X, view.Y)
+			local b = top.phone(view.X, view.Y).slots
 			fit.Scale = b.scale
 			bar.Position = UDim2.new(.5,0,1,-b.bottom)
-			bar:SetAttribute("StatusHeight", b.clearance - b.bottom - b.barH)
+			bar:SetAttribute("StatusHeight", b.status)
 			return
 		end
 		local scale = math.min(view.X/850,view.Y/710,1)

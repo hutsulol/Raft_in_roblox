@@ -228,6 +228,6 @@ function mining.label(node)
     local key=if input.PreferredInput==Enum.PreferredInput.Gamepad then "RT" else "ЛКМ"
     local kind=node:GetAttribute("ReefYield")
     local title=if kind=="Iron_Ore" then "Металл" elseif kind=="Sand" then "Песок" else "Камень"
-    return if input.TouchEnabled and not input.MouseEnabled then title.."  ·  Удерживай кнопку" else title.."  ·  Удерживай "..key
+    return if input.TouchEnabled and not input.MouseEnabled then title.."  ·  Держи, чтобы добыть" else title.."  ·  Удерживай "..key
 end
 return mining

@@ -144,7 +144,8 @@ function Layout.bind(root,playerGui,baseWidth,onLayout)
 		if phone==nil then phone=Layout.isMobile() end
 		local x,y,width,factor=Layout.solve(area.X,area.Y,baseWidth,root.Size.Y.Offset,phone,obstacles,screen.Name=="QuestIntroduction")
 		if dock and dock.topLayout then
-			local t = dock.topLayout.content(area.X, phone).tracker
+			local t = if dock.phoneLayout then dock.phoneLayout.phone(area.X, area.Y).quest
+				else dock.topLayout.content(area.X, phone).tracker
 			x,y,width,factor=t.x,t.y,baseWidth,t.scale
 		end
 		if phone and screen:GetAttribute("MobileQuestToast") then

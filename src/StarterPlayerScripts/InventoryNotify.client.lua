@@ -92,12 +92,15 @@ container.Position = UDim2.new(1, -16, 1,
 container.Size = UDim2.fromOffset(340, 420)
 container.BackgroundTransparency = 1
 container.Parent = hud
-if Hud.topLayout and (game:GetService("UserInputService").TouchEnabled or Hud.isPhone()) then
+-- Телефон: вверху правее центра, одной тонкой строкой, новые — ниже прежних.
+local thin = Hud.phoneLayout
+if thin then
+	container.AnchorPoint = Vector2.zero
 	hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 	local function place()
 		local view = hud.AbsoluteSize
-		local b = Hud.topLayout.bottom(view.X, view.Y)
-		container.Position = UDim2.new(1, -144, 1, -b.clearance - 8)
+		local r = thin.phone(view.X, view.Y).items
+		container.Position = UDim2.fromOffset(r.x, r.y)
 	end
 	hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
 	place()
@@ -112,7 +115,9 @@ end
 -- applyScaleLive — чтобы поворот телефона пересчитывался.
 -- ⚠️ pickupFactor, а не factor(): всплывашка «+2 Дерево» на телефоне была вдвое
 -- мельче компьютерной. Подробности — у самого множителя в HudScale.
-Hud.applyScaleLive(container, Hud.pickupFactor)   -- функцией: пересчитывается при повороте
+Hud.applyScaleLive(container, thin and function()
+	return thin.phoneScale(hud.AbsoluteSize.Y + 58)
+end or Hud.pickupFactor)   -- функцией: пересчитывается при повороте
 
 local layout = Instance.new("UIListLayout")
 layout.FillDirection = Enum.FillDirection.Vertical
@@ -120,6 +125,11 @@ layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 layout.VerticalAlignment   = Enum.VerticalAlignment.Bottom
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding   = UDim.new(0, NOTIF_GAP)
+if thin then
+	NOTIF_HEIGHT = 34
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	layout.VerticalAlignment = Enum.VerticalAlignment.Top
+end
 layout.Parent = container
 
 -- ─── «Новый предмет» ──────────────────────────────────────────────
@@ -268,6 +278,16 @@ local function showNotif(rawName, count)
 	nameLabel.LayoutOrder = 3
 	nameLabel.Parent = body
 
+	if thin then
+		corner.CornerRadius, iconCorner.CornerRadius = UDim.new(0, 9), UDim.new(0, 6)
+		stroke.Thickness, iconStroke.Thickness = isNew and 2 or 1.5, 1
+		pad.PaddingLeft, pad.PaddingRight = UDim.new(0, 5), UDim.new(0, 10)
+		pad.PaddingTop, pad.PaddingBottom = UDim.new(0, 4), UDim.new(0, 4)
+		row.Padding = UDim.new(0, 6)
+		iconBox.Size = UDim2.fromOffset(26, 26)
+		countLabel.TextSize, nameLabel.TextSize = 15, 14
+	end
+
 	-- бейдж «NEW!» — золотая пилюля на верхней кромке (первый подбор)
 	local badge, badgeStroke, badgeText
 	if isNew then
@@ -307,6 +327,12 @@ local function showNotif(rawName, count)
 		badgeText.Font = Enum.Font.GothamBlack
 		badgeText.ZIndex = 3
 		badgeText.Parent = badge
+	end
+
+	if badge and thin then
+		-- Сбоку, а не на кромке: сверху место соседней карточки.
+		badge.AnchorPoint, badge.Position = Vector2.new(0, 0.5), UDim2.new(1, 5, 0.5, 0)
+		badgeStroke.Thickness, badgeText.TextSize = 1, 10
 	end
 
 	-- Всё, что растворяем при уходе карточки: {объект, свойство, базовое значение}.

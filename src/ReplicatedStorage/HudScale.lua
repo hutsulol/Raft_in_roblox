@@ -528,6 +528,12 @@ local DOCK_GRID_GAP = 6
 local topLayout = require(script.Parent:WaitForChild("HudConfig")).HudTop
 	and require(script.Parent:WaitForChild("HudTopLayout"))
 HudScale.topLayout = topLayout
+-- Тонкая раскладка для пальца. У ноутбука с сенсорным экраном есть мышь —
+-- там остаётся обычная.
+HudScale.phoneLayout = topLayout and HudScale.isPhone() and topLayout or nil
+-- Подписи под кнопками на телефоне убраны: рисунки говорят сами.
+local CAPTIONS = { ["Квесты"] = true, ["Магазин"] = true, ["Карта"] = true,
+	["Настройки"] = true, ["Команда"] = true, ["Инвентарь"] = true }
 
 local dockEntries = {}
 local dockK = 1
@@ -622,7 +628,14 @@ local function topRelayout(pg)
 		end
 		local index = topLayout.order[gui.Name]
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
-		slots = slots or topLayout.menu(gui.AbsoluteSize.X, count)
+		slots = slots or if HudScale.phoneLayout
+			then topLayout.phoneTop(gui.AbsoluteSize.X, count, workspace.CurrentCamera.ViewportSize.Y).menu
+			else topLayout.menu(gui.AbsoluteSize.X, count)
+		if HudScale.phoneLayout then
+			for _, d in ipairs(e.root:GetDescendants()) do
+				if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
+			end
+		end
 		local slot = slots[index]
 		local icon = e.icon and e.icon() or e.root.Size.X.Offset
 		local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
