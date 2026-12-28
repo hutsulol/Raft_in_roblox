@@ -15,22 +15,37 @@ local Face = require(ReplicatedStorage:WaitForChild("CharacterFace"))   -- об�
 
 local rigs = {}        -- [model] = { face, textures, nextBlink, blinkStart }
 local preloaded = {}   -- [url] = true
-local ready = {}       -- [url] = true, когда деталь с этой картинкой уже скачана
 local rng = Random.new()
 
--- plate — накладка лица морпеха: греем её же копией, потому что деталь качает
--- картинку отдельно от строки и декали. Кадр разрешаем показывать, когда копия
--- с ним готова: иначе вместо лица секунду-две серое пятно.
+-- plate — накладка лица морпеха: греем её же копиями. Скачать картинку мало:
+-- видеокарта берёт её, только когда деталь рисуется, и выбрасывает, когда её
+-- больше никто не показывает. Поэтому копия с каждым кадром живёт внутри головы,
+-- за накладкой, пока жива модель, а кадр разрешён через WARM_SEC после загрузки.
+-- Иначе вместо лица секунду-две серое пятно.
+local WARM_SEC = 3
+local function warm(plate, key)
+	local copy = plate:FindFirstChild("Warm_" .. key)
+	return copy ~= nil and copy:GetAttribute("Ready") == true
+end
 local function preload(textures, plate)
 	local urls = {}
 	for _, v in ipairs(textures:GetChildren()) do
-		if v:IsA("StringValue") and not preloaded[v.Value] then
-			preloaded[v.Value] = true
+		if v:IsA("StringValue") and (plate or not preloaded[v.Value]) then
+			if not plate then preloaded[v.Value] = true end
 			if plate then
 				task.spawn(function()
 					local copy = plate:Clone()
 					copy:ClearAllChildren()
+					copy.Name = "Warm_" .. v.Name
+					copy:SetAttribute("Skin", nil)
 					copy.TextureID = v.Value
+					copy.Size = plate.Size * .9
+					copy.Anchored = false
+					copy.CFrame = plate.CFrame * CFrame.new(0, 0, .15)
+					local weld = Instance.new("WeldConstraint")
+					weld.Part0, weld.Part1 = plate, copy
+					weld.Parent = copy
+					copy.Parent = plate
 					for try = 1, 10 do
 						local good, answers = true, 0
 						local ok = pcall(function()
@@ -42,7 +57,11 @@ local function preload(textures, plate)
 						-- отказ приходит и мимо обратного вызова: сверяем состояние самой картинки
 						good = ok and good and answers > 0
 							and ContentProvider:GetAssetFetchStatus(v.Value) ~= Enum.AssetFetchStatus.Failure
-						if good then ready[v.Value] = true break end
+						if good then
+							task.wait(WARM_SEC)
+							copy:SetAttribute("Ready", true)
+							break
+						end
 						task.wait(math.min(try * 3, 15))
 					end
 				end)
@@ -211,7 +230,7 @@ RunService.Heartbeat:Connect(function(dt)
 				local prop = s.prop or "Texture"
 				-- У накладки морпеха незагруженный кадр — серое пятно вместо лица:
 				-- до загрузки держим прежний.
-				if value and s.face[prop] ~= value.Value and (not s.prop or ready[value.Value]) then s.face[prop] = value.Value end
+				if value and s.face[prop] ~= value.Value and (not s.prop or warm(s.face, value.Name)) then s.face[prop] = value.Value end
 			end
 		end
 	end
