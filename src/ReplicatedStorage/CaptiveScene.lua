@@ -83,9 +83,11 @@ end
 -- Небольшой наклон, чтобы постройки читались, а не превращались в крыши.
 function M.topCam(half, aspect)
 	local fov = 50
-	local fit = math.max(half, half / math.max(aspect or 1.6, .4) * 1.05) + 6
+	local fit = math.max(half, half / math.max(aspect or 1.6, .4) * 1.05) * 1.16 + 5
 	local h = fit / math.tan(math.rad(fov / 2))
-	return V(0, h, h * .24), V(0, 0, h * .015), fov
+	-- сдвиг: сверху экрана заголовок, под ним клеток быть не должно
+	local s = fit * .12
+	return V(0, h, h * .24 - s), V(0, 0, h * .015 - s), fov
 end
 
 return M

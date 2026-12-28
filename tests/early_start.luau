@@ -274,6 +274,7 @@ for _, asp in { 16 / 9, 19.5 / 9, 4 / 3, 9 / 16 } do
 		for _, c in { { half, half }, { -half, half }, { half, -half }, { -half, -half } } do
 			local q = cam:PointToObjectSpace(V.new(c[1], 0, c[2]))
 			local ty = math.tan(math.rad(fov / 2))
+			if asp > 1 then assert(q.Y / -q.Z < ty * .74, ("клетка под заголовком: %d при %.2f"):format(half, asp)) end
 			assert(math.abs(q.Y / -q.Z) < ty and math.abs(q.X / -q.Z) < ty * asp, ("клетка за кадром: %d при %.2f"):format(half, asp))
 		end
 	end
