@@ -1404,8 +1404,23 @@ local function setOrbVisible(visible)
 end
 
 local isOpen = false
-local function openMenu()
-	if isOpen then return end
+-- id: открыть сразу на этом классе (нажали на персонажа в лобби)
+local function pickClass(id)
+	for i, c in ipairs(classes) do
+		if c.id == id then selected = i end
+	end
+end
+local function openMenu(id)
+	if isOpen then
+		if type(id) == "string" and classes[selected].id ~= id then
+			pickClass(id)
+			refreshAll()
+			spawnPreview()
+			frameClass(0.25)
+		end
+		return
+	end
+	if type(id) == "string" then pickClass(id) end
 	isOpen = true
 	resolveWorldRefs()
 	refreshClassState()

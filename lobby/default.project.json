@@ -47,6 +47,9 @@
           "$className": "BindableEvent"
         }
       },
+      "ClassStandBuild": {
+        "$path": "src/Shared/ClassStandBuild.lua"
+      },
       "DaysTop": {
         "$path": "src/Shared/DaysTop.lua"
       }
@@ -110,6 +113,9 @@
           },
           "SaveMenuUI": {
             "$path": "src/Lobby/SaveMenuUI.client.lua"
+          },
+          "ClassStands": {
+            "$path": "src/Lobby/ClassStands.client.lua"
           },
           "ClassMenuUI": {
             "$path": "src/Lobby/ClassMenuUI.client.lua"
