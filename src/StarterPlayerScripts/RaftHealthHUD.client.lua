@@ -19,8 +19,16 @@ end
 
 local sg = new("ScreenGui", { Name = "RaftHealthHUD", ResetOnSpawn = false, IgnoreGuiInset = true }, playerGui)
 
+--[[ НОВЫЙ ВИД (владелец, 2026-12-28): прежняя плашка закрывала середину экрана.
+     Теперь прочность плота — тонкая полоска рядом со здоровьем игрока: на
+     телефоне четвёртой под ним, на компьютере над полосками. Белый значок
+     плота, заливка, число справа. Удар: белый след догоняет заливку, значок
+     вздрагивает. Плот цел — полоски нет. ]]
+local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+local slim, thin = hud.topLayout, hud.phoneLayout
+
 -- ── bar (top-centre, ВЫШЕ — сразу под баннером дня) ──
-local holder = HudStyle.panel({
+local holder = if slim then new("Frame", { Name = "RaftBar", BackgroundTransparency = 1 }, sg) else HudStyle.panel({
 	parent = sg, size = UDim2.fromOffset(322, 34),
 	position = UDim2.new(0.5, 0, 0, 62), anchor = Vector2.new(0.5, 0), radius = 12,
 })
@@ -33,19 +41,7 @@ holder.ZIndex = 1
 -- AbsolutePosition у всех слоёв в одной системе отсчёта (даже при IgnoreGuiInset),
 -- поэтому сравниваем напрямую и двигаем полосу на разницу.
 task.spawn(function()
-	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
-	local top, thin = hud.topLayout, hud.phoneLayout
-	if top then
-		sg.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-		local function place()
-			local r = if thin then thin.phone(sg.AbsoluteSize.X, sg.AbsoluteSize.Y).raft else top.content(sg.AbsoluteSize.X).raft
-			holder.Size = UDim2.fromOffset(r.w, r.h)
-			holder.Position = UDim2.new(.5, 0, 0, r.y)
-		end
-		sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
-		place()
-		return
-	end
+	if slim then return end
 	while holder.Parent do
 		local dc = playerGui:FindFirstChild("DayCounterUI")
 		local row = dc and dc.Enabled and dc:FindFirstChild("TimeRow")
@@ -65,6 +61,8 @@ local track = new("Frame", {
 	Size = UDim2.new(1, -12, 1, -12), BackgroundColor3 = HudStyle.TRACK_BG, BorderSizePixel = 0, ZIndex = 2,
 	ClipsDescendants = true,
 }, holder)
+local trail = new("Frame", { Name = "Trail", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 2,
+	BackgroundColor3 = Color3.fromRGB(255, 236, 214), Visible = slim ~= nil and slim ~= false }, track)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, track)
 new("UIStroke", { Color = Color3.fromRGB(0, 0, 0), Thickness = 1.5, Transparency = 0.3 }, track)
 
@@ -87,13 +85,56 @@ local label = HudStyle.label({
 	strokeT = 0.25, zIndex = 6,
 })
 
-if require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then
-	track.Size = UDim2.new(1, -2, 1, -2)
+local mark
+if slim then
+	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
 	fillGloss.Visible = false
-	label.TextScaled = true
+	for _, o in ipairs({ track, fill, trail }) do
+		local c = o:FindFirstChildOfClass("UICorner") or new("UICorner", {}, o)
+		c.CornerRadius = UDim.new(.5, 0)
+	end
+	label.Parent = holder
+	label.AutomaticSize, label.TextXAlignment = Enum.AutomaticSize.X, Enum.TextXAlignment.Left
+	label.Size, label.AnchorPoint = UDim2.fromScale(0, 1), Vector2.new(0, .5)
+	mark = new("Frame", { Name = "Raft", BackgroundTransparency = 1, AnchorPoint = Vector2.new(.5, .5), ZIndex = 5 }, holder)
+	Glyph.draw(mark, "raft", 24)
+	local markScale = new("UIScale", {}, mark)
+	local function place()
+		local view, r = sg.AbsoluteSize, nil
+		if view.X < 1 then return end
+		if thin then
+			r = thin.phone(view.X, view.Y).raft
+		else
+			local ui = playerGui:FindFirstChild("UIManager")
+			local col = ui and ui:FindFirstChild("HudColumn")
+			if not col then return end
+			local at = col.AbsolutePosition - sg.AbsolutePosition
+			r = slim.deskRaft(at.X, at.Y, col.AbsoluteSize.X / 360)
+		end
+		local bar = math.round(r.h * (if thin then .64 else .56))
+		holder.Position, holder.Size = UDim2.fromOffset(r.x, r.y), UDim2.fromOffset(r.w, r.h)
+		mark.Position, mark.Size = UDim2.new(0, r.h / 2, .5, 0), UDim2.fromOffset(24, 24)
+		markScale.Scale = r.h * 1.1 / 24
+		local x = math.round(r.h * (if thin then 1.05 else 1.3))
+		track.AnchorPoint, track.Position = Vector2.new(0, .5), UDim2.new(0, x, .5, 0)
+		track.Size = UDim2.new(1, -x, 0, bar)
+		label.Position, label.TextSize = UDim2.new(1, 6, .5, 0), math.max(11, math.round(r.h * .72))
+	end
+	sg.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	sg:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
+	if not thin then
+		-- колонка полосок меняет размер вместе с окном и слотами
+		task.spawn(function()
+			local col = playerGui:WaitForChild("UIManager"):WaitForChild("HudColumn")
+			for _, key in ipairs({ "AbsolutePosition", "AbsoluteSize" }) do col:GetPropertyChangedSignal(key):Connect(place) end
+			place()
+		end)
+	end
 end
 
 local TweenService = game:GetService("TweenService")
+local lastFrac = 1
 local function update()
 	local hp = raft:GetAttribute("HP") or 0
 	local maxHP = math.max(raft:GetAttribute("MaxHP") or 1, 1)
@@ -106,6 +147,16 @@ local function update()
 	-- «мигание» плашки на полном плоту.
 	local storm = workspace:GetAttribute("RebirthStorm") or 0
 	holder.Visible = frac < 0.999 or storm > 0
+	if slim then
+		player:SetAttribute("RaftBar", holder.Visible)   -- задание уступает строку
+		TweenService:Create(trail, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false,
+			if frac < lastFrac then 0.35 else 0), { Size = UDim2.fromScale(frac, 1) }):Play()
+		if frac < lastFrac - 0.002 then
+			mark.Rotation = 16
+			TweenService:Create(mark, TweenInfo.new(0.5, Enum.EasingStyle.Elastic, Enum.EasingDirection.Out), { Rotation = 0 }):Play()
+		end
+		lastFrac = frac
+	end
 
 	fill.Visible = frac > 0
 	TweenService:Create(fill, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -118,7 +169,8 @@ local function update()
 		ColorSequenceKeypoint.new(1, c),
 	})
 	label.Text = "Плот  " .. math.floor(hp) .. " / " .. math.floor(maxHP)
-	if storm > 0 then label.Text ..= "    •    Шторм " .. storm end
+	if slim then label.Text = if thin then tostring(math.floor(hp)) else math.floor(hp) .. " / " .. math.floor(maxHP) end
+	if storm > 0 then label.Text ..= (if slim then "  ·  Шторм " else "    •    Шторм ") .. storm end
 end
 workspace:GetAttributeChangedSignal("RebirthStorm"):Connect(update)
 raft:GetAttributeChangedSignal("HP"):Connect(update)

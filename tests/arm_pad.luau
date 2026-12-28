@@ -15,10 +15,12 @@ local function new(class, parent)
 	local real, sig = R.Instance.new(class), {}
 	local n = setmetatable({}, {
 		__index = function(_, k)
-			if k == "InputBegan" or k == "Activated" then sig[k] = sig[k] or signal() return sig[k] end
+			if k == "InputBegan" or k == "InputEnded" or k == "Activated" then sig[k] = sig[k] or signal() return sig[k] end
 			if k == "GetPropertyChangedSignal" then return function() return signal() end end
 			if k == "Destroy" then return function() real:Destroy() end end
-			return real[k]
+			local v = real[k]
+			if type(v) == "function" then return function(_, ...) return v(real, ...) end end
+			return if typeof(v) == "Instance" and made[v] then made[v] else v
 		end,
 		__newindex = function(_, k, v) real[k] = if type(v) == "table" and v.real then v.real else v end,
 	})
@@ -30,6 +32,10 @@ local function new(class, parent)
 end
 local env = table.clone(R)
 env.Instance = { new = new }
+local beat = signal()
+env.game = { GetService = function(_, k)
+	return k == "RunService" and { Heartbeat = beat } or { Create = function() return { Play = function() end } end }
+end }
 local function load(path)
 	return luau.load(fs.readFile("src/" .. path .. ".lua"), { environment = env, injectGlobals = true })()
 end
@@ -39,6 +45,30 @@ for name in glyph.shapes do
 	glyph.disc(new("Frame"), name, 44)
 end
 for _, spec in glyph.menu do assert(glyph.shapes[spec[1]]) end
+
+-- «Загляни сюда»: сигнал до рисования не теряется, знак желтеет, прыгает и гаснет.
+do
+	local root = new("ImageButton")
+	root.Size, root.Image, root.ImageTransparency = R.UDim2.fromOffset(44, 44), "", 0
+	glyph.setAlert("QuestEntryGui", true)
+	glyph.dress("QuestEntryGui", root, true)
+	local badge, mark = root:FindFirstChild("Alert"), root:FindFirstChild("Mark")
+	assert(badge.Visible and glyph.alerting("QuestEntryGui"))
+	assert(mark:FindFirstChild("P2").BackgroundColor3 == glyph.ALERT, "значок не пожелтел")
+	assert(#beat.list == 1)
+	local moved = 0
+	for i = 0, 47 do
+		local turn, size = glyph.wave(i / 20)
+		assert(math.abs(turn) <= 14 and size >= 1 and size <= 1.21)
+		if turn ~= 0 then moved += 1 end
+	end
+	assert(moved > 5 and moved < 16, "прыжок не короткий")
+	beat:Fire()
+	glyph.setAlert("QuestEntryGui", false)
+	assert(not badge.Visible and mark.Rotation == 0 and mark:FindFirstChild("P2").BackgroundColor3 == glyph.LINE)
+	beat:Fire()
+	assert(#beat.list == 0, "пустой цикл не остановлен")
+end
 
 local phone, slots, ended = true, {}, signal()
 local gui = new("Folder")

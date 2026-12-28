@@ -184,7 +184,9 @@ local badgePulse = TweenService:Create(badgeScale,
 	TweenInfo.new(0.85, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 	{ Scale = 1.18 })
 
+local Glyph = Hud.topLayout and require(game:GetService("ReplicatedStorage"):WaitForChild("HudGlyph"))
 local function setBadge(on)
+	if Glyph then Glyph.setAlert("QuestEntryGui", on) return end
 	if badge.Visible == on then return end
 	badge.Visible = on
 	if on then

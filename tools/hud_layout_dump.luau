@@ -11,6 +11,9 @@ for name, list in G.shapes do
 			line = s.line or 0, cut = s.cut or false, arc = s.arc or false })
 	end
 end
+-- прыжок значка, 20 кадров в секунду
+local wave = {}
+for i = 0, 47 do wave[i + 1] = { G.wave(i / 20) } end
 -- iPhone 812×375: вырез 44, кнопки Roblox 164
 fs.writeFile(require("@lune/process").args[1], require("@lune/serde").encode("json", { shapes = shapes,
-	p = L.phone(724, 296), top = L.phoneTop(560, 5, L.cash("3.1M")), cash1 = L.cash("3.1M"), cash2 = L.cash("12 450"), row3 = L.hotbar(724, 44 / 86, 3, true), row4 = L.hotbar(724, 44 / 86, 4, true), act = 77, arm = L.arm({ X = 0, Y = 0 }, 77) }))
+	p = L.phone(724, 296), hurt = L.phone(724, 296, true), desk = (function() local d = {} for i = 0, 5 do d[i + 1] = L.deskMenu(i) end return d end)(), top = L.phoneTop(560, 5, L.cash("3.1M")), cash1 = L.cash("3.1M"), cash2 = L.cash("12 450"), row = L.hotbar(724, 44 / 86, true), wave = wave, act = 77, arm = L.arm({ X = 0, Y = 0 }, 77) }))

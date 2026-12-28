@@ -197,7 +197,7 @@ local function recomputeScale()
 	     здоровье с жаждой превращались в нечитаемые полоски.
 	     Телефону хватает fit и своего пола: он и так считает от 720. ]]
 	local phone = Hud.isPhone()
-	baseScale = math.clamp(math.min(fit, 1), phone and MIN_PHONE_SCALE or MIN_SCALE, 1)
+	baseScale = math.clamp(math.min(fit, Hud.topLayout and Hud.topLayout.deskMax or 1), phone and MIN_PHONE_SCALE or MIN_SCALE, 1)
 	-- окно изменилось — заново решаем, как разойтись с хотбаром
 	if relayoutColumn then relayoutColumn() end   -- на первом вызове тела ещё нет
 end
@@ -234,7 +234,9 @@ local function hotbarEdge()
 	local gui = playerGui:FindFirstChild("HotbarGui")
 	local bar = gui and gui:FindFirstChild("Hotbar")
 	if bar and bar:IsA("GuiObject") and bar.AbsoluteSize.X > 0 then
-		return bar.AbsolutePosition.X
+		-- слева к слотам прижат рюкзак
+		local bag = Hud.topLayout and player:GetAttribute("HasBackpack") == true
+		return bar.AbsolutePosition.X - (if bag then bar.AbsoluteSize.Y else 0)
 	end
 	return nil
 end

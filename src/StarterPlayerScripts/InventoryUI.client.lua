@@ -1805,39 +1805,20 @@ task.spawn(function()
 	end
 end)
 
---[[ ТЕЛЕФОН: ПУСТЫЕ СЛОТЫ НЕ РИСУЕМ, занятые сдвигаем к центру.
-     Открыт рюкзак или предмет тащат — показываем все восемь: в пустой слот
-     нужно куда-то положить. Номера слотов не меняются, меняется только вид. ]]
-local function packHotbar(bar)
-	if not require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then return end
-	local all = player:GetAttribute("BackpackVisible") or dragState.active
-	local step, shown = HOTBAR_SLOT_SIZE + SLOT_PAD, 0
-	for i = 1, HOTBAR_SLOTS do
-		local slot, glow = bar:FindFirstChild("HotbarSlot_" .. i), bar:FindFirstChild("HotbarGlow_" .. i)
-		if not (slot and glow) then continue end
-		local visible = all or slotData[i] ~= nil
-		slot.Visible, glow.Visible = visible, visible
-		if visible then
-			local x = SLOT_PAD + shown * step
-			slot.Position, glow.Position = UDim2.fromOffset(x, SLOT_PAD), UDim2.fromOffset(x - 6, SLOT_PAD - 6)
-			shown += 1
-		end
-	end
-	bar.Size = UDim2.fromOffset(shown * step + SLOT_PAD, bar.Size.Y.Offset)
+-- ТЕЛЕФОН: место панели слотов. Видны все восемь, рюкзак стоит слева от них.
+local function placeHotbar(bar)
 	-- на турели слоты уехали за край: место не трогаем, вернутся сами
 	if player:GetAttribute("OnTurret") then return end
 	local view = hotbarGui.AbsoluteSize
 	local layout = require(ReplicatedStorage:WaitForChild("HudTopLayout"))
 	local b = layout.phone(view.X, view.Y).slots
-	local r = layout.hotbar(view.X, b.scale, shown, player:GetAttribute("HasBackpack") == true)
-	bar.Position = UDim2.new(.5, math.round(r.shift), 1, -b.bottom)
+	local r = layout.hotbar(view.X, b.scale, player:GetAttribute("HasBackpack") == true)
+	bar.Position = UDim2.new(.5, r.shift, 1, -b.bottom)
 end
-local function repackHotbar()
+player:GetAttributeChangedSignal("HasBackpack"):Connect(function()
 	local bar = hotbarGui and hotbarGui:FindFirstChild("Hotbar")
-	if bar then packHotbar(bar) end
-end
-player:GetAttributeChangedSignal("BackpackVisible"):Connect(repackHotbar)
-player:GetAttributeChangedSignal("HasBackpack"):Connect(repackHotbar)
+	if bar and require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then placeHotbar(bar) end
+end)
 
 function renderAllSlots()
 	local char = player.Character
@@ -1846,7 +1827,6 @@ function renderAllSlots()
 	if hotbarGui then
 		local bar = hotbarGui:FindFirstChild("Hotbar")
 		if bar then
-			packHotbar(bar)
 			for i = 1, HOTBAR_SLOTS do
 				local slot = bar:FindFirstChild("HotbarSlot_" .. i)
 				if slot then
@@ -1934,7 +1914,6 @@ end
 local function activateDrag(mousePos)
 	if dragState.active then return end
 	dragState.active = true
-	repackHotbar()
 	dragState.didDrag = true
 	hideTooltip()
 
@@ -2053,7 +2032,6 @@ local function cancelDrag()
 	dragState.ghost = nil
 	dragState.ghostGui = nil
 	dragState.startPos = nil
-	repackHotbar()
 end
 
 -- Exposed so other client scripts (e.g. the chest UI) can ask which
@@ -2759,8 +2737,6 @@ local function buildHotbar()
 	local fit = Instance.new("UIScale",bar)
 	if top then
 		hotbarGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
-		edge.Enabled = false
-		bar.BackgroundTransparency = 1
 	end
 	local function layout()
 		local view = hotbarGui.AbsoluteSize
@@ -2768,16 +2744,16 @@ local function buildHotbar()
 			local b = top.phone(view.X, view.Y).slots
 			fit.Scale = b.scale
 			bar:SetAttribute("StatusHeight", b.status)
-			packHotbar(bar)
+			placeHotbar(bar)
 			return
 		end
-		local scale = math.min(view.X/850,view.Y/710,1)
+		local scale = if hud.topLayout then hud.topLayout.deskHotbar(view.X, view.Y) else math.min(view.X/850,view.Y/710,1)
 		fit.Scale = math.max(.1,scale)
 		bar.Position = UDim2.new(.5,0,1,-math.round(HOTBAR_BOTTOM*scale))
 	end
 	hotbarGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
-	if top then
+	if hud.topLayout then
 		-- кнопка рюкзака едет вместе со слотами (см. Hud.placeBag ниже)
 		local function follow() if hud.placeBag then hud.placeBag(bar) end end
 		for _, key in ipairs({ "AbsolutePosition", "AbsoluteSize" }) do bar:GetPropertyChangedSignal(key):Connect(follow) end
@@ -3784,23 +3760,24 @@ do
 	-- множитель колонки, когда она не влезает по высоте экрана
 	local holderScale = Instance.new("UIScale")
 	holderScale.Parent = bpHolder
-	if Hud.phoneLayout then
-		-- Телефон: квадрат слева от слотов, того же размера, белый рюкзак без подписи.
+	if Hud.topLayout then
+		-- Вкладка вплотную к панели слотов слева, того же цвета (образец
+		-- владельца), на ней белый рюкзак без подписи.
 		local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
 		backpackBtnGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
 		bpLabel.Visible = false
 		bpHolder.AnchorPoint, bpHolder.Size = Vector2.zero, UDim2.fromOffset(76, 76)
-		bpHolder.BackgroundColor3, bpHolder.BackgroundTransparency = Glyph.DISC, Glyph.BAR_ALPHA
+		bpHolder.BackgroundColor3, bpHolder.BackgroundTransparency = Color3.fromHex("205491"), .12
 		Instance.new("UICorner", bpHolder).CornerRadius = UDim.new(0, 14)
 		local rim = Instance.new("UIStroke", bpHolder)
-		rim.Color, rim.Transparency, rim.Thickness = Glyph.LINE, .35, 2
+		rim.Color, rim.Thickness = Color3.fromHex("123764"), 3
 		Glyph.dress("BackpackButton", bpHolder, true)
 		Hud.placeBag = function(bar)
 			local k = bar.AbsoluteSize.Y / (HOTBAR_SLOT_SIZE + SLOT_PAD * 2)
-			local side = HOTBAR_SLOT_SIZE * k
+			local side = math.max(44, HOTBAR_SLOT_SIZE * k)
 			local at = bar.AbsolutePosition - backpackBtnGui.AbsolutePosition
 			holderScale.Scale = side / 76
-			bpHolder.Position = UDim2.fromOffset(math.round(at.X + SLOT_PAD * k - side - 8), math.round(at.Y + SLOT_PAD * k))
+			bpHolder.Position = UDim2.fromOffset(math.round(at.X - side), math.round(at.Y + (bar.AbsoluteSize.Y - side) / 2))
 			bpHolder.Visible = hotbarGui ~= nil and hotbarGui.Enabled
 		end
 		local bar = hotbarGui and hotbarGui:FindFirstChild("Hotbar")

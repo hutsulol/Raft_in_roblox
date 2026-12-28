@@ -331,6 +331,7 @@ function Presentation:Fly(icon, name, delaySeconds)
 	local gui = self.playerGui:FindFirstChild(where[1])
 	local button = gui and gui.Enabled and gui:FindFirstChild(where[2], true)
 	local visible = button and button.Visible and button.AbsoluteSize.X > 0
+		and button.AbsolutePosition.Y > -100   -- значок спрятан в меню
 	-- Кнопки нет на экране (меню, сцена) — награда просто всплывает и тает.
 	local to = visible and button.AbsolutePosition + button.AbsoluteSize / 2 - origin or from + Vector2.new(0, -40)
 	-- Дуга вправо от прямой. От расстояния: на телефоне кнопка рядом, и дуга в

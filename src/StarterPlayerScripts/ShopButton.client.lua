@@ -91,11 +91,14 @@ Instance.new("UICorner",dot).CornerRadius = UDim.new(.5,0)
 local edge = Instance.new("UIStroke",dot)
 edge.ApplyStrokeMode, edge.Thickness, edge.Color = Enum.ApplyStrokeMode.Border, 2, Color3.fromHex("1C4F8F")
 dot.Parent = button
+local Glyph = Hud.topLayout and require(ReplicatedStorage:WaitForChild("HudGlyph"))
 task.spawn(function()
 	while true do
 		local now = workspace:GetServerTimeNow() + (workspace:GetAttribute("ShopOffset") or 0)
 		local hour = math.floor(now / 3600)
-		dot.Visible = _G.ShopSeenHour ~= hour and player:GetAttribute("ShopSoldHour") ~= hour
+		local fresh = _G.ShopSeenHour ~= hour and player:GetAttribute("ShopSoldHour") ~= hour
+		if Glyph then Glyph.setAlert("ShopButtonGui", fresh) end
+		dot.Visible = fresh and not Glyph
 		task.wait(.5)
 	end
 end)

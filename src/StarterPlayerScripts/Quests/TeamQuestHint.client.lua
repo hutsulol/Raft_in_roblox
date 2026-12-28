@@ -98,6 +98,7 @@ RunService.RenderStepped:Connect(function()
 	banner.Position = open and UDim2.new(0.5, 0, 1, -110) or UDim2.new(0.5, 0, 0, 132)
 	if not open then
 		local btn = find("SurvivorsButtonGui", "SurvivorsButton")
+		require(game:GetService("ReplicatedStorage").HudScale).showMenu("SurvivorsButtonGui")
 		banner.Text = btn and "Открой «Команду» — там твой первый житель" or "Кнопка «Команда» появится вместе с жителем"
 		if btn then ringAround(btn) end
 		return

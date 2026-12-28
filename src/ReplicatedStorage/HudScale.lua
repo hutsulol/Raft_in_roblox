@@ -412,11 +412,6 @@ function HudScale.fitCenterBanner(label, topY)
 		-- верха отчитывается как y = −2. Поэтому сравниваем их напрямую и
 		-- сдвигаем на разницу — без пересчёта «в экран».
 		local rowBottom = row.AbsolutePosition.Y + row.AbsoluteSize.Y
-		if HudScale.topLayout then
-			local hp = pg:FindFirstChild("RaftHealthHUD")
-			local panel = hp and hp.Enabled and hp:FindFirstChildOfClass("Frame")
-			if panel and panel.Visible then rowBottom = math.max(rowBottom, panel.AbsolutePosition.Y + panel.AbsoluteSize.Y) end
-		end
 		local top = label.AbsolutePosition.Y
 		if top < rowBottom + 4 then
 			local p = label.Position
@@ -562,7 +557,7 @@ end
 
 function HudScale.slideDock(progress)
 	-- значки уезжают под окно рюкзака — подложка панели сжимается до денег
-	if HudScale.phoneLayout then game:GetService("Players").LocalPlayer:SetAttribute("HudMenuAway", progress > 0) end
+	if topLayout then game:GetService("Players").LocalPlayer:SetAttribute("HudMenuAway", progress > 0) end
 	if progress == 0 then
 		dockShift = nil
 	elseif progress == 1 then
@@ -626,9 +621,54 @@ function HudScale.phoneMenu()
 	return (me:GetAttribute("TeamUnlocked") == true or me:GetAttribute("HasResidents") == true) and 5 or 4
 end
 
+--[[ КОМПЬЮТЕР: значки спрятаны за кнопкой меню (HudMenu.client.lua). У каждого
+     своя доля видимости p: он наружу, если меню открыто, на нём жёлтый знак или
+     на него показывает подсказка (showMenu). Видимые стоят подряд, без дыр. ]]
+local menu = { open = false, right = 52, state = {}, held = {} }
+local function placeIcon(e, slot, size)
+	local icon = e.icon and e.icon() or e.root.Size.X.Offset
+	local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
+	local scale = slot.w / icon * size
+	HudScale.placeDock(e.root, UDim2.fromOffset(math.round(slot.x + slot.w / 2 - off.X * scale), math.round(slot.y + slot.h / 2 - off.Y * scale)))
+	e.k = scale / (e.base and e.base() or 1)
+	if e.tween and e.tween.PlaybackState ~= Enum.PlaybackState.Playing then e.tween = nil end
+	if e.scale and not e.tween then e.scale.Scale = scale * e.hover end
+end
+function HudScale.setMenuOpen(on) menu.open = on == true end
+function HudScale.menuOpen() return menu.open end
+function HudScale.menuRight() return menu.right end
+-- Подсказка ведёт к кнопке: держим её на виду, пока просят.
+function HudScale.showMenu(guiName) menu.held[guiName] = os.clock() + 1.5 end
+function HudScale.menuStep(dt)
+	local list, now = {}, os.clock()
+	for _, e in ipairs(dockEntries) do
+		local gui = dockGuiOf(e.root)
+		local index = gui and topLayout.order[gui.Name]
+		if index and e.root.Visible then table.insert(list, { e = e, name = gui.Name, index = index }) end
+	end
+	table.sort(list, function(a, b) return a.index < b.index end)
+	local n, home = 0, topLayout.deskMenu(0)
+	menu.right = home.x + home.w
+	for _, it in ipairs(list) do
+		local st = menu.state[it.name]
+		if not st then st = { p = 0, x = home.x } menu.state[it.name] = st end
+		local want = menu.open or Glyph.alerting(it.name) or (menu.held[it.name] or 0) > now
+		local step = 1 - math.exp(-dt * 16)
+		if want then
+			n += 1
+			local slot = topLayout.deskMenu(n)
+			menu.right = slot.x + slot.w
+			st.x += (slot.x - st.x) * step
+		else
+			st.x += (home.x - st.x) * step
+		end
+		st.p += ((if want then 1 else 0) - st.p) * step
+		-- спрятанный стоит за краем экрана: Visible и Enabled ведут сами кнопки
+		placeIcon(it.e, { x = st.x, y = if st.p < .04 then -400 else home.y, w = home.w, h = home.h }, .4 + .6 * st.p)
+	end
+end
 local function topRelayout(pg)
-	local count = pg.Parent:GetAttribute("HasBackpack") == true and 6 or 5
-	if HudScale.phoneLayout then count = HudScale.phoneMenu() end
+	local count = if HudScale.phoneLayout then HudScale.phoneMenu() else 5
 	local slots
 	for i = #dockEntries, 1, -1 do
 		local e = dockEntries[i]
@@ -639,25 +679,13 @@ local function topRelayout(pg)
 		end
 		local index = topLayout.order[gui.Name]
 		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
-		slots = slots or if HudScale.phoneLayout
-			then topLayout.phoneTop(gui.AbsoluteSize.X, count, HudScale.cash).menu
-			else topLayout.menu(gui.AbsoluteSize.X, count)
-		if HudScale.phoneLayout then
-			for _, d in ipairs(e.root:GetDescendants()) do
-				if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
-			end
-		end
 		Glyph.dress(gui.Name, e.root, HudScale.phoneLayout ~= nil)
-		local slot = slots[index]
-		local icon = e.icon and e.icon() or e.root.Size.X.Offset
-		local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
-		local scale = slot.w / icon
-		local x = slot.x + slot.w / 2 - off.X * scale
-		local y = slot.y + slot.h / 2 - off.Y * scale
-		HudScale.placeDock(e.root, UDim2.fromOffset(math.round(x), math.round(y)))
-		e.k = scale / (e.base and e.base() or 1)
-		if e.tween and e.tween.PlaybackState ~= Enum.PlaybackState.Playing then e.tween = nil end
-		if e.scale and not e.tween then e.scale.Scale = scale * e.hover end
+		if not HudScale.phoneLayout then continue end   -- место ведёт menuStep
+		slots = slots or topLayout.phoneTop(gui.AbsoluteSize.X, count, HudScale.cash).menu
+		for _, d in ipairs(e.root:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
+		end
+		placeIcon(e, slots[index], 1)
 	end
 end
 

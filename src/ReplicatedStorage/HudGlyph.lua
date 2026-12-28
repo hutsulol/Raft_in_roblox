@@ -27,6 +27,8 @@ Glyph.shapes = {
 	sun = { { 12, 12, 20, 2.2, 1 }, { 12, 12, 20, 2.2, 1, 45 }, { 12, 12, 20, 2.2, 1, 90 }, { 12, 12, 20, 2.2, 1, 135 },
 		{ 12, 12, 14, 14, 7, cut = true }, { 12, 12, 11, 11, 5.5 } },
 	moon = { { 11, 12, 17, 17, 8.5 }, { 16, 9, 14, 14, 7, cut = true } },
+	menu = { { 12, 6.5, 16, 2.6, 1.3 }, { 12, 12, 16, 2.6, 1.3 }, { 12, 17.5, 16, 2.6, 1.3 } },
+	raft = { { 12, 16.6, 21, 3.4, 1.7 }, { 12, 20.8, 17, 3.2, 1.6 }, { 9, 8.4, 2, 14, .6 }, { 14.6, 7.6, 8, 9, 1.4 } },
 	coin = { { 12, 12, 20, 20, 10 }, { 12, 12, 15, 15, 7.5, cut = true }, { 12, 12, 12, 12, 6 }, { 12, 12, 2.4, 6.5, 1, cut = true } },
 }
 
@@ -63,6 +65,7 @@ function Glyph.draw(parent, name, size, color, cut)
 		-- обводка ложится наружу, поэтому рамку уменьшаем на её толщину
 		local w, h = s[3] - t * 2, s[4] - t * 2
 		part.Size = UDim2.fromScale(w / 24, h / 24)
+		part.Name = "P" .. i
 		part.Rotation = s[6] or 0
 		part.ZIndex = i
 		part.BackgroundColor3 = s.cut and (cut or Glyph.DISC) or color or Color3.new(1, 1, 1)
@@ -133,6 +136,117 @@ function Glyph.line(parent, pos, size, alpha)
 	return line
 end
 
+--[[ «ЗАГЛЯНИ СЮДА» (владелец, 2026-12-28): значок желтеет, рядом выскакивает
+     жёлтый «!», и раз в пару секунд оба подпрыгивают. Гаснет, когда кнопку
+     открыли. Скрипт кнопки только говорит setAlert(слой, да/нет) — можно и до
+     того, как значок нарисован. ]]
+Glyph.ALERT = Color3.fromRGB(255, 209, 64)
+Glyph.PERIOD = 2.4
+local buttons, alerts, since = {}, {}, {}
+
+-- Прыжок: поворот в градусах и масштаб в момент t от начала круга.
+function Glyph.wave(t)
+	t %= Glyph.PERIOD
+	if t >= .7 then return 0, 1 end
+	local p = t / .7
+	return math.sin(p * math.pi * 4) * 14 * (1 - p), 1 + .2 * math.sin(p * math.pi)
+end
+
+local function paint(b)
+	local color = if alerts[b.name] then Glyph.ALERT elseif b.closed then Color3.fromRGB(110, 113, 118) else b.color
+	for i, part in ipairs(b.parts) do
+		if not Glyph.shapes[b.shape][i].cut then
+			part.BackgroundColor3 = color
+			local stroke = part:FindFirstChildOfClass("UIStroke")
+			if stroke then stroke.Color = color end
+		end
+	end
+	b.badge.Visible = alerts[b.name] == true
+end
+
+local beat
+local function run()
+	if beat or not next(alerts) then return end
+	beat = game:GetService("RunService").Heartbeat:Connect(function()
+		local now, any = os.clock(), false
+		for name in alerts do
+			local b = buttons[name]
+			if not b or not b.mark.Parent then continue end
+			any = true
+			-- «выскочил» первые 0.25 с, потом общий круг; кнопки прыгают не хором
+			local age = now - since[name]
+			local turn, size = Glyph.wave(age + b.order * .3)
+			b.mark.Rotation, b.scale.Scale = turn, size
+			b.badgeScale.Scale = if age < .25 then 1.35 * math.sin(age / .25 * 2.3) else size
+		end
+		if not any and not next(alerts) then beat:Disconnect() beat = nil end
+	end)
+end
+
+function Glyph.alerting(guiName) return alerts[guiName] == true end
+
+function Glyph.setAlert(guiName, on)
+	on = on == true
+	if (alerts[guiName] == true) == on then return end
+	alerts[guiName] = on or nil
+	local b = buttons[guiName]
+	if on then
+		since[guiName] = os.clock()
+		run()
+	elseif b then
+		b.mark.Rotation, b.scale.Scale = 0, 1
+	end
+	if b then paint(b) end
+end
+
+local order = 0
+local function register(guiName, target, mark, shape, side, color)
+	order += 1
+	local parts = {}
+	for i = 1, #Glyph.shapes[shape] do parts[i] = mark:FindFirstChild("P" .. i) end
+	local scale = Instance.new("UIScale")
+	scale.Parent = mark
+	-- жёлтый кружок с тёмным «!» у верхнего правого края знака
+	local badge = Instance.new("Frame")
+	badge.Name, badge.BorderSizePixel, badge.ZIndex = "Alert", 0, 6
+	badge.AnchorPoint, badge.Position = Vector2.new(.5, .5), UDim2.fromScale(.8, .22)
+	badge.Size = UDim2.fromOffset(side * .34, side * .34)
+	badge.BackgroundColor3 = Glyph.ALERT
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(.5, 0)
+	corner.Parent = badge
+	local rim = Instance.new("UIStroke")
+	rim.ApplyStrokeMode, rim.Color, rim.Thickness = Enum.ApplyStrokeMode.Border, Glyph.DISC, side * .035
+	rim.Parent = badge
+	for _, r in ipairs({ { .4, .16, .4 }, { .76, .16, .16 } }) do
+		local bit = Instance.new("Frame")
+		bit.BorderSizePixel, bit.BackgroundColor3, bit.ZIndex = 0, Glyph.DISC, 7
+		bit.AnchorPoint, bit.Position = Vector2.new(.5, .5), UDim2.fromScale(.5, r[1])
+		bit.Size = UDim2.fromScale(r[2], r[3])
+		bit.Parent = badge
+	end
+	local badgeScale = Instance.new("UIScale")
+	badgeScale.Parent = badge
+	badge.Parent = target
+	local b = { name = guiName, order = order, shape = shape, mark = mark, scale = scale, parts = parts,
+		badge = badge, badgeScale = badgeScale, color = color, closed = false }
+	buttons[guiName] = b
+	paint(b)
+	-- Нажатие: знак проседает и возвращается.
+	local function press(size, seconds)
+		if alerts[guiName] then return end
+		game:GetService("TweenService"):Create(scale, TweenInfo.new(seconds, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = size }):Play()
+	end
+	target.InputBegan:Connect(function(k)
+		if k.UserInputType == Enum.UserInputType.Touch or k.UserInputType == Enum.UserInputType.MouseButton1 then press(.78, .08) end
+	end)
+	target.InputEnded:Connect(function(k)
+		if k.UserInputType == Enum.UserInputType.Touch or k.UserInputType == Enum.UserInputType.MouseButton1 then press(1, .28) end
+	end)
+	run()
+	return b
+end
+
 -- plain — телефон: значок без круга, круги заменяет общая панель.
 function Glyph.dress(guiName, root, plain)
 	local spec = Glyph.menu[guiName]
@@ -144,19 +258,19 @@ function Glyph.dress(guiName, root, plain)
 	if plain then
 		mark = Glyph.draw(target, spec[1], side * .56, Glyph.LINE)
 	else
-		_, rim = Glyph.disc(target, spec[1], side)
+		local disc
+		disc, rim = Glyph.disc(target, spec[1], side)
+		mark = disc:FindFirstChild("Mark")
 	end
+	local b = register(guiName, target, mark, spec[1], side, if plain then Glyph.LINE else Color3.new(1, 1, 1))
 	-- Карта сама меняет картинку, когда открывается; закрытая — с тусклым кругом.
 	local function clear()
 		if target.Image ~= "" then target.Image = "" end
 		local closed = target.ImageTransparency > 0
 		if rim then rim.Transparency = if closed then .6 else 0 end
-		if mark then
-			for _, part in ipairs(mark:GetChildren()) do
-				if part.BackgroundTransparency < 1 and part.BackgroundColor3 ~= Glyph.DISC then
-					part.BackgroundColor3 = if closed then Color3.fromRGB(110, 113, 118) else Glyph.LINE
-				end
-			end
+		if plain and b.closed ~= closed then
+			b.closed = closed
+			paint(b)
 		end
 	end
 	target:GetPropertyChangedSignal("Image"):Connect(clear)
