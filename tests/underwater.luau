@@ -3,7 +3,8 @@ local fs, luau, r = require("@lune/fs"), require("@lune/luau"), require("@lune/r
 local dir = "src/StarterPlayerScripts/"
 local cfg = luau.load(fs.readFile(dir.."UnderwaterConfig.lua"), { environment = { Color3 = r.Color3 } })()
 local logic = require("../src/StarterPlayerScripts/UnderwaterLogic")
-assert(not cfg.UNDERWATER_ENABLED)
+assert(cfg.UNDERWATER_ENABLED)
+cfg.UNDERWATER_ENABLED = false -- дальше проверяем и выключенный путь
 local s = {}
 logic.reset(s)
 local wet = false
