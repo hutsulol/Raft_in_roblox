@@ -384,6 +384,7 @@ parkPortraits = function()
 end
 task.spawn(function()
 	for defId, def in pairs(D.CATALOG) do
+		if def.planned and not D.find(def.model) then continue end
 		for _ = 1, 40 do
 			if D.find(def.model) then break end
 			task.wait(0.5)
@@ -946,8 +947,16 @@ local function buildList()
 	corner(workers,12); stroke(workers,C.goldEdge,3); grad(workers,C.gold1,C.gold2)
 	caption(workers,"Рабочие  ·  " .. #state.workers.list,16,C.goldText)
 	workers.Activated:Connect(function() view = "workers"; selUid = nil; render() end)
+	local collected = state.collection or {}
+	if #collected > 0 then
+		local b = new("TextButton", {Size=UDim2.new(1,0,0,42), LayoutOrder=7, BackgroundColor3=C.idle}, side)
+		corner(b,12); stroke(b,C.border,3)
+		caption(b,"Коллекция  ·  "..#collected,16)
+		b.Activated:Connect(function() filter = "Коллекция"; render() end)
+	end
+
 	local main = window(root, W2, H, W1 + GAP)
-	label(main, { Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -220, 0, 34), Text = "Выжившие", TextSize = 19,
+	label(main, { Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -220, 0, 34), Text = filter == "Коллекция" and filter or "Выжившие", TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left })
 	balancePill(main)
 	closeButton(main, function() _G.CloseSurvivors() end)
@@ -957,6 +966,33 @@ local function buildList()
 	new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
 	new("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 9) }, scroll)
 
+	if filter == "Коллекция" then
+		for i, entry in collected do
+			local def = D.CATALOG[entry.id]
+			local row = new("Frame",{Size=UDim2.new(1,0,0,80),BackgroundColor3=C.block,LayoutOrder=i},scroll)
+			corner(row,14); stroke(row,C.blockEdge,3)
+			local portraitBox = getPortrait(entry.id)
+			portraitBox.Size, portraitBox.Position = UDim2.fromOffset(60,60), UDim2.fromOffset(8,10)
+			portraitBox.Parent = row
+			label(row,{Position=UDim2.fromOffset(78,6),Size=UDim2.fromOffset(300,38),Text=def.name,
+				TextWrapped=true,TextSize=17,TextXAlignment=Enum.TextXAlignment.Left})
+			label(row,{Position=UDim2.fromOffset(78,46),Size=UDim2.fromOffset(300,24),TextSize=16,
+				Text=string.rep("★",def.stars).."   Ур. "..entry.level.."   ·   "..def.salary.." монет в день",
+				TextColor3=C.dark,TextXAlignment=Enum.TextXAlignment.Left})
+			local b = new("TextButton",{Position=UDim2.fromOffset(390,18),Size=UDim2.fromOffset(150,44),
+				BackgroundColor3=entry.reason and C.idle or C.white},row)
+			corner(b,12); stroke(b,entry.reason and C.border or C.greenEdge,3)
+			caption(b,entry.reason or "Вызвать",16)
+			if not entry.reason then
+				grad(b,C.green1,C.green2)
+				b.Activated:Connect(function()
+					if call("call",entry.id) then filter="Все" end
+					if isOpen then render() end
+				end)
+			end
+		end
+		return
+	end
 	local n = 0
 	for _, s in ipairs(state.survivors) do
 		local working = s.buildingId ~= nil
@@ -1029,7 +1065,7 @@ local function confirmFire(s)
 	label(box, { Position = UDim2.fromOffset(16, 18), Size = UDim2.new(1, -32, 0, 28), Text = "Выгнать " .. s.name .. "?",
 		TextSize = 19, ZIndex = 52 })
 	label(box, { Position = UDim2.fromOffset(16, 50), Size = UDim2.new(1, -32, 0, 36), TextWrapped = true,
-		Text = "Капитан уйдёт из команды насовсем, место в здании освободится", TextSize = 13, TextColor3 = C.dark, ZIndex = 52 })
+		Text = s.collected and "Место освободится. Житель останется в коллекции" or "Капитан уйдёт из команды насовсем, место в здании освободится", TextSize = 13, TextColor3 = C.dark, ZIndex = 52 })
 	local function btn(text, x, w, c1, c2, edge, fn)
 		local b = new("TextButton", { Position = UDim2.fromOffset(x, 106), Size = UDim2.fromOffset(w, 46), BackgroundColor3 = C.white,
 			Text = text, Font = FONT, TextSize = 16, TextColor3 = C.white, ZIndex = 52 }, box)
@@ -1052,7 +1088,7 @@ end
 -- ═══════════ B. СТРАНИЦА ВЫЖИВШЕГО ═══════════
 
 local function buildDetail(s)
-	local def = D.CATALOG[s.def]
+	local def = D.forLevel(D.CATALOG[s.def], s.collected and s.level)
 	local lc = D.levelColor(s.level)
 	local salary = draftSalary[s.uid] or s.salary
 	local resting = s.buildingId == nil
@@ -1373,6 +1409,11 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		if view == "detail" then view = "list"; render() else close() end
 	end
 end)
+task.spawn(function()
+	ReplicatedStorage:WaitForChild("DayCount").Changed:Connect(function()
+		if isOpen and filter == "Коллекция" then fetch() render() end
+	end)
+end)
 changedEv.OnClientEvent:Connect(function()
 	if isOpen then fetch() render() end
 end)
@@ -1475,7 +1516,8 @@ do
 	count()
 	btn.Activated:Connect(function() if isOpen then close() else open(badge.Visible) end end)
 	-- кнопка появляется с первым жителем (SurvivorService: атрибут TeamUnlocked)
-	local function gate() btn.Visible = player:GetAttribute("TeamUnlocked") == true end
+	local function gate() btn.Visible = player:GetAttribute("TeamUnlocked") == true or player:GetAttribute("HasResidents") == true end
+	player:GetAttributeChangedSignal("HasResidents"):Connect(gate)
 	gate()
 	player:GetAttributeChangedSignal("TeamUnlocked"):Connect(gate)
 end

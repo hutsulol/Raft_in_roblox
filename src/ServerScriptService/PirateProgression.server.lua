@@ -218,6 +218,36 @@ end
 local profiles = setmetatable({}, {__mode="k"})
 _G.RebirthProfile = function(player) return profiles[player] end
 
+local shopProfiles = setmetatable({}, {__mode="k"})
+_G.HourShopProfile = function(player) return shopProfiles[player] end
+
+local acknowledged = setmetatable({}, {__mode="k"})
+_G.HourShopSaved = function(player, tokens) acknowledged[player] = tokens end
+
+local function pruneOrders(player, data, id, finished)
+	local pending = data.hourShop and data.hourShop.pending
+	if not pending then return end
+	for i = #pending, 1, -1 do
+		local item = pending[i]
+		if acknowledged[player] and acknowledged[player][item.token] then
+			table.remove(pending, i)
+		elseif item.owner == id then
+			item.at = if finished then 0 else os.time()
+		end
+	end
+end
+
+local function shopProfile(player, data)
+	local profile = {hourShop=data.hourShop, residents=data.residents or {}, decorPieces=data.decorPieces or {}}
+	shopProfiles[player] = profile
+	player:SetAttribute("HasResidents", next(profile.residents) ~= nil)
+	local shop = profile.hourShop
+	if shop and shop.slots["1"] and shop.slots["2"] and shop.slots["3"] then
+		player:SetAttribute("ShopSoldHour", shop.hour)
+	end
+	for id in profile.decorPieces do player:SetAttribute("Recipe_"..id, true) end
+end
+
 local function loadPlayer(player)
 	if not store then
 		applyData(player, nil)
@@ -248,7 +278,10 @@ local function loadPlayer(player)
 	if player.Parent then
 		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Profile", data) end
 		applyData(player, data)
-		if data == nil or type(data) == "table" then profiles[player] = (data and data.rebirth) or {} end
+		if data == nil or type(data) == "table" then
+			profiles[player] = (data and data.rebirth) or {}
+			shopProfile(player, data or {})
+		end
 		print(string.format("%s %s загружен: %d Pirate", LOG_TAG, player.Name,
 			player:GetAttribute(Config.BALANCE_ATTR) or 0))
 	end
@@ -379,6 +412,58 @@ _G.AcceptPirateBalance = function(player)
 	if _G.ResetPirateSessionCounters then _G.ResetPirateSessionCounters(player) end
 end
 
+local function sessionId(player)
+	local id = player:GetAttribute("PirateSessionId")
+	if not id then
+		id = game:GetService("HttpService"):GenerateGUID(false)
+		player:SetAttribute("PirateSessionId", id)
+	end
+	return id
+end
+
+-- Запись лавки идёт в той же очереди, что выход, автосейв и ребёрт.
+_G.UpdateHourShop = function(player, price, change)
+	if not shopProfiles[player] then return false, "Аккаунт ещё загружается" end
+	local accepted, why = false, "Не удалось подтвердить покупку"
+	writeInOrder(player.UserId, function()
+		if not loaded[player] or not player.Parent then return end
+		local delta = expectedBalance(player) - baseline[player]
+		local id = sessionId(player)
+		if expectedBalance(player) < price then why = "Не хватает монет" return end
+		player:SetAttribute("ShopHold", price)
+		local latest
+		for attempt = 1, 3 do
+			local ok, data = pcall(function()
+				return store:UpdateAsync(keyFor(player.UserId), function(old)
+					old = old or {}
+					if not Sessions.apply(old, id, delta, loadedSerial[player]) then return nil end
+					pruneOrders(player, old, id)
+					latest = old
+					local allow, reason = change(old, id)
+					if not allow then why = reason return nil end
+					return old
+				end)
+			end)
+			if ok then
+				accepted = data ~= nil
+				latest = data or latest
+				break
+			end
+			latest = nil
+			warn(LOG_TAG .. " лавка: " .. tostring(data))
+			if attempt < 3 then task.wait(attempt) end
+		end
+		if latest then
+			-- Списанное уже в базе. Доходы во время ожидания остались в счётчиках.
+			baseline[player] = latest.pirate - delta
+			player:SetAttribute(Config.BALANCE_ATTR, expectedBalance(player))
+			shopProfile(player, latest)
+		end
+		player:SetAttribute("ShopHold", nil)
+	end)
+	return accepted, if accepted then nil else why
+end
+
 local function writePlayer(player, attempts, finished)
 	if not store or not loaded[player] then return end
 
@@ -419,11 +504,7 @@ local function writePlayer(player, attempts, finished)
 	local writeTag = string.format("%d:%d:%d", player.UserId, os.time(), math.floor(delta))
 
 	-- Копии скрипта делят метку входа, повторный вход получает новую.
-	local sessionKey = player:GetAttribute("PirateSessionId")
-	if not sessionKey then
-		sessionKey = game:GetService("HttpService"):GenerateGUID(false)
-		player:SetAttribute("PirateSessionId", sessionKey)
-	end
+	local sessionKey = sessionId(player)
 
 	local ok, err
 	for attempt = 1, (attempts or 1) do
@@ -433,6 +514,7 @@ local function writePlayer(player, attempts, finished)
 				if not Sessions.apply(old, sessionKey, delta, loadedSerial[player], finished) then
 					error("устаревшая сессия Pirate")
 				end
+				pruneOrders(player, old, sessionKey, finished)
 				old.lastWrite = writeTag
 				local ups = type(old.upgrades) == "table" and old.upgrades or {}
 				for id, stars in pairs(upgrades) do

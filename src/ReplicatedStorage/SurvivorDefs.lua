@@ -191,4 +191,72 @@ function D.find(path)
 	return node
 end
 
+D.callDays = {1, 1, 5, 10, 15}
+
+-- Будущие профессии пока только в справочнике. Шаблон — SurvivorMila и т. п.
+D.shopResidents = {
+	{"Mila", "Огородница Мила", 1, "Урожай +20%"},
+	{"Lina", "Пастушка Лина", 1, "Шерсть +20%"},
+	{"Yarik", "Лесоруб Ярик", 1, "Брёвна и доски +20%"},
+	{"Max", "Нефтяник Макс", 1, "Нефть +20%"},
+	{"Greg", "Рудокоп Грег", 1, "Камень +20%"},
+	{"Taya", "Сборщица Тая", 1, "Сок +20%"},
+	{"Boris", "Борис «Багор»", 1, "Хлам +20%"},
+	{"Sam", "Бочкарь Сэм", 2, "Доход пресса +25%"},
+	{"Otto", "Механик Отто", 2, "Ремонт за ночь +15%"},
+	{"Anya", "Травница Аня", 3, "Спасение 45 с, здоровье 70%"},
+	{"Leo", "Штурман Лео", 3, "Рейс −20%, обзор +30%"},
+	{"Kira", "Тихоня Кира", 3, "Разведка, скрытность +20%"},
+	{"Joe", "Старый Джо «Кракен»", 4, "Лавка часа −10%"},
+	{"Volt", "Инженер Вольт", 4, "Все здания +10%"},
+	{"Storm", "Охотница Шторм", 4, "Груз катеров +50%"},
+	{"Marina", "Марина, королева приливов", 5, "Пресс +35%, прилив ×3"},
+	{"Ark", "Доктор Ковчег", 5, "Очистка моря на 3 мин"},
+	{"Pip", "Юнга Пип", 1, "Опыт ×2"},
+	{"Stepan", "Грузчик Степан «Два мешка»", 1, "8 ящиков в день"},
+	{"Juhan", "Коптильщик Юхан", 1, "Рыба +20%"},
+	{"Miron", "Солевар Мирон", 1, "Соль +20%"},
+	{"Vesta", "Канатчица Веста", 1, "Канаты +20%"},
+	{"Zoya", "Кладовщица Зоя", 2, "Вместимость +30%"},
+	{"Sabina", "Торговка Сабина", 2, "Продажи +8%"},
+	{"Tikhon", "Смотритель Тихон", 2, "Доход маяка +25%"},
+	{"Gera", "Крановщик Гера", 3, "Погрузка ×2"},
+	{"Bruno", "Кок Бруно", 3, "Сытость +⅓"},
+	{"Nami", "Ныряльщица Нами", 3, "Жемчуг +30%"},
+	{"Ruta", "Кузнечиха Рута", 3, "Инструменты +30%"},
+	{"Arkady", "Купец Аркадий Медь", 4, "Третий заказ"},
+	{"Laslo", "Контрабандист Ласло", 4, "Контрабанда раз в 3 дня"},
+	{"Pearl", "Мадам Жемчуг", 5, "Продажи +20%, аукцион"},
+}
+-- Корабел Ива отложена до появления верфи.
+for _, row in D.shopResidents do
+	local id, name, stars, future = table.unpack(row)
+	D.CATALOG[id:lower()] = {name=name, stars=stars, hp=100, level=1, salary=5+stars*5,
+		model={"@RS","Survivor"..id}, planned=future, bonuses={}}
+end
+
+function D.callReason(id, level, day, present, size)
+	local def = D.CATALOG[id]
+	if not def or not level or level < 1 then return "Нет в коллекции" end
+	if present then return "На плоту" end
+	local first = D.callDays[def.stars]
+	if day < first then return "С "..first.."-го дня" end
+	if size >= D.MAX_CREW then return "Команда полна" end
+	return nil
+end
+
+function D.forLevel(def, level)
+	if not level then return def end
+	local copy = table.clone(def)
+	copy.level, copy.bonuses = level, {}
+	for i, bonus in def.bonuses do
+		local b = table.clone(bonus)
+		b.amount *= 1 + .1 * (level - 1)
+		b.value = "+"..tostring(math.round(b.amount * (b.key == "mood" and 10 or 1000))/10)
+			..(b.key == "mood" and "" or "%")
+		copy.bonuses[i] = b
+	end
+	return copy
+end
+
 return D

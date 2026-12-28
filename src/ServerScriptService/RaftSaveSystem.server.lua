@@ -57,6 +57,12 @@ local Guard = require(script.Parent:WaitForChild("RaftSaveGuard"))
 local RoomParty = require(script.Parent:WaitForChild("RoomParty"))
 -- Разрешение на запись появляется только после чтения И применения снимка.
 local sessions = {}
+_G.HourShopRun = function(player)
+	local s = sessions[player]
+	if not s or s.final or s.failed or not player:GetAttribute("RaftSaveApplied") then return end
+	s.shop = s.shop or {delivered={}, found={}}
+	return s.shop, s.runId
+end
 
 local raftStore = nil
 local storeOk, storeErr = pcall(function()
@@ -1262,6 +1268,9 @@ local function writeSnapshot(job)
 	local ok = retry(function()
 		Guard.write(raftStore, session.versions, job.key, job.data)
 	end)
+	if ok and job.data.shop and _G.HourShopSaved then
+		_G.HourShopSaved(player, job.data.shop.delivered)
+	end
 	if ok and job.data.raft then
 		ok = retry(function()
 			raftStore:UpdateAsync(RaftShared.indexKey(player.UserId), function(old)
@@ -1316,6 +1325,7 @@ local function savePlayerData(player, forcedSlot, final, manual)
 		if not ok then warn("[RaftSave] Ошибка сбора: " .. tostring(job)) end
 		if not ok or not job then return false end
 		job.player, job.session, job.final = p, session, final
+		if session.shop then job.data.shop = Guard.copy(session.shop) end
 		table.insert(jobs, job)
 	end
 
@@ -2543,6 +2553,7 @@ local function restoreItems(player, session, data, isOwner)
 		if not player:WaitForChild("Backpack", 10) then session.failed = true return end
 	end
 	if sessions[player] ~= session or not player.Parent then return end
+	if type(data.shop) == "table" then session.shop = Guard.copy(data.shop) end
 	if not restoreInventory(player, data) then session.failed = true end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not restoreTools(player, data) then session.failed = true end

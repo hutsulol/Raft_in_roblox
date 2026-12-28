@@ -523,7 +523,8 @@ inventoryCraftEvent.OnServerEvent:Connect(function(player, action, data)
 	-- подделывается одной строкой. Без этой проверки удочку можно было бы собрать
 	-- в первый день, просто отправив её имя.
 	-- рецепты пака — только владельцу (вкладку видит он один, но запрос подделывается)
-	if recipe.requires and player:GetAttribute(recipe.requires) ~= true then
+	if recipe.requires and player:GetAttribute(recipe.requires) ~= true
+		and not (recipe.requires == "DecorPack_Default" and player:GetAttribute("Recipe_"..recipe.name)) then
 		warn(("[Крафт] %s: рецепт %s из пака, пака нет"):format(player.Name, recipe.name))
 		return
 	end

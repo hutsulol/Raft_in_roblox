@@ -182,7 +182,7 @@ local function cleanList(raw)
 	local list = {}
 	for _, s in ipairs(type(raw) == "table" and raw or {}) do
 		if type(s) == "table" and D.CATALOG[s.def] and type(s.uid) == "string" then
-			table.insert(list, { uid = s.uid, def = s.def, salary = math.clamp(tonumber(s.salary) or 0, 0, D.SALARY_MAX) })
+			table.insert(list, { uid = s.uid, def = s.def, called = s.called == true or nil, salary = math.clamp(tonumber(s.salary) or 0, 0, D.SALARY_MAX) })
 		end
 	end
 	return list
@@ -378,13 +378,50 @@ local function dedupeCrew(player, buildings)
 	return true
 end
 
+local function levels(player)
+	local profile = _G.HourShopProfile and _G.HourShopProfile(player)
+	return profile and profile.residents or {}
+end
+
+local function definition(player, id)
+	return D.forLevel(D.CATALOG[id], levels(player)[id])
+end
+
+local function collection(player, crew)
+	local out = {}
+	for id, level in levels(player) do
+		local def = D.CATALOG[id]
+		if not def then continue end
+		local reason = D.callReason(id, level, _G.GetDayCount and _G.GetDayCount() or 1,
+			_G.SurvivorOwned(player,id), #crew.list)
+		if not reason and not _G.SurvivorTemplate(id) then reason = "Нет модели" end
+		table.insert(out, {id=id, level=level, reason=reason})
+	end
+	table.sort(out, function(a,b) return a.id < b.id end)
+	return out
+end
+
+_G.RefreshResidents = function(player)
+	local crew = crews[player]
+	if not crew or not next(levels(player)) then return end
+	local buildings = scanBuildings()
+	for _, s in crew.list do
+		local b = buildingOf(player,s.uid,buildings)
+		if b and levels(player)[s.def] then
+			local key = b.kind == "farm" and "farmIncome" or "fishIncome"
+			b.hut:SetAttribute("IncomeBonus", D.bonusAmount(definition(player,s.def),key))
+		end
+	end
+	changed:FireClient(player)
+end
+
 local function publicState(player)
 	local crew = crews[player] or { list = {} }
 	local buildings = scanBuildings()
 	if dedupeCrew(player, buildings) then crew = crews[player] or { list = {} } end
 	local survivors = {}
 	for _, s in ipairs(crew.list) do
-		local def = D.CATALOG[s.def]
+		local def = definition(player,s.def)
 		local b = buildingOf(player, s.uid, buildings)
 		local mood = D.mood(def, s.salary, b == nil)
 		local bonuses = {}
@@ -393,7 +430,7 @@ local function publicState(player)
 		end
 		table.insert(survivors, {
 			uid = s.uid, def = s.def, name = def.name, level = def.level, hp = def.hp,
-			salary = s.salary, mood = mood, speed = b and D.speed(mood) or nil, xp = D.xp(def.level),
+			collected = levels(player)[s.def] ~= nil, salary = s.salary, mood = mood, speed = b and D.speed(mood) or nil, xp = D.xp(def.level),
 			bonuses = bonuses, buildingId = b and b.id or nil, job = b and b.name or "Отдых",
 		})
 	end
@@ -406,24 +443,39 @@ local function publicState(player)
 		coins = player:GetAttribute("Pirate") or 0,
 		max = D.MAX_CREW,
 		workers = Workers.state(player),
+		collection = collection(player,crew),
 		survivors = survivors,
 		buildings = bOut,
 	}
 end
 
 -- ═══════════ действия ═══════════
-local busy = {}
+local busy, lastCall = {}, {}
 rf.OnServerInvoke = function(player, action, a1, a2)
 	if action == "state" then return publicState(player) end
 	if not player:GetAttribute("RaftSaveApplied") then return { ok = false, why = "Сохранение не загружено" } end
 	if busy[player] then return { ok = false, why = "Подожди секунду" } end
+	if action == "call" then
+		if os.clock() < (lastCall[player] or 0) then return {ok=false, why="Подожди секунду"} end
+		lastCall[player] = os.clock()+.5
+	end
 	if type(a1) ~= "string" then return { ok = false, why = "bad" } end
 	busy[player] = true
 	local result = (function()
+		if action == "call" then
+			local crew = crews[player]
+			if not crew or workspace:GetAttribute("RebirthEnding") then return {ok=false, why="Команда недоступна"} end
+			local reason = D.callReason(a1, levels(player)[a1], _G.GetDayCount and _G.GetDayCount() or 1,
+				_G.SurvivorOwned(player,a1), #crew.list)
+			if reason then return {ok=false, why=reason} end
+			if not _G.SurvivorTemplate(a1) then return {ok=false, why="Нет модели"} end
+			local ok, why = _G.GrantSurvivor(player,a1,true,true)
+			return {ok=ok, why=why}
+		end
 		if action == "worker" then return Workers.assign(player, a1, a2) end
 		local s, idx = findSurvivor(player, a1)
 		if not s then return { ok = false, why = "Такого выжившего нет" } end
-		local def = D.CATALOG[s.def]
+		local def = definition(player,s.def)
 		local buildings = scanBuildings()
 		local cur = buildingOf(player, s.uid, buildings)
 
@@ -496,7 +548,7 @@ end
 
 -- silent = true: без попапа «Новый персонаж» (капитан аккаунта, полученный раньше —
 -- например, в лобби, где попап уже сыгран)
-_G.GrantSurvivor = function(player, defId, silent)
+_G.GrantSurvivor = function(player, defId, silent, called)
 	if not player:GetAttribute("RaftSaveApplied") then return false, "Сохранение не загружено" end
 	defId = defId or "rose"
 	local crew = crews[player]
@@ -505,11 +557,12 @@ _G.GrantSurvivor = function(player, defId, silent)
 	for _, s in ipairs(crew.list) do
 		if s.def == defId then return false, "этот выживший уже в команде" end
 	end
-	table.insert(crew.list, { uid = HttpService:GenerateGUID(false):sub(1, 8), def = defId, salary = D.CATALOG[defId].salary })
+	table.insert(crew.list, { uid = HttpService:GenerateGUID(false):sub(1, 8), def = defId, called = called or nil, salary = D.CATALOG[defId].salary })
 	saveCrew(player)
 	player:SetAttribute("TeamUnlocked", true)   -- первый житель открывает «Команду»
 	changed:FireClient(player)
 	if not silent then unlocked:FireClient(player, defId) end
+	if called then return true end
 	-- капитан навсегда на аккаунте (PirateProgression → PirateProgress_v1.captains)
 	if typeof(_G.SaveCaptain) == "function" then _G.SaveCaptain(player, defId) end
 	-- отметка «в этом забеге уже выдан»: уволил — при перезаходе не вернётся
@@ -530,6 +583,8 @@ _G.SyncAccountCaptains = function(player, owned)
 	if not crew then return end
 	crew.daily = crew.daily or {}
 	for _, s in ipairs(crew.list) do
+		-- Вызов из коллекции не открывает автоматическую выдачу с первого дня.
+		if s.called then continue end
 		crew.daily[s.def] = true
 		if not owned[s.def] and typeof(_G.SaveCaptain) == "function" then _G.SaveCaptain(player, s.def) end
 	end
@@ -594,7 +649,7 @@ end)
 Players.PlayerAdded:Connect(loadCrew)
 for _, p in ipairs(Players:GetPlayers()) do task.spawn(loadCrew, p) end
 Players.PlayerRemoving:Connect(function(p)
-	busy[p] = nil
+	busy[p], lastCall[p] = nil, nil
 	-- ⚠️ НЕ СРАЗУ: сейв плота на выходе (RaftSaveSystem) читает команду через
 	-- _G.SurvivorCrewExport, а порядок обработчиков PlayerRemoving не задан
 	task.delay(30, function() crews[p] = nil end)

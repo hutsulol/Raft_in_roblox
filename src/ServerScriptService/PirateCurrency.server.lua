@@ -90,7 +90,7 @@ _G.SpendPirate = function(player, n)
 	end
 	local have = player:GetAttribute(ATTR) or 0
 	if not finite(have) then return false end
-	if have < n then
+	if have - (player:GetAttribute("ShopHold") or 0) < n then
 		return false
 	end
 	player:SetAttribute(ATTR, have - n)

@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лавка часа · Океан</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:grid;place-items:center;height:100dvh;background:linear-gradient(#456e9a,#6192b4 44%,#215d85 44%,#0d365a);font:900 16px "Arial Black","Segoe UI",sans-serif;color:white;overflow:hidden}
+main,article,.x,.price,.wallet{box-shadow:0 0 0 var(--stroke,3px) var(--edge,#1c4f8f)}
+main{--stroke:4px;position:relative;background:linear-gradient(#54a7ec,#3a7fd0);border-radius:18px;text-shadow:0 2px 1px #143a6ba0;filter:drop-shadow(0 14px 20px #06244766)}
+main *{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.04}
+.x,.price{border-radius:10px;background:linear-gradient(#ff7a6a,#e84a3a);--edge:#a82e2e;--stroke:3px}
+.x:before,.x:after{content:"";position:absolute;width:16px;height:4px;background:white;border-radius:4px;transform:translateY(-2px) rotate(45deg)}.x:after{transform:translateY(-2px) rotate(-45deg)}
+.x,.price{box-shadow:0 0 0 var(--stroke) var(--edge),inset 0 -5px #0003}
+.wallet{border-radius:15px;background:#2e6bb4;--stroke:2px;gap:6px}
+.coin{position:relative;display:block;border-radius:100%;border:2px solid #995713;background:linear-gradient(140deg,#fff69a 20%,#ffc439 56%,#d78516);box-shadow:inset 0 0 0 2px #ffdc52,inset 0 3px 1px 2px #e58b0f,0 1px 1px #143a6b80}
+.coin:after{content:"";position:absolute;inset:23% 34%;background:#df901a;border-radius:50%;transform:rotate(25deg);box-shadow:1px 1px #fff095}
+article{background:linear-gradient(#2e6bb4,#143a6b);border-radius:14px;cursor:pointer}
+article.active{--edge:#ffd95a}.price{background:linear-gradient(#5ee07a,#34b84e);--edge:#1f7a33;gap:5px;padding-bottom:4px}
+.stars{line-height:.9;color:#ffda50;-webkit-text-stroke:1px #995713;paint-order:stroke fill;text-shadow:0 2px #9b550b;letter-spacing:1px}
+figure{margin:0;background:radial-gradient(closest-side,var(--light),transparent)}
+figure svg{width:100%;height:100%;overflow:visible}
+small,footer{font-weight:700}
+</style>
+<svg style="position:absolute;width:0;height:0" xmlns="http://www.w3.org/2000/svg"><defs>
+<linearGradient id="glass" x2=".8" y2="1"><stop stop-color="#fffdd5"/><stop offset=".45" stop-color="#ffe586"/><stop offset="1" stop-color="#ff8432"/></linearGradient>
+<linearGradient id="brass" x2=".9" y2=".3"><stop stop-color="#95541d"/><stop offset=".35" stop-color="#ffdd70"/><stop offset=".75" stop-color="#e38b23"/><stop offset="1" stop-color="#803415"/></linearGradient>
+<linearGradient id="steel" x2=".5" y2="1"><stop stop-color="#53657a"/><stop offset=".43" stop-color="#90a5b4"/><stop offset="1" stop-color="#394455"/></linearGradient>
+<g id="floor"><ellipse cx="110" cy="197" rx="89" ry="17" fill="#143a6b"/><ellipse cx="110" cy="191" rx="89" ry="17" fill="#9fc8eb"/><ellipse cx="110" cy="192" rx="59" ry="11" fill="#143a6b" opacity=".27"/><ellipse cx="110" cy="192" rx="40" ry="7" fill="#143a6b" opacity=".4"/></g>
+<g id="lamp" stroke="#432e36" stroke-width="3" stroke-linejoin="round">
+<ellipse cx="110" cy="49" rx="21" ry="25" fill="none" stroke="#5d3925" stroke-width="9"/><ellipse cx="110" cy="49" rx="21" ry="25" fill="none" stroke="#eca740" stroke-width="4"/>
+<path d="M56 157L107 145 164 157 170 178 113 194 51 176Z" fill="url(#brass)"/>
+<path d="M64 81L156 79 156 162 108 176 64 161Z" fill="url(#glass)"/>
+<path d="M111 90L155 79 155 160 111 173Z" fill="#ffb940" stroke="none"/>
+<path d="M74 96L99 103 97 155 75 147Z" fill="#fffbd0" stroke="none"/>
+<path d="M63 81V164M110 89V175M157 79V163" stroke="#4c3b39" stroke-width="10"/>
+<path d="M63 81V164M110 89V175M157 79V163" stroke="#c27b35" stroke-width="4"/>
+<path d="M54 77L85 54 133 53 167 76 167 84 110 101 54 85Z" fill="url(#brass)"/>
+<path d="M54 77L110 91 167 76 167 84 110 101 54 85Z" fill="#624035"/>
+<rect x="85" y="46" width="48" height="13" rx="4" fill="url(#brass)"/></g>
+<g id="axe" transform="rotate(32 109 109)" stroke-linejoin="round" stroke="#312d3a" stroke-width="3">
+<path d="M91 22L113 18 115 189 104 207 84 202 93 171Z" fill="#9b542a"/><path d="M96 23L108 21 107 169 99 199 92 197 99 162Z" fill="#e1a15e" stroke="none"/>
+<path d="M69 32L110 37 168 19 186 53 176 91 119 74 66 70Z" fill="url(#steel)"/>
+<path d="M69 32L116 45 169 20 154 44 106 54 66 70Z" fill="#b9c9d4" stroke="none"/>
+<path d="M168 19L186 53 176 91 162 78 173 53 157 28Z" fill="#e4f2f5" stroke="none"/>
+<path d="M87 36L116 79M116 36L85 77M90 85H116M91 93H116" stroke="#533a26" stroke-width="13"/>
+<path d="M87 36L116 79M116 36L85 77M90 85H116M91 93H116" stroke="#dfb46b" stroke-width="7"/>
+</g>
+<g id="pirate" stroke="#1b2036" stroke-width="2.5" stroke-linejoin="round">
+<path d="M76 137L144 137 144 191 114 196 109 159 105 193 74 189Z" fill="#392f43"/>
+<path d="M72 172L104 177 103 195 67 193 65 185Z M114 175L145 170 152 188 149 194 115 197Z" fill="#653d2f"/>
+<path d="M52 87L78 80 83 126 57 138 47 128Z M140 88L159 83 179 122 163 137 147 133Z" fill="#e6d5bd"/>
+<path d="M51 111L80 108 81 140 53 146 46 138Z M152 113L174 104 188 131 166 144 158 137Z" fill="#d78a56"/>
+<path d="M72 80L121 72 153 85 146 147 92 154 75 147Z" fill="#952d3a"/>
+<path d="M72 80L92 87 111 113 132 81 152 84 145 136 78 138Z" fill="#293451"/>
+<path d="M91 85L112 91 134 80 117 127 104 126Z" fill="#f3e5bf"/>
+<path d="M76 126L145 121 145 135 77 142Z" fill="#513632"/><rect x="100" y="126" width="20" height="13" rx="2" fill="url(#brass)"/>
+<path d="M83 47L143 46 142 78Q138 96 107 95Q80 92 82 75Z" fill="#edac71"/>
+<path d="M84 67L90 88 104 97 128 94 141 80 140 71 125 82 105 82Z" fill="#523127"/>
+<path d="M94 61L102 64M119 64L129 60M103 81Q111 86 119 80" fill="none" stroke-width="3" stroke-linecap="round"/>
+<circle cx="99" cy="69" r="2"/><circle cx="124" cy="69" r="2"/>
+<path d="M77 56L80 42 143 37 152 60 136 57 92 62Z" fill="#cf3e39"/>
+<path d="M57 27L81 35Q109 -14 141 29L167 20 150 56Q111 47 76 59Z" fill="#262b42"/>
+<path d="M58 29L79 39Q106 -6 141 34L165 23 M76 55Q118 44 150 52" stroke="#e9b64e" stroke-width="5" fill="none"/>
+<path d="M104 27L117 26 121 33 112 43 102 35Z" fill="#ffd367"/>
+</g></defs></svg>
+<main></main>
+<script>
+const main=document.querySelector('main');
+function draw(){
+ const w=Math.min(824,innerWidth-24),h=Math.min(w<500?360:456,innerHeight-24),small=w<600,short=h<364;
+ const gap=small?8:14,pad=small?9:18,head=short?56:72,bottom=small?40:46,cw=(w-2*pad-2*gap)/3,ch=h-head-bottom;
+ main.style.cssText='width:'+w+'px;height:'+h+'px';main.replaceChildren();
+ function node(p,t,c,x,y,w,h,sz,text=''){
+   const n=document.createElement(t);n.className=c;
+   n.style.cssText='left:'+x+'px;top:'+y+'px;width:'+w+'px;height:'+h+'px;font-size:'+sz+'px';
+   n.innerHTML=text;p.append(n);return n;
+ }
+ function coin(n,d){n.insertAdjacentHTML('afterbegin','<i class="coin" style="width:'+d+'px;height:'+d+'px"></i>')}
+ node(main,'div','',pad,short?-2:3,small?126:210,38,small?18:26,'Лавка часа').style.justifyContent='start';
+ node(main,'small','',pad,short?28:39,small?130:310,19,14,w<700?'Личный подбор':'В центре — товар для тебя').style.justifyContent='start';
+ node(main,'div','',small?w-148:w-386,small?(short?3:9):(short?7:13),small?84:190,small?23:40,17,small?'34:18':'Обновление 34:18');
+ coin(node(main,'div','wallet',small?w-149:w-184,small?(short?28:36):(short?12:18),small?90:120,small?22:30,small?14:16,'2 375'),small?17:22);
+ node(main,'div','x',w-(small?44:50),short?10:16,34,34,16);
+ const line=node(main,'footer','',6,h-bottom+1,w-12,bottom-2,small?14:16);
+ const items=[['Фонарь',3,240,'lamp','#3f9bff','Рецепт навсегда · Крафт → Декор'],['Каменный топор',1,40,'axe','#c9d2dc','Рубит деревья'],['Билли Шквал',3,1000,'pirate','#3f9bff','Ур. 1 · Ферма +30% · с 5-го дня']];
+ items.forEach(([name,n,price,model,color,bonus],i)=>{
+  const card=node(main,'article','',pad+i*(cw+gap),head,cw,ch,16);
+  card.style.setProperty('--stroke',small?'2px':'3px');
+  const nh=cw<136?50:40,star=Math.min(short?17:24,Math.floor((cw-10)/5)),bh=h<310?35:44,ins=small?6:16,y=nh+star;
+  node(card,'div','',4,3,cw-8,nh,cw<210?14:19,name);
+  node(card,'div','stars',0,nh,cw,star,star,'★'.repeat(n));
+  node(card,'figure','',2,y,cw-4,ch-y-bh-14,16,'<svg viewBox="0 0 220 220"><use href="#floor"/><use href="#'+model+'"/></svg>').style.setProperty('--light',color);
+  const p=node(card,'div','price',ins,ch-bh-9,cw-2*ins,bh,small?16:22,price);
+  coin(p,small?17:25);
+  card.onpointerenter=card.onclick=()=>{main.querySelectorAll('article').forEach(e=>e.classList.toggle('active',e===card));line.textContent=bonus};
+  if(i===2)card.onclick();
+ })
+}
+onresize=draw;draw();
+</script>
+</html>

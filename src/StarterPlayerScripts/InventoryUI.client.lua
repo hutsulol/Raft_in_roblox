@@ -3739,7 +3739,8 @@ end)
 -- Жители — такая же цена, как материалы, только приходят атрибутом: без этой
 -- подписки список крафта не перекрашивался бы, пока меню открыто.
 player:GetAttributeChangedSignal("Villagers"):Connect(updateCraftPanel)
-player:GetAttributeChangedSignal("DecorPack_Default"):Connect(function()
+player.AttributeChanged:Connect(function(key)
+	if key ~= "DecorPack_Default" and key:sub(1,7) ~= "Recipe_" then return end
 	if panels then panels:setRecipes(recipes) end
 end)
 

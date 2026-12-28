@@ -48,6 +48,10 @@ end
      ложится в очередь игрока; claim выдаёт только то, что в очереди, и вычёркивает.
      «Выбросить» на клиенте сервер не слышит — выигрыш остаётся в очереди до
      выхода игрока; забрать его второй раз всё равно нельзя. ]]
+_G.MakeRewardWeapon = function(name)
+	if PLACEABLES[name] then return makePlaceableTool(name, PLACEABLES[name]) end
+end
+
 local RewardRollPool = require(ReplicatedStorage:WaitForChild("RewardRollPool"))
 local rng = Random.new()
 local pending = {}   -- [player] = { "Cannon", ... } — выигрыши, ещё не забранные

@@ -151,7 +151,8 @@ end
 
 local queue, busy, closeSignal = {}, false, nil
 
-local function play(defId)
+local function play(entry)
+	local defId, level = entry.id, entry.level
 	local c = D.CATALOG[defId]
 	if not c then return end
 	local n = math.clamp(tonumber(c.stars) or 1, 1, 5)
@@ -160,10 +161,19 @@ local function play(defId)
 	rays.ImageColor3, rays2.ImageColor3, soft.ImageColor3, ring.ImageColor3 = T.glow, T.glow, T.glow, T.glow
 	rays2.Visible = T.counter
 	for i, sp in ipairs(sparkles) do sp.ui.Visible = i <= T.sparkles; sp.ui.ImageColor3 = T.glow end
+	title.Text = level and level > 1 and "УРОВЕНЬ ПОВЫШЕН!" or "НОВЫЙ ПЕРСОНАЖ!"
+	local scene
+	if level then
+		scene = new("Frame",{BackgroundTransparency=1, Position=UDim2.fromOffset(60,30),
+			Size=UDim2.fromOffset(260,240),ZIndex=6},stage)
+		local ok, shown = pcall(require(ReplicatedStorage.HourShopPreview).show,scene,{id=defId},true)
+		if not ok or not shown then scene:Destroy() scene = nil end
+	end
+	headHolder.Visible = not scene
 	head.Image = c.head or Assets.HeadPlaceholder
 	head.Size = UDim2.fromScale(1, 1); head.Position = UDim2.fromScale(0.5, 0.5)
 	nameLabel.Text = c.name; nameLabel.TextColor3 = T.text
-	rarityLabel.Text = string.upper(T.name)
+	rarityLabel.Text = level and ("Ур. "..level.." · Команда → Коллекция") or string.upper(T.name)
 	spin = T.spin
 
 	-- раскладка звёзд дугой: средняя крупнее и выше
@@ -215,6 +225,7 @@ local function play(defId)
 	TweenService:Create(dim, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
 	local tw = TweenService:Create(rootScale, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Scale = 0 })
 	tw:Play(); tw.Completed:Wait()
+	if scene then scene:Destroy() end
 	showing = false
 	gui.Enabled = false
 end
@@ -255,7 +266,7 @@ Unlocked.OnClientEvent:Connect(function(defId, worker)
 		game:GetService("Debris"):AddItem(toast,2.4)
 		return
 	end
-	table.insert(queue, defId)
+	table.insert(queue, {id=defId, level=worker and worker.level})
 	task.spawn(pump)
 end)
 

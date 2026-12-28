@@ -9,23 +9,10 @@ local print, warn = (function() local RS = game:GetService("RunService") if RS:I
 	Кнопки столбика отсчитываются друг от друга. Сожми одну другим множителем —
 	и они наедут: на телефоне это уже случалось. Поэтому здесь ровно те же
 	gap/px/step, что в QuestEntryButton и MapButton, и менять их нужно всем разом.
-
-	⚠️ ОТКРЫВАТЬ ПОКА НЕЧЕГО.
-	Магазина в океане нет: ни окна, ни ремоута — я искал по обоим проектам.
-	Кнопка ищет `_G.OpenShop` и зовёт его, если появится; пока его нет — говорит
-	об этом игроку одной карточкой вместо того, чтобы молча ничего не делать.
-	Когда окно магазина появится, ему достаточно объявить `_G.OpenShop` — здесь
-	править ничего не придётся.
-
-	⚠️ ТЕКСТ КАРТОЧКИ ЗАВИСИТ ОТ ЧУЖОГО ПРОЕКТА.
-	Он называет место, где пушки покупаются на самом деле, а место это живёт в
-	лобби (Lobby/WeaponUpgradeUI, меню «Арсенал»). Переедет покупка ещё раз —
-	править надо и здесь, иначе подсказка снова начнёт врать.
 ]]
 
 local Players           = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService      = game:GetService("TweenService")
 
 local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -96,26 +83,24 @@ Hud.dock(button, { scale = scale })
 button.MouseEnter:Connect(function() Hud.dockHover(button, 1.07) end)
 button.MouseLeave:Connect(function() Hud.dockHover(button, 1) end)
 
+local dot = Instance.new("Frame")
+dot.Size = UDim2.fromScale(.16,.16)
+dot.Position = UDim2.fromScale(.78,.06)
+dot.BackgroundColor3, dot.ZIndex = Color3.fromHex("FFD95A"), 5
+Instance.new("UICorner",dot).CornerRadius = UDim.new(.5,0)
+local edge = Instance.new("UIStroke",dot)
+edge.ApplyStrokeMode, edge.Thickness, edge.Color = Enum.ApplyStrokeMode.Border, 2, Color3.fromHex("1C4F8F")
+dot.Parent = button
+task.spawn(function()
+	while true do
+		local now = workspace:GetServerTimeNow() + (workspace:GetAttribute("ShopOffset") or 0)
+		local hour = math.floor(now / 3600)
+		dot.Visible = _G.ShopSeenHour ~= hour and player:GetAttribute("ShopSoldHour") ~= hour
+		task.wait(.5)
+	end
+end)
 button.Activated:Connect(function()
-	if typeof(_G.OpenShop) == "function" then
-		local ok, err = pcall(_G.OpenShop)
-		if ok then return end
-		warn("[Магазин] окно упало при открытии: " .. tostring(err))
-	end
-	if typeof(_G.Notify) == "function" then
-		pcall(_G.Notify, {
-			type = "info",
-			icon = "🛒",
-			title = "Магазин",
-			--[[ ⚠️ ПРО ЛОББИ ЗДЕСЬ БОЛЬШЕ НЕ ПИШЕМ.
-			     Раньше строка обещала «открывается в лобби», и это перестало быть
-			     правдой: меню «Магазин» в лобби владелец закрыл, кнопка там будет
-			     отвечать за другое, а покупка пушек переехала в арсенал. Отправлять
-			     игрока в лобби за магазином, которого там нет, — худший вид подсказки:
-			     он выйдет из рейса ради пустого экрана. ]]
-			body = "Пока закрыт. Пушки покупаются в лобби, в меню «Арсенал».",
-		})
-	end
+	if _G.OpenShop then _G.OpenShop() end
 end)
 
 -- ── прячемся под полноэкранными меню, ровно как «Квесты» и «Карта» ──
@@ -123,7 +108,7 @@ end)
 -- останется висеть поверх открытого меню, и это сразу видно.
 local function isOverlayOpen()
 	for _, key in ipairs({ "PhoneScreenGui", "QuestMenuScreenGui", "BuildingScreenGui", "DeathScreenGui",
-		"MapMenuScreenGui", "CutsceneScreenGui", "MerchantShopScreenGui" }) do
+		"MapMenuScreenGui", "CutsceneScreenGui", "MerchantShopScreenGui", "HourShopGui" }) do
 		local g = _G[key]
 		if g and g:IsA("ScreenGui") and g.Enabled then return true end
 	end
