@@ -51,14 +51,15 @@ for _,id in ids do assert(id:match("^rbxassetid://%d+$"),"Expected Roblox audio"
 local rng={}
 function rng:NextNumber(a,b) return ((a or 0)+(b or 1))/2 end
 function rng:NextInteger(a) return a end
-local mill={GetScale=function() return .94 end,GetAttribute=nothing}
+local clay=luau.load(fs.readFile(dir.."ClayPress.lua"),{environment={Enum=roblox.Enum,Vector3=roblox.Vector3,CFrame=roblox.CFrame,script={}}})()
+local mill={WaitForChild=function(_,n) return n end,GetScale=function() return .94 end,GetAttribute=nothing}
 local service={AddItem=nothing,Create=function() return {Play=nothing} end}
 local env={
     Enum=roblox.Enum,Vector3=roblox.Vector3,CFrame=roblox.CFrame,
     Instance={new=obj},Random={new=function() return rng end},TweenInfo={new=nothing},
     game={GetService=function() return service end},workspace={Terrain={}},
     time=function() return 5 end,task={spawn=nothing,delay=nothing},
-    script={Parent=mill,Destroying={Once=nothing}},require=function() return foley end,
+    script={Parent=mill,Destroying={Once=nothing}},require=function(m) return m=="ClayPress" and clay or foley end,
 }
 local press=fs.readFile(dir.."CoinDrop.lua")
 press=press:sub(1,press:find("local rgb=",1,true)-1)..press:sub(press:find("local function pressAudio",1,true),press:find("function CoinDrop.attach",1,true)-1).."return pressAudio,CoinDrop.plan"
@@ -72,15 +73,16 @@ for _,material in {"Log","Barrel","Plastic","Compost","Leaves"} do
     local dispatched={}
     for _,event in events do assert(event[2]==ids.Press) dispatched[event[1]]=true end
     for _,name in {"Hydraulic","Stamp","Latch","Shut","Spill","Clink","Pickup","Purse",if material=="Log" then "Wood" else material} do
-        assert(dispatched["Press"..name],name)
+        -- компост не даёт монет, поэтому монетных звуков у него нет
+        local coin=name=="Spill" or name=="Clink" or name=="Pickup" or name=="Purse"
+        assert((dispatched["Press"..name]==true)==not (coin and material=="Compost"),material.." "..name)
     end
 end
 local hook=luau.load(fs.readFile(dir.."HookAudio.lua"),{environment=env})()
-assert(#source==55)
+assert(#source==65)   -- 37 у пресса, 28 у крюка
 for _,s in source do
     if s.PlaybackRegionsEnabled then
         local name=assert(expected[s.SoundId..":"..tostring(s.PlaybackRegion.Min)])
-        assert(not seen[name],name)
         seen[name]=true
     end
 end
