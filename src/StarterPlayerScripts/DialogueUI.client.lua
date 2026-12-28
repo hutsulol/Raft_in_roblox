@@ -1013,7 +1013,8 @@ end)
 _G.StartLocalDialogue = startDialogue
 -- какой диалог сейчас на экране (nil — окно закрыто): торговец открывает лавку,
 -- только когда игрок дочитал его речь (MerchantYachtClient)
-_G.DialogueCurrentKey = function() return currentKey end
+-- второе значение — номер реплики: сцена с чемоданом меняет по нему жест
+_G.DialogueCurrentKey = function() return currentKey, lineIndex end
 
 task.spawn(function()
 	ReplicatedStorage:WaitForChild("QuestState"):FireServer("radioReady")

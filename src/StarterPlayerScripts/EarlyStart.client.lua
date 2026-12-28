@@ -374,6 +374,7 @@ local function play(key)
 		Face.Set(man, "Tired")
 		local hand = Rig.hand(man, "Right")
 		local phase, t0, mood = "walk", os.clock(), "Tired"
+		local line, lineAt = 1, nil   -- реплика на экране и когда она началась
 		local function to(name) phase, t0 = name, os.clock() end
 		local function feel(name) if mood ~= name then mood = name Face.Set(man, name) end end
 		RunService:BindToRenderStep("EarlyStartCamera", Enum.RenderPriority.Camera.Value + 5, function(dt)
@@ -386,7 +387,12 @@ local function play(key)
 				pose, left = Scene.walk(t)
 				eye, look, fov = Scene.walkCam(t)
 			elseif phase == "talk" then
-				pose = Scene.talk(t)
+				local shown, index = nil, 0
+				if typeof(_G.DialogueCurrentKey) == "function" then shown, index = _G.DialogueCurrentKey() end
+				if shown == key and index and index >= 1 and (not lineAt or index ~= line) then
+					line, lineAt = index, os.clock()
+				end
+				pose = Scene.talk(os.clock() - (lineAt or t0), math.clamp(line, 1, 3))
 				eye, look, fov = Scene.talkCam(t)
 				feel("Happy")
 			else
