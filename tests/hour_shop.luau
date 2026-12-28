@@ -222,7 +222,7 @@ do
 	e.crews, e.rf, e.workspace = {}, {}, {GetAttribute=function() end}
 	e.changed = {FireClient=function() end}
 	e.unlocked = e.changed
-	e.script.Parent.WorkerTeam = {start=function() end,state=function() return {} end}
+	e.script.Parent.WorkerTeam = {start=function() end,refresh=function() end,assigned=function() end,state=function() return {} end}
 	e.script.Parent.WorkerRules = {version=1,clean=function() return {} end}
 	e.require=function(k) return k end
 	local day, saved = 4, {}
