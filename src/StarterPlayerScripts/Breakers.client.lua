@@ -261,18 +261,22 @@ local haze
 -- InfiniteOcean places the visual datum .65 studs above the swim volume.
 -- Merge the rendered surface with the native waterline at eye level.
 local terrainY=level-.65
+local diveConfig=require(script.Parent:WaitForChild("UnderwaterConfig"))
+local diveLogic=require(script.Parent:WaitForChild("UnderwaterLogic"))
+local view
 -- Even fully transparent Terrain water refracts. If the near plane straddles
 -- its surface, Roblox leaves an unshaded strip along one edge of the frame.
 -- Keep the rendered near plane on one side. Restore before camera input so
 -- this sub-stud correction never feeds back into the player's zoom.
 local corrected,requested,previousCamera
 local submerged=false
-Run:BindToRenderStep("OceanRestoreEye",Enum.RenderPriority.Camera.Value-1,function()
+local function restoreEye()
     if corrected and previousCamera==workspace.CurrentCamera and previousCamera.CFrame==corrected then
         previousCamera.CFrame=requested
     end
     corrected=nil
-end)
+end
+Run:BindToRenderStep("OceanRestoreEye",Enum.RenderPriority.Camera.Value-1,restoreEye)
 -- Keep a dry player's orbit above the tallest crest plus near-plane clearance.
 -- Feed the limited pitch back into the default camera so reversing the mouse
 -- immediately lifts the view. Swimmers and scripted cameras still cross freely.
@@ -311,7 +315,9 @@ Run:BindToRenderStep("OceanNearPlane",Enum.RenderPriority.Camera.Value+18,functi
     limitOrbit(cam)
     local cf=cam.CFrame
     local gap=cf.Y-terrainY
-    if math.abs(gap)>.025 then submerged=gap<0 end
+    if view then
+        submerged=diveLogic.side(submerged,-gap,diveConfig)
+    elseif math.abs(gap)>.025 then submerged=gap<0 end
     if math.abs(gap)>.65 then return end
     local near=math.abs(cam.NearPlaneZ)
     local size=cam.ViewportSize
@@ -329,7 +335,53 @@ Run:BindToRenderStep("OceanNearPlane",Enum.RenderPriority.Camera.Value+18,functi
 end)
 local diveTint=blue.TintColor
 local white=Color3.new(1,1,1)
-local function immersion(eye,t,storm)
+local function airRange(y,storm)
+    return 100+math.max(y-level-29,0)*1.12,475-114*storm+math.max(y-level-34,0)*1.14
+end
+-- Fog* остаётся у одного владельца. При сбросе между кадрами берём
+-- свежую палитру, а не сохранённое на входе дневное небо.
+local lastColor,lastStart,lastEnd
+local function releaseDive()
+    if not lastColor then return end
+    local cam=workspace.CurrentCamera
+    local storm=weather(workspace:GetServerTimeNow())
+    local air=marineColors(lighting.ClockTime,storm)
+    local start,finish=airRange(if cam then cam.CFrame.Y else level,storm)
+    lighting.FogColor=diveLogic.restore(lighting.FogColor,lastColor,air)
+    lighting.FogStart=diveLogic.restore(lighting.FogStart,lastStart,start)
+    lighting.FogEnd=diveLogic.restore(lighting.FogEnd,lastEnd,finish)
+    lastColor=nil
+    submerge(nil,0)
+end
+local function switchDive()
+    local enabled=diveConfig.UNDERWATER_ENABLED
+    if Run:IsStudio() then
+        local override=workspace:GetAttribute("UNDERWATER_ENABLED")
+        if type(override)=="boolean" then enabled=override end
+    end
+    if enabled and not view then
+        view=require(script.Parent:WaitForChild("UnderwaterView")).new(releaseDive)
+    elseif not enabled and view then
+        view:Destroy()
+        view=nil
+    end
+end
+switchDive()
+local toggle
+if Run:IsStudio() then
+    toggle=workspace:GetAttributeChangedSignal("UNDERWATER_ENABLED"):Connect(switchDive)
+end
+script.Destroying:Connect(function()
+    if toggle then toggle:Disconnect() end
+    if view then
+        Run:UnbindFromRenderStep("OceanSurface")
+        Run:UnbindFromRenderStep("OceanNearPlane")
+        Run:UnbindFromRenderStep("OceanRestoreEye")
+        restoreEye()
+        view:Destroy()
+    end
+end)
+local function immersion(eye,t,storm,dt)
     storm=storm or weather(t)
     -- Flatten towards the swim plane instead of exposing the clear colour
     -- through Terrain. Draw only the top face, right up to the crossing.
@@ -337,17 +389,27 @@ local function immersion(eye,t,storm)
     local depth=terrainY-eye.Y
     local amount=ramp(-.32,1.15,depth)
     local under=depth>0
-    blue.Enabled=amount>0
-    if amount>0 then blue.TintColor=white:Lerp(diveTint,amount) end
+    local air,farWater,daylight=marineColors(lighting.ClockTime,storm)
+    local fog=waterFog
+    if view then
+        amount,fog=view:step(workspace.CurrentCamera,depth,submerged,daylight,storm,dt)
+    end
+    blue.Enabled=not view and amount>0
+    if blue.Enabled then blue.TintColor=white:Lerp(diveTint,amount) end
     submerge(eye,amount)
     local reach=(workspace.CurrentCamera.Focus.Position-eye).Magnitude
     local visibility=math.clamp(reach,0,470)
-    local air,farWater,daylight=marineColors(lighting.ClockTime,storm)
     -- One surface sample drives the tint, fog and diving mask together.
     local masked=amount>0 and equipment.hasMask(player) and (player:GetAttribute(equipment.MASK.attr) or equipment.MASK.charge)>0
-    lighting.FogColor=air:Lerp(waterFog,amount)
-    lighting.FogStart=math.lerp(100+math.max(eye.Y-level-29,0)*1.12,math.max(if masked then 25 else 12,visibility*.18),amount)
-    lighting.FogEnd=math.lerp(475-114*storm+math.max(eye.Y-level-34,0)*1.14,math.max(if masked then 135 else 89,visibility*1.27+30),amount)
+    local start,finish=airRange(eye.Y,storm)
+    lighting.FogColor=air:Lerp(fog or waterFog,amount)
+    lighting.FogStart=math.lerp(start,math.max(if masked then 25 else 12,visibility*.18),amount)
+    lighting.FogEnd=math.lerp(finish,math.max(if masked then 135 else 89,visibility*1.27+30),amount)
+    if view and amount>0 then
+        lastColor,lastStart,lastEnd=lighting.FogColor,lighting.FogStart,lighting.FogEnd
+    else
+        lastColor=nil
+    end
     if haze then haze(eye,under,lighting.FogColor,daylight) end
 
     if cloud then
@@ -461,7 +523,7 @@ local function water()
         local t=workspace:GetServerTimeNow()
         local storm=weather(t)
         local hull,halfSize=deckFrame()
-        local under,farWater,shape=immersion(eye,t,storm)
+        local under,farWater,shape=immersion(eye,t,storm,dt)
         part.LocalTransparencyModifier=if under then 1 else 0
         if elapsed<1/35 and lastUnder==under and center==lastCenter and look:Dot(lastLook)>.997 then return end
         elapsed=0
@@ -645,7 +707,7 @@ if not ok then
     horizon.Parent=workspace
     local rainOK,rain=pcall(rainfall)
     if not rainOK then warn("Swell rain",rain) end
-    local function update()
+    local function update(dt)
         local cam=workspace.CurrentCamera
         if not cam then return end
         local eye=cam.CFrame.Position
@@ -669,7 +731,7 @@ if not ok then
         local heading=cam.CFrame.LookVector*Vector3.new(1,0,1)
         local reach=512*(1-ramp(120,290,math.abs(eye.Y-level)))
         local ahead=eye+heading*(reach/math.max(.35,heading.Magnitude))
-        local under,_,shape=immersion(eye,t,storm)
+        local under,_,shape=immersion(eye,t,storm,dt)
         local top=math.lerp(terrainY+.012,y,shape)
         flat.Position=Vector3.new(math.round(ahead.X/512)*512,top-.03,math.round(ahead.Z/512)*512)
         local phase=t-(workspace:GetAttribute("SeaEpoch") or 0)
@@ -685,7 +747,7 @@ if not ok then
         horizon:PivotTo(CFrame.new(eye.X,if under then level-1000 else level+math.max(3,(eye.Y-level)*.61),eye.Z))
         if rainOK then rain(cam,t,under,storm) end
     end
-    update()
+    update(0)
     flat.Parent=workspace
     Run:BindToRenderStep("OceanSurface",Enum.RenderPriority.Camera.Value+20,update)
 end
