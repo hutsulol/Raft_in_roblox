@@ -10,8 +10,13 @@ local WaterSpawn        = require(ReplicatedStorage:WaitForChild("WaterSpawn"))
 local AssetFind         = require(ReplicatedStorage:WaitForChild("AssetFind"))
 local HarpoonFlight     = require(ReplicatedStorage:WaitForChild("HarpoonFlight"))
 local MarineCrew        = require(ReplicatedStorage:WaitForChild("MarineCrew"))
+local CrewClips         = require(ReplicatedStorage:WaitForChild("CrewClips"))
+local MuzzleFX          = require(ReplicatedStorage:WaitForChild("MuzzleFX"))
+local CombatSounds      = require(ReplicatedStorage:WaitForChild("CombatSounds"))
 
 local Brain = require(script.Parent:WaitForChild("BoarderBrain"))
+local Fire = require(script.Parent:WaitForChild("MarineFire"))
+local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 
 local TEMPLATE          = "Swimming_Hero"
 local SPAWN_INTERVAL    = 30     -- seconds between spawn attempts
@@ -89,7 +94,7 @@ local function candidates(raft, params, now, swimming)
 		local aiming = tool and tool:IsA("Tool") and not char:GetAttribute("HarpoonOut")
 		if swimming and not aiming then return end
 		table.insert(list, {
-			id = char, hum = hum, pos = root.Position, hp = hum.Health, sentry = sentry,
+			id = char, hum = hum, root = root, pos = root.Position, hp = hum.Health, sentry = sentry,
 			rescue = char:GetAttribute("RescueState"),
 			protected = now < (grace[char] or 0) or char:FindFirstChildOfClass("ForceField") ~= nil,
 			aiming = aiming, look = root.CFrame.LookVector,
@@ -106,6 +111,26 @@ local function candidates(raft, params, now, swimming)
 		end
 	end
 	return list
+end
+
+-- Поза рук считается на клиенте. Дуло ставим на проверенном отрезке.
+local function rifleFire(state, now, pirate, target, rp, sight)
+	local chest = state.pos + Vector3.yAxis * .9
+	local action, distance = Fire.step(state, now, target, function()
+		sight.FilterDescendantsInstances = { pirate, target.id }
+		return not workspace:Raycast(chest, target.pos - chest, sight)
+	end)
+	if action == "shot" then
+		local v = target.root.AssemblyLinearVelocity - rp:GetVelocityAtPosition(target.pos)
+		if math.random() < Fire.chance(distance, Vector3.new(v.X, 0, v.Z).Magnitude) then
+			damageWithSource(target.hum, Fire.DAMAGE, "морпех на плоту")
+		end
+		local dir = (target.pos - chest).Unit
+		local origin = chest + dir * 2.4
+		MuzzleFX.burst(origin, dir, { scale = .3, smoke = false })
+		CombatSounds.play("mgShot", origin)
+	end
+	return action
 end
 
 -- Предупреждение видно и у моделей без загруженного клипа удара.
@@ -390,6 +415,7 @@ local function runPirate(pirate, waterY, startOnDeck)
 		pirate.Destroying:Once(function() active[pirate] = nil end)
 	end
 	state.phase, state.pos, state.near = "swim", hrp.Position, 0
+	Fire.cancel(state)
 	state.pending, state.target = nil, nil
 
 	task.spawn(function()
@@ -512,7 +538,7 @@ local function runPirate(pirate, waterY, startOnDeck)
 		-- прямо здесь, поток абордажа умирал, и пират тонул неуправляемым.
 		-- Имя клипа теперь приходит третьим аргументом у каждого вызова play.
 		local useClips = not (tracks.swim or tracks.walk or tracks.attack)
-		if useClips then pirate:SetAttribute("CrewAnim", true) end
+		pirate:SetAttribute("CrewAnim", useClips)
 
 		local function play(track, looped, clipName)
 			if useClips then
@@ -572,11 +598,13 @@ local function runPirate(pirate, waterY, startOnDeck)
 
 		local function alive()
 			if not pirate.Parent or not hrp.Parent or hum.Health <= 0 then
+				Fire.cancel(state)
 				active[pirate] = nil
 				return false
 			end
 			local jumping = state.phase == "jump"
 			if not Brain.retreat(pirate:GetAttribute("Retreat"), state) then return true end
+			Fire.cancel(state)
 			retreat(jumping)
 			return false
 		end
@@ -699,12 +727,16 @@ local function runPirate(pirate, waterY, startOnDeck)
 		-- ⚠️ ЧЕМ ОН БЬЁТ. Клип удара выбираем по тому, что у него в руках: с
 		-- револьвером махать саблей — то, что и бросилось в глаза. Оружие ищем
 		-- один раз: на палубе оно уже не поменяется.
-		local hasGun = false
+		local hasGun, rifle = false, nil
 		for _, d in ipairs(pirate:GetDescendants()) do
 			local n = d.Name:lower()
+			if Fire.isRifle(n) or d:GetAttribute("BoarderRifle") then
+				if d:IsA("BasePart") then rifle = d
+				elseif d:IsA("Tool") or d:IsA("Model") then rifle = d:FindFirstChildWhichIsA("BasePart", true) end
+				if rifle then hasGun = true break end
+			end
 			if n:find("revolver") or n:find("pistol") or n:find("gun") or n:find("rifle") then
 				hasGun = true
-				break
 			end
 		end
 		-- В упор из револьвера не палят — бьют тем, что в руке: тычок стволом и
@@ -717,6 +749,21 @@ local function runPirate(pirate, waterY, startOnDeck)
 			return GUN_MELEE[meleeIx]
 		end
 		local WALK_CLIP = hasGun and "PistolWalk" or "MeleeRun"
+		local aimClip, shootClip, idleClip = "PistolAim", "PistolShoot", "PistolIdle"
+		local reloadAt
+		if rifle then
+			if current then current:Stop(.15) end
+			useClips = true
+			pirate:SetAttribute("CrewAnim", true)
+			if CrewClips.has("RifleWalk") then WALK_CLIP = "RifleWalk" end
+			if CrewClips.has("Aim_Rifle") then aimClip = "Aim_Rifle" end
+			if CrewClips.has("RifleShoot") then shootClip = "RifleShoot" end
+			if CrewClips.has("RifleIdle") then idleClip = "RifleIdle" end
+		end
+		state.landed = nil
+		local sight = RaycastParams.new()
+		sight.FilterType = Enum.RaycastFilterType.Exclude
+		sight.IgnoreWater = true
 
 		local mark = hrp:FindFirstChild("Замах") or warning(hrp)
 		local inWaterFor, elapsed = 0, 0
@@ -738,6 +785,8 @@ local function runPirate(pirate, waterY, startOnDeck)
 			end
 			-- Горящего ведёт огнемёт. Замах сбрасывается также при падении в воду.
 			if pirate:GetAttribute("OnFire") or not floor then
+				Fire.cancel(state)
+				if not floor then state.landed = nil end
 				state.pending, state.target, mark.Enabled = nil, nil, false
 				if not pirate:GetAttribute("OnFire") then
 					-- Мог встать на ящик. Ближайшая доска прямо под ним, поэтому
@@ -767,6 +816,30 @@ local function runPirate(pirate, waterY, startOnDeck)
 			end
 			local target = Brain.choose(pos, world.players, state, world)
 			state.target = target and target.id
+			local grounded = hum.FloorMaterial ~= Enum.Material.Air and hum.FloorMaterial ~= Enum.Material.Water
+			if grounded and not state.landed then state.landed = now end
+			state.rifle = grounded and rifle and rifle:IsDescendantOf(pirate)
+			local fire = rifle and rifleFire(state, now, pirate, target, rp, sight)
+			if fire then
+				hum:Move(Vector3.zero)
+				hrp.CFrame = CFrame.lookAt(pos, Vector3.new(target.pos.X, pos.Y, target.pos.Z))
+				mark.Enabled = fire == "aim"
+				MarineCrew.mood(pirate, mark.Enabled and "Rage" or "Angry")
+				play(nil, true, fire == "ready" and idleClip or aimClip)
+				if fire == "shot" then
+					pirate:SetAttribute("ClipOnce", shootClip)
+					pirate:SetAttribute("ClipOnceT", workspace:GetServerTimeNow())
+					reloadAt = now + .35
+				end
+				continue
+			end
+			if reloadAt and now >= reloadAt then
+				if state.rifle and CrewClips.has("Reload_Rifle") then
+					pirate:SetAttribute("ClipOverlay", "Reload_Rifle")
+					pirate:SetAttribute("ClipOverlayT", workspace:GetServerTimeNow())
+				end
+				reloadAt = nil
+			end
 			local obstacle
 			if target then
 				local delta = target.pos - pos
@@ -787,6 +860,8 @@ local function runPirate(pirate, waterY, startOnDeck)
 				hum:Move(Vector3.zero)
 				if action == "warn" then
 					play(tracks.attack, false, attackClip())
+				elseif action == "hold" and state.rifle and not state.pending then
+					play(nil, true, idleClip)
 				elseif action == "hit" then
 					if value == "wall" then
 						damageObstacle(obstacle, ATTACK_DAMAGE)

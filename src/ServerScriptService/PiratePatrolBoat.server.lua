@@ -66,6 +66,7 @@ local Workspace         = game:GetService("Workspace")
 -- ═══════════════════════ конфиг ═══════════════════════
 local Logic = require(script.Parent:WaitForChild("PatrolLogic"))
 local Civilian = require(script.Parent:WaitForChild("BoatCivilian"))
+local Fire = require(script.Parent:WaitForChild("MarineFire"))
 local damageWithSource = require(script.Parent:WaitForChild("DamageWithSource"))
 local RaiderCombat = require(game.ReplicatedStorage:WaitForChild("RaiderCombat"))
 local BoatWreck    = require(script.Parent:WaitForChild("BoatWreck"))
@@ -631,6 +632,7 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 			local handle = d:FindFirstChild("Handle")
 			if handle and handle:IsA("BasePart") then
 				gripCF = d.Grip
+				if Fire.isRifle(d.Name) then handle:SetAttribute("BoarderRifle", true) end
 				handle.Name = "Weapon"
 				handle.Parent = model
 				for _, t in ipairs(handle:GetDescendants()) do
@@ -656,6 +658,7 @@ function Pirate.new(boat, post, template, rifleTemplate, shotSound)
 			end
 		end
 		if rifle:IsA("BasePart") then
+			if Fire.isRifle(rifleTemplate.Name) then rifle:SetAttribute("BoarderRifle", true) end
 			rifle.Name = "Weapon"
 			rifle.Parent = model
 		end
@@ -957,6 +960,23 @@ function Pirate:applyRaiderPose()
    for _,e in ipairs(r.extras)do if e.host==name and e.part~=weapon and not (weapon and e.part:IsDescendantOf(weapon))then e.part.CFrame=j.part.CFrame*e.offset end end
   end
  end
+end
+
+function Pirate:cancelAim()
+	Fire.cancel(self)
+	Logic.Pirate.cancelAim(self)
+end
+
+function Pirate:stepFire(dt)
+	if self.burstLeft > 0 or self.shotClock <= dt then
+		if not Fire.claim(self, self.target.Parent, os.clock()) then
+			self:cancelAim()
+			self.shotClock = .2
+			return
+		end
+	end
+	Logic.Pirate.stepFire(self, dt)
+	if self.burstLeft == 0 then Fire.cancel(self) end
 end
 
 function Pirate:shoot()
