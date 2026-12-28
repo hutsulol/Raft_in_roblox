@@ -8,6 +8,7 @@ local function progression(db)
 	function rs:WaitForChild(k) return self:FindFirstChild(k) or k end
 	e.script.Parent.PirateSessions = require("../src/ServerScriptService/PirateSessions")
 	e.require = function(k)
+		if k == "DaysTop" or type(k) == "table" and k.Name == "DaysTop" then return { submit = function() end } end
 		if k == e.script.Parent.PirateSessions then return k end
 		assert(k == "WeaponUpgradeConfig")
 		return { KEY_PREFIX = "player_", BALANCE_ATTR = "Pirate", DAYS_RECORD_ATTR = "DaysRecord",

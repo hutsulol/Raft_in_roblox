@@ -818,6 +818,9 @@ adminRemote.OnServerInvoke = function(player, action, argA, argB)
 		     и классы, и трогать их незачем. ]]
 		player:SetAttribute(Config.DAYS_RECORD_ATTR, 0)
 		appliedSavedAt[player] = os.time()
+		if ReplicatedStorage:FindFirstChild("DaysTop") then
+			task.spawn(require(ReplicatedStorage.DaysTop).remove, player.UserId)   -- и с доски лучших
+		end
 		asyncWrite(player, "admin resetDaysRecord", function(old)
 			old = type(old) == "table" and old or {}
 			old.daysRecord = 0

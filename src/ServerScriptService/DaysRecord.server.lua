@@ -25,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 
+local Top = require(ReplicatedStorage:WaitForChild("DaysTop"))   -- доска лучших в лобби
 local LOG_TAG = "[Рекорд]"
 
 local store
@@ -123,6 +124,7 @@ local function bump(player, days)
 	if days <= recordOf(player) then return end
 	player:SetAttribute(Config.DAYS_RECORD_ATTR, days)
 	persist(player, days)
+	Top.submit("All", player.UserId, days)
 end
 
 -- День входа: до него прожитое не наше. Ставим и на уже вошедших — скрипт
@@ -186,6 +188,7 @@ task.spawn(function()
 			local days = survivedBy(player, day)
 			if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Day", days, dayCheated()) end
 			bump(player, days)
+			if not dayCheated() then Top.submit("Week", player.UserId, days) end
 		end
 	end
 
