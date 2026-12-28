@@ -289,6 +289,16 @@ task.spawn(function()
 	end
 end)
 
+-- вверху экрана часы и кнопки Roblox: табличка съезжает под них, а не ложится поверх
+RunService.RenderStepped:Connect(function()
+	local camera, mill = workspace.CurrentCamera, board.Adornee
+	if not board.Enabled or not camera or not mill then return end
+	local at = camera:WorldToViewportPoint(mill.Position + board.StudsOffsetWorldSpace)
+	local low = 160
+	local down = at.Z > 0 and at.Y > -48 and at.Y < low and low - at.Y or 0
+	board.SizeOffset = Vector2.new(0, -down / 96)
+end)
+
 prompt.Triggered:Connect(function()
 	if busy or held or not goal or not goal.price then return end
 	busy = true

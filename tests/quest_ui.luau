@@ -3,6 +3,7 @@
      Это НЕ проверка вида: положение, шрифты и 3D видны только в игре. ]]
 local fs, luau, R = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox")
 local Mock = require("./save_mock")
+local CATALOG = fs.readFile("src/ServerScriptService/Quests/QuestCatalog.server.lua")
 local task = Mock.clock()
 local sounds, sent, selected = {}, {}, { SelectedObject = nil }
 
@@ -217,6 +218,25 @@ for _, size in ipairs({ { 844, 390, true }, { 667, 375, true }, { 1280, 720 }, {
 				assert(math.abs(r[1] - x) >= (r[3] + s) / 2 + 8 or math.abs(r[2] - y) >= (r[3] + s) / 2 + 14, size[1] .. " налезли " .. id .. " " .. node.id)
 			end
 			rects[node.id] = { x, y, s }
+		end
+		-- настоящие названия: подпись не заходит на соседний узел, его значок и соседнюю подпись
+		local low = size[3]
+		local font, wide = low and 11 or 13, low and 116 or 138
+		local caps = {}
+		for id, r in pairs(rects) do
+			local at = assert(CATALOG:find('"' .. id .. '"', 1, true) , id)
+			local title = assert(CATALOG:match('title%s*=%s*"([^"]+)"', at), id)
+			local long = utf8.len(title) * font * 0.64
+			local lines = long > wide and 2 or 1
+			caps[id] = { math.min(long, wide) / 2, r[2] + r[3] / 2 + 5, r[2] + r[3] / 2 + 5 + lines * font * 1.1 + (id == "onboarding_logs" and 0 or low and 15 or 18) } -- у первого узла строка «что получишь» узкая
+		end
+		for id, c in pairs(caps) do
+			for other, r in pairs(rects) do
+				local x = math.abs(rects[id][1] - r[1])
+				assert(id == other or x >= c[1] + r[3] / 2 or c[2] > r[2] + r[3] / 2 or c[3] <= r[2] - r[3] / 2 + 2, size[1] .. " подпись " .. id .. " на узле " .. other)
+				local o = caps[other]
+				assert(id == other or x >= c[1] + o[1] or c[2] >= o[3] or o[2] >= c[3], size[1] .. " подписи " .. id .. " " .. other)
+			end
 		end
 	end
 	-- чужая глава: закрытый узел объясняет, когда откроется

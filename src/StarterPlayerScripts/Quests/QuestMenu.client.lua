@@ -50,8 +50,8 @@ local LOOK = {
 	boss   = { rgb("FF9A7A"), rgb("8F241C"), C.redEdge },
 }
 -- { x, y, ширина, высота } каждого блока; node — сторона узла, name — кегль подписи.
-local WIDE = { w = 1040, h = 572, who = { 14, 14, 226, 544 }, map = { 252, 14, 774, 352 }, det = { 252, 378, 774, 180 }, node = 66, name = 13, label = 118 }
-local LOW  = { w = 812, h = 352, map = { 262, 8, 542, 336 }, det = { 8, 8, 246, 336 }, node = 50, name = 11, label = 90, low = true }
+local WIDE = { w = 1040, h = 572, who = { 14, 14, 226, 544 }, map = { 252, 14, 774, 352 }, det = { 252, 378, 774, 180 }, node = 58, name = 13, label = 138 }
+local LOW  = { w = 812, h = 352, map = { 262, 8, 542, 336 }, det = { 8, 8, 246, 336 }, node = 46, name = 11, label = 116, low = true }
 -- карточки находок: светлый верх, тёмный низ, рамка
 local TIER = {
 	common = { rgb("9FD8FF"), rgb("1C55B5"), rgb("8FD3FF") }, good = { rgb("8BF0B0"), rgb("1C8A55"), rgb("8BF0B0") },
@@ -311,10 +311,10 @@ local function renderMap()
 			end
 		end
 	elseif not L.low then
-		local x = 18
+		local x = 250   -- в шапке: внизу строка награды
 		for _, src in ipairs({ { "radio", "из рации" }, { "idea", "твоя идея" }, { "urgent", "срочное" } }) do
-			corner(make("Frame", { Position = pos(x, h - 21), Size = box(8, 8), BackgroundColor3 = SOURCE[src[1]][1], BorderSizePixel = 0, ZIndex = 4 }, f))
-			text(f, x + 13, h - 25, 80, 16, src[2], 11, C.idleText, true)
+			corner(make("Frame", { Position = pos(x, 22), Size = box(8, 8), BackgroundColor3 = SOURCE[src[1]][1], BorderSizePixel = 0, ZIndex = 4 }, f))
+			text(f, x + 13, 18, 80, 16, src[2], 11, C.idleText, true)
 			x += 88
 		end
 	end
