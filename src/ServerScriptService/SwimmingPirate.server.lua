@@ -120,7 +120,7 @@ local function rifleFire(state, now, pirate, target, rp, sight)
 	if action == "shot" then
 		local v = target.root.AssemblyLinearVelocity - rp:GetVelocityAtPosition(target.pos)
 		if math.random() < Fire.chance(distance, Vector3.new(v.X, 0, v.Z).Magnitude) then
-			damageWithSource(target.hum, Fire.DAMAGE, "морпех на плоту")
+			damageWithSource(target.hum, Fire.DAMAGE * (state.power or 1), "морпех на плоту")
 		end
 		local dir = (target.pos - chest).Unit
 		local origin = chest + dir * 2.4
@@ -181,6 +181,7 @@ local function ensureHumanoid(model)
 	if not model:GetAttribute("HpInit") then
 		model:SetAttribute("HpInit", true)
 		hum.MaxHealth = math.min(model:GetAttribute("BoarderHP") or PIRATE_HP, HarpoonFlight.KILL_UNDER)
+			* (model:GetAttribute("EnemyPower") or 1)
 		hum.Health = hum.MaxHealth
 	end
 	hum.BreakJointsOnDeath = false
@@ -408,7 +409,7 @@ local function runPirate(pirate, waterY, startOnDeck, launch)
 	local state = active[pirate]
 	if not state then
 		serial += 1
-		state = { id = serial }
+		state = { id = serial, power = pirate:GetAttribute("EnemyPower") or 1 }
 		active[pirate] = state
 		pirate.Destroying:Once(function() active[pirate] = nil end)
 	end
@@ -871,12 +872,13 @@ local function runPirate(pirate, waterY, startOnDeck, launch)
 				elseif action == "hold" and state.rifle and not state.pending then
 					play(nil, true, idleClip)
 				elseif action == "hit" then
+					local power = state.power
 					if value == "wall" then
-						damageObstacle(obstacle, ATTACK_DAMAGE)
+						damageObstacle(obstacle, ATTACK_DAMAGE * power)
 					elseif value == "raft" then
-						if _G.DamageRaft then _G.DamageRaft(2) end
+						if _G.DamageRaft then _G.DamageRaft(2 * power) end
 					else
-						target.hum:TakeDamage(ATTACK_DAMAGE)
+						target.hum:TakeDamage(ATTACK_DAMAGE * power)
 					end
 				end
 			end
@@ -949,6 +951,7 @@ local function spawnPirate(dirOverride, hpMult, tutorial, ammoCarrier, launch)
 	local pirate = template:Clone()
 	pirate.Name = TEMPLATE
 	pirate:SetAttribute("BoarderHP", PIRATE_HP * (hpMult or 1))
+	pirate:SetAttribute("EnemyPower", _G.RebirthEnemy and _G.RebirthEnemy() or 1)
 	pirate:SetAttribute("Tutorial", tutorial)
 	pirate:SetAttribute("AmmoCarrier", ammoCarrier)
 	pirate:SetAttribute("WaterImmune", true) -- they live in the sea — ToxicWater must not hurt them

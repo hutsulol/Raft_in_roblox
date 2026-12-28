@@ -1595,6 +1595,7 @@ collectEvent.OnServerEvent:Connect(function(player, hut)
 	local coins = math.floor(farm.hut:GetAttribute("StoredCoins") or 0)
 	if coins <= 0 then notify(player, "warn", "Пусто", "Ферма ещё ничего не накопила") return end
 	farm.hut:SetAttribute("StoredCoins", (farm.hut:GetAttribute("StoredCoins") or 0) - coins)
+	if _G.RebirthExtra then coins += _G.RebirthExtra(player,"trade",coins) end
 	if typeof(_G.AddPirate) == "function" then _G.AddPirate(player, coins) end
 	notify(player, "success", "Доход фермы", ("+%d монет"):format(coins))
 	print(("%s %s собрал %d монет с фермы %s"):format(LOG, player.Name, coins, farm.id))

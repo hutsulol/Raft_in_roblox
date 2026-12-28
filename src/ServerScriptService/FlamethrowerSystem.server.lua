@@ -518,7 +518,7 @@ task.spawn(function()
 					st.nextDot = now + 1
 					-- урон догорания у каждого оружия свой: рука кракена жжёт вдвое
 					if st.attacker and st.attacker.Parent then model:SetAttribute("LastHitBy", st.attacker.UserId) end
-					hum:TakeDamage(st.burnDps or Defs.BURN_DPS)
+					hum:TakeDamage((st.burnDps or Defs.BURN_DPS) * (st.attacker and st.attacker:GetAttribute("Rebirth_dmg") or 1))
 					-- сгорел заживо: с туши упадёт уже жареное (AnimalLife)
 					if hum.Health <= 0 then model:SetAttribute("KilledByFire", true) end
 				end
@@ -651,7 +651,7 @@ local function tickFlame(player, tool)
 			local hum = model:FindFirstChildWhichIsA("Humanoid")
 			if hum and hum.Health > 0 then
 				model:SetAttribute("LastHitBy", player.UserId)   -- кто бил последним (IslandQuestSystem)
-				hum:TakeDamage(v.dps * Defs.TICK)
+				hum:TakeDamage(v.dps * Defs.TICK * (player:GetAttribute("Rebirth_dmg") or 1))
 				if hum.Health <= 0 then model:SetAttribute("KilledByFire", true) end
 				ignite(model, player, v)
 			end

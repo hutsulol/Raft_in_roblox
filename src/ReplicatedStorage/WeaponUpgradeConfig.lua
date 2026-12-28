@@ -224,7 +224,8 @@ end
 Config.SURVIVOR_DMG_MULT = 1.25
 function Config.survivorWeaponMult(player)
 	if not player then return 1 end -- пушка без стрелявшего игрока → без бонуса
-	return (Config.activeClassLevel(player, "survivor") >= 2) and Config.SURVIVOR_DMG_MULT or 1
+	local class = (Config.activeClassLevel(player, "survivor") >= 2) and Config.SURVIVOR_DMG_MULT or 1
+	return class * (player:GetAttribute("Rebirth_dmg") or 1)
 end
 
 -- Админы (доступ к админ-панели в лобби: сброс баланса/уровней).

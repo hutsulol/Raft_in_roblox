@@ -48,7 +48,7 @@ function M.register(b)
     e.hullArea=dims[2]*dims[3];e.half=p.Size*.5
     b.damage.totalArea+=e.hullArea
    end
-   e.hp=p.Name=='HullPanel' and 85 or 40;p:SetAttribute('PartHP',e.hp);p:SetAttribute('PartMaxHP',e.hp)
+   e.hp=(p.Name=='HullPanel' and 85 or 40)*(b.storm or 1);p:SetAttribute('PartHP',e.hp);p:SetAttribute('PartMaxHP',e.hp)
   end
  end
  b.folder:SetAttribute('Flood',0)

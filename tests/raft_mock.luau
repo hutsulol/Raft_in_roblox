@@ -53,7 +53,7 @@ end
 
 local lockSource = Mock.section("RoomLock")
 local partySource = require("@lune/fs").readFile("src/ServerScriptService/RoomParty.lua")
-local function server(db, early, lock)
+local function server(db, early, lock, rebirth)
 	local e = Mock.environment(db)
 	local game, g = e.game, e._G
 	local ws = node("Workspace", "World")
@@ -73,6 +73,7 @@ local function server(db, early, lock)
 		return n
 	end }
 	local modules = {
+		RebirthService = rebirth or {inspect = function() return false end, ending = function() return false end, join = function() end},
 		RoomParty = Mock.run(e, partySource),
 		HammerTabs = require("../src/ReplicatedStorage/HammerTabs"),
 		OceanBootstrap = {}, RaftSaveShared = shared, ToolSave = toolSave, RaftReinforce = { KIND = "iron" },

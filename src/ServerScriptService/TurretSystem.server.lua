@@ -579,7 +579,7 @@ rFire.OnServerEvent:Connect(function(player)
 	creator.Name = "creator"; creator.Value = player; creator.Parent = shell
 	-- прокачка турели, купленная в лобби (WUpg_<id>): +15% урона за уровень
 	local upStars = UpgradeConfig.starsOf(player, state.model.Name)
-	shell:SetAttribute("DmgMult", state.dmgMult * UpgradeConfig.multFor(upStars))
+	shell:SetAttribute("DmgMult", state.dmgMult * UpgradeConfig.multFor(upStars) * (player:GetAttribute("Rebirth_dmg") or 1))
 	shell:SetAttribute("NoExplode", true)
 	-- Скорость — ДО парента: иначе первый реплицированный кадр летит с нулевой
 	-- скоростью и снаряд «вылетает с лагом», рывком догоняя настоящую траекторию.

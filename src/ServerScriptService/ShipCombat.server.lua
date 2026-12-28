@@ -146,10 +146,14 @@ local function shipOf(part)
 	return nil
 end
 
+local function enemyPower()
+	return _G.RebirthEnemy and _G.RebirthEnemy() or 1
+end
+
 local function setupShip(ship)
 	if ship:GetAttribute("HP") == nil then
 		-- WaveDirector may have stamped an HP multiplier before parenting (tougher on later nights)
-		local mult = ship:GetAttribute("HPScale") or 1
+		local mult = (ship:GetAttribute("HPScale") or 1) * enemyPower()
 		ship:SetAttribute("MaxHP", SHIP_HP * mult)
 		ship:SetAttribute("HP", SHIP_HP * mult)
 	end
@@ -1009,7 +1013,7 @@ local function fireAtRaft(ship)
 			exp.BlastPressure = 0
 			exp.BlastRadius = 6
 			exp.Parent = workspace
-			if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE * level) end
+			if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE * level * enemyPower()) end
 			shell:Destroy()
 		end
 	end)
@@ -1039,7 +1043,7 @@ local function fireAtRaft(ship)
 				exp.BlastRadius = 6
 				exp.Parent = workspace
 				if raft and hitPart and hitPart:IsDescendantOf(raft) and _G.DamageRaft then
-					_G.DamageRaft(SHIP_BASE_DAMAGE * level)
+					_G.DamageRaft(SHIP_BASE_DAMAGE * level * enemyPower())
 				end
 				shell:Destroy()
 				break
@@ -1507,7 +1511,7 @@ local function createFirePatch(position, rideOnPart)
 			while t < duration and patch.Parent do
 				t += task.wait(1)
 				if rideOnPart and rideOnPart.Parent and _G.DamageRaft then
-					_G.DamageRaft(MAGMA_BURN_DPS) -- keep burning the raft
+					_G.DamageRaft(MAGMA_BURN_DPS * enemyPower()) -- keep burning the raft
 				end
 			end
 		else
@@ -1626,7 +1630,7 @@ local function launchMagmaBall(startPos, velocity, ship, level, waterY, opts)
 		magmaImpactBurst(atPos, onRaft and 1 or 0.6) -- по воде удар глуше
 
 		if onRaft and _G.DamageRaft and not opts.noDamage then
-			_G.DamageRaft(SHIP_BASE_DAMAGE * level) -- impact = same as a basic ship
+			_G.DamageRaft(SHIP_BASE_DAMAGE * level * enemyPower()) -- impact = same as a basic ship
 		end
 
 		-- ⚠️ ОГОНЬ РАЗГОРАЕТСЯ ПОСЛЕ СКОЛА, А НЕ ОДНОВРЕМЕННО С НИМ.
@@ -2131,7 +2135,7 @@ local function launchIcicle(spawnPos, dir, waterY, volley)
 				iceShatter(hitPos, noseDir)
 				if onRaft and volley and not volley.hitRaft then
 					volley.hitRaft = true
-					if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE) end
+					if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE * enemyPower()) end
 				end
 				ice:Destroy(); break
 			end
@@ -2140,7 +2144,7 @@ local function launchIcicle(spawnPos, dir, waterY, volley)
 				iceShatter(pos, noseDir) -- врезалась в плот
 				if volley and not volley.hitRaft then
 					volley.hitRaft = true
-					if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE) end
+					if _G.DamageRaft then _G.DamageRaft(SHIP_BASE_DAMAGE * enemyPower()) end
 				end
 				ice:Destroy(); break
 			elseif traveled >= FROST_WAVE_TRAVEL or elapsed > 5 then

@@ -85,7 +85,8 @@ local function update()
 	-- осталась бы пустая рамка. Сравнение с запасом: HP хранится числом с плавающей
 	-- точкой (постройка добавляет дробные значения), и строгое hp < maxHP давало бы
 	-- «мигание» плашки на полном плоту.
-	holder.Visible = frac < 0.999
+	local storm = workspace:GetAttribute("RebirthStorm") or 0
+	holder.Visible = frac < 0.999 or storm > 0
 
 	fill.Visible = frac > 0
 	TweenService:Create(fill, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
@@ -98,7 +99,9 @@ local function update()
 		ColorSequenceKeypoint.new(1, c),
 	})
 	label.Text = "Плот  " .. math.floor(hp) .. " / " .. math.floor(maxHP)
+	if storm > 0 then label.Text ..= "    •    Шторм " .. storm end
 end
+workspace:GetAttributeChangedSignal("RebirthStorm"):Connect(update)
 raft:GetAttributeChangedSignal("HP"):Connect(update)
 raft:GetAttributeChangedSignal("MaxHP"):Connect(update)
 update()
@@ -387,6 +390,19 @@ ev.OnClientEvent:Connect(function(timeout, productId)
 		size = UDim2.new(1, 0, 0, 26), pos = UDim2.fromOffset(0, 60),
 		shadowY = 2, zIndex = 6,
 	})
+
+	local countdown = new("TextLabel", {
+		BackgroundTransparency = 1, Font = FONT, TextSize = 16, Text = "", TextColor3 = S.gold,
+		Position = UDim2.fromOffset(0, 89), Size = UDim2.new(1, 0, 0, 23), ZIndex = 6,
+	}, content)
+	local deadline = os.clock() + timeout
+	task.spawn(function()
+		while gui.Parent and os.clock() < deadline do
+			countdown.Text = "До итогов  ·  " .. math.ceil(deadline - os.clock()) .. " с"
+			task.wait(.25)
+		end
+		countdown.Text = ""
+	end)
 
 	-- ── «Возродиться командой» (зелёная, за Robux) ──
 	local REVIVE_Y = 124

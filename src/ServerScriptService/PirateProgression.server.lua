@@ -214,6 +214,10 @@ local function applyData(player, data)
 	watchBalance(player)
 end
 
+-- Ссылка остаётся у завершения забега даже после PlayerRemoving.
+local profiles = setmetatable({}, {__mode="k"})
+_G.RebirthProfile = function(player) return profiles[player] end
+
 local function loadPlayer(player)
 	if not store then
 		applyData(player, nil)
@@ -244,6 +248,7 @@ local function loadPlayer(player)
 	if player.Parent then
 		if _G.OceanAnalytics then pcall(_G.OceanAnalytics, player, "Profile", data) end
 		applyData(player, data)
+		if data == nil or type(data) == "table" then profiles[player] = (data and data.rebirth) or {} end
 		print(string.format("%s %s загружен: %d Pirate", LOG_TAG, player.Name,
 			player:GetAttribute(Config.BALANCE_ATTR) or 0))
 	end
@@ -270,6 +275,47 @@ local function expectedBalance(player)
 	local earned = (_G.GetSessionEarnedPirate and _G.GetSessionEarnedPirate(player)) or 0
 	local spent  = (_G.GetSessionSpentPirate  and _G.GetSessionSpentPirate(player))  or 0
 	return (baseline[player] or 0) + earned - spent
+end
+
+_G.UpdateRebirth = function(player, change, cashToken)
+	local offline = type(player) == "number"
+	local userId = offline and player or player.UserId
+	if offline then
+		-- Участник прежнего сервера мог не вернуться при продолжении.
+		local ok, data = pcall(function() return store:GetAsync(keyFor(userId)) end)
+		if not ok or type(data) ~= "table" then return nil end
+	elseif not profiles[player] then return nil end
+	local result
+	writeInOrder(userId, function()
+		for attempt=1,3 do
+			local ok, data = pcall(function()
+				return store:UpdateAsync(keyFor(userId), function(old)
+					old = old or {}
+					local field, credit = change(old.rebirth)
+					if not field then return nil end
+					old.rebirth = field
+					-- Только владелец валюты меняет базу Pirate. Дельта сессии остаётся прежней.
+					if credit and credit > 0 then old.pirate = (old.pirate or 0) + credit end
+					return old
+				end)
+			end)
+			if ok then
+				if not data then return end
+				result = data.rebirth
+				if offline then return end
+				local previous = profiles[player]
+				profiles[player] = result
+				if loaded[player] and cashToken and result.cashToken == cashToken and previous.cashToken ~= cashToken then
+					baseline[player] += result.cashAmount
+					player:SetAttribute(Config.BALANCE_ATTR, expectedBalance(player))
+				end
+				return
+			end
+			warn(LOG_TAG .. " ребёрты: " .. tostring(data))
+			if attempt < 3 then task.wait(attempt) end
+		end
+	end)
+	return result
 end
 
 function watchBalance(player)

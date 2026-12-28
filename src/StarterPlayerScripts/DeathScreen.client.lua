@@ -311,10 +311,11 @@ Run.RenderStepped:Connect(function()
 		timer.Text=left>0 and "На плот через "..math.ceil(left).." с" or "Возвращаемся на плот…"
 		progress.Size=pos(330*math.clamp(1-left/math.max(.1,Players.RespawnTime),0,1),9)
 	elseif state=="over" or state=="confirm" then
-		timer.Text="До выхода в лобби  ·  "..math.max(0,math.ceil(data.deadline-now)).." с"
+		timer.Text="До итогов  ·  "..math.max(0,math.ceil(data.deadline-now)).." с"
 	end
 end)
 remote.OnClientEvent:Connect(function(d)
+	if d.scene=="results" then close() return end
 	if d.scene=="cancel" then
 		if data and data.generation==d.generation then data.buying=false end
 		return

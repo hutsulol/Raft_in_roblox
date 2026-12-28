@@ -93,9 +93,15 @@ Players.PlayerRemoving:Connect(function(player)
 	retries[player], pending[player] = nil, nil
 end)
 
+local reviving = false
 local function toLobby()
+	while reviving do task.wait() end
 	if not ending then return end
 	leaving, ending = true, nil
+	if _G.RebirthFinish and _G.RebirthFinish() then
+		remote:FireAllClients({scene = "results"})
+		return
+	end
 	remote:FireAllClients({scene = "lobby", generation = generation})
 	task.delay(1.25, function()
 		local ok, started = pcall(function() return _G.TeleportAllToLobby() end)
@@ -106,6 +112,13 @@ local function toLobby()
 end
 
 local function grantExtraLife(buyer)
+	if Workspace:GetAttribute("RebirthEnding") then
+		if not ending or reviving then return false end
+		reviving = true
+		local ok = _G.RebirthRevive()
+		reviving = false
+		if not ok then return false end
+	end
 	Workspace:SetAttribute("TeamLivesBonus", attr("TeamLivesBonus", 0) + 1)
 	lives()
 	if ending then
@@ -126,9 +139,10 @@ local function showDeath(who, before, after, source)
 	if after == 0 then
 		generation += 1
 		data.generation = generation
-		data.deadline = now + CFG.OFFER_TIMEOUT
-		if CFG.EXTRA_LIFE_PRODUCT_ID > 0 or RunService:IsStudio() then data.price = CFG.EXTRA_LIFE_PRICE end
+		if _G.RebirthOffer then _G.RebirthOffer(CFG.OFFER_TIMEOUT) end
 		ending = data
+		data.deadline = Workspace:GetServerTimeNow() + CFG.OFFER_TIMEOUT
+		if CFG.EXTRA_LIFE_PRODUCT_ID > 0 or RunService:IsStudio() then data.price = CFG.EXTRA_LIFE_PRICE end
 		task.delay(CFG.OFFER_TIMEOUT, function()
 			if ending == data then toLobby() end
 		end)
@@ -138,7 +152,7 @@ end
 
 local firstDeath = require(script.Parent:WaitForChild("DeathOnce"))()
 local function onDied(player, char)
-	if not firstDeath(char) or ending or leaving then return end
+	if not firstDeath(char) or ending or leaving or Workspace:GetAttribute("RebirthEnding") then return end
 	local before = lives()
 	if before > 0 then
 		Workspace:SetAttribute("TeamLivesSpent", attr("TeamLivesSpent", 0) + 1)
@@ -149,7 +163,7 @@ end
 
 -- Проверяем только после восстановления всех трёх атрибутов, включая бонус.
 _G.TeamLivesRestored = function()
-	if lives() == 0 and not ending and not leaving then showDeath("", 0, 0) end
+	if lives() == 0 and not ending and not leaving and not Workspace:GetAttribute("RebirthEnding") then showDeath("", 0, 0) end
 end
 _G.TeamLivesRestored()
 

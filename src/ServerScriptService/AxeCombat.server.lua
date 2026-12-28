@@ -58,7 +58,7 @@ local function strike(player, tool)
 	local char = player.Character
 	local hrp = char and char:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
-	local dmg = axeDamage(tool)
+	local dmg = axeDamage(tool) * (_G.RebirthDamage and _G.RebirthDamage(player) or 1)
 	local look = hrp.CFrame.LookVector
 
 	-- все Humanoid-цели в радиусе, затем фильтр по конусу перед игроком

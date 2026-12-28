@@ -96,10 +96,12 @@ local function run(n, night, after, seed)
 			p.target = goal and goal.id
 			local fire, dist = Fire.step(p,now,goal,clear)
 			if fire=="shot" then
-				damage+=Fire.DAMAGE*Fire.chance(dist,goal.speed)
+				direct+=Fire.DAMAGE*Fire.chance(dist,goal.speed)
 			elseif not fire then
 				local act, v = B.fight(p,now,p.pos,goal,nil,.7,ctx)
-				if act=="hit" then damage+=v=="player" and melee or 2 end
+				if act=="hit" then
+					if v=="player" then direct+=melee else damage+=2 end
+				end
 				if act=="walk" or act=="dodge" then
 					local d=v-p.pos
 					if d.Magnitude>.01 then p.pos+=d.Unit*math.min(B.WALK_SPEED*dt,d.Magnitude) end
@@ -109,21 +111,40 @@ local function run(n, night, after, seed)
 	end
 	for _,p in crew do Fire.cancel(p) end
 	for _,p in guns do Fire.cancel(p) end
-	return health,damage+direct
+	return health,damage+direct,damage
+end
+local D = require("../src/ReplicatedStorage/RebirthDefs")
+local function stormCheck(night, health, dpm, raft)
+	for _,level in {1,3,5} do
+		local power = D.enemy(level,night)
+		local hp, incoming = health*power,dpm*power
+		local hits = hp / D.mult("dmg",#D.byId.dmg.cost)
+		local deck = raft * power / D.mult("hull",#D.byId.hull.cost)
+		local adjusted = deck + (dpm-raft)*power
+		assert(D.enemy(level,3)==1 and math.abs(power-(1+level*.15))<1e-6)
+		assert(hp>health and incoming>dpm and hits<hp and adjusted<incoming)
+		assert((level==1) == (hits<health) and (level==1) == (deck<raft))
+		if night==9 then
+			print(("Шторм %d, соло, ночь 9. HP %.1f, DPM %.1f, с максимальными бонусами %.1f / %.1f"):format(
+				level,hp,incoming,hits,adjusted))
+		end
+	end
 end
 local ok = true
 for night=1,5 do
 	for _,n in {1,2,4} do
-		local a,b,x,y = 0,0,0,0
+		local a,b,x,y,raft = 0,0,0,0,0
 		local trials=12
 		for seed=1,trials do
 			local before,hits=run(n,night,false,seed)
 			a,x=before,x+hits/trials
-			local after,hits2=run(n,night,true,seed)
+			local after,hits2,onRaft=run(n,night,true,seed)
+			raft+=onRaft/trials
 			b,y=after,y+hits2/trials
 		end
 		print(("%d x%d HP %.1f -> %.1f (%+.1f%%), DPM %.1f -> %.1f (%+.1f%%)"):format(
 			night+4,n,a,b,(b/a-1)*100,x,y,(y/x-1)*100))
+		if n==1 then stormCheck(night+4,b,y,raft) end
 		ok=ok and math.abs(b/a-1)<=.1 and math.abs(y/x-1)<=.1
 	end
 end

@@ -144,7 +144,7 @@ local iron = fs.readFile(R.."RaftReinforce.lua")
 local plating = {[assert(iron:match('COST_TYPE%s*=%s*"(%w+)"'))]=number(iron,"COST%s*=%s*(%d+)")}
 local raft = server("RaftHealth")
 local tileHP, ironHP = constant(raft,"HP_PER_PART"), constant(raft,"HP_PER_PART_IRON")
-local pressPay = number(press,"_G.AddPirate%(p,(%d+)%)")
+local pressPay = constant(press,"PRESS_PAY")
 local pressTime = number(press,"ClayPress.duration else ([%d%.]+)")
 local hunger, food = server("HungerSystem"), server("FoodSystem")
 local quest = server("IslandQuestSystem")
@@ -555,6 +555,33 @@ for i, name in names do
 	end
 end
 
+put("")
+put("## Ребёрты")
+put("")
+put("Крушение в день N включает ночи по N−1. Шторм 0, игрок на плоту с первого дня. Справа отдельно показан первый зачётный забег. До третьего дня выплата нулевая.")
+put("")
+put("| Конец | Ночи | Капитаны | План | Игра | Впервые |")
+put("|---|---:|---:|---:|---:|---:|")
+do
+	local D = require("../src/ReplicatedStorage/RebirthDefs")
+	local L = require("../src/ServerScriptService/RebirthLedger")(D)
+	local run = L.new("balance")
+	local member = L.member(run,"solo")
+	local expected = {[5]=1,[10]=5,[15]=20,[20]=30,[30]=70,[31]=93}
+	for day=2,31 do
+		L.dawn(run,day-1,{solo=true})
+		if expected[day] then
+			local p = D.result(member,0,false)
+			assert(p.total == expected[day])
+			put("| %s | %d | %d | %d | %d | %d |",day==31 and "Финал" or tostring(day),
+				p.nights,p.bosses,expected[day],p.total,D.result(member,0,true).total)
+		end
+	end
+end
+put("")
+put("У WaveDirector есть бои в ночи 3 и 5–9. После девятой ночи нет плановых осад и капитанов. За ночи 10, 20 и 30 начисляются 5, 10 и 20 за выживание. Поэтому сумма совпадает с планом, а получить её легче. После ночи 30 таблица не растёт.")
+put("")
+put("Шторм 1 / 3 / 5 даёт множители HP и урона 1,15 / 1,45 / 1,75 с дня 4. При максимумах урона и корпуса делим HP противника на 1,20, нагрузку на плот на 1,30. В combat_balance урон по игрокам учитывается отдельно и от усиления плота не уменьшается.")
 put("")
 put("## Как повторить и что проверить")
 put("")
