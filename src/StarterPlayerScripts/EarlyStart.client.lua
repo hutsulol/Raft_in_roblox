@@ -243,8 +243,8 @@ local function pick(cells, title, body, canCancel, onPick, alive)
 end
 
 -- ═══ табличка цели над прессом ═══
-local board = new("BillboardGui", { Name = "EarlyGoalBoard", ResetOnSpawn = false, Size = UDim2.fromScale(7.6, 3.1),
-	StudsOffsetWorldSpace = V(0, 8.2, 0), AlwaysOnTop = true, DistanceLowerLimit = 24, MaxDistance = 70, LightInfluence = 0, Enabled = false }, player.PlayerGui)
+local board = new("BillboardGui", { Name = "EarlyGoalBoard", ResetOnSpawn = false, Size = UDim2.fromOffset(236, 96),   -- в пикселях: у самой камеры табличка в студах закрывала весь экран
+	StudsOffsetWorldSpace = V(0, 8.2, 0), AlwaysOnTop = true, MaxDistance = 70, LightInfluence = 0, Enabled = false }, player.PlayerGui)
 local card = border(round(new("Frame", { Size = UDim2.fromScale(.96, .94), Position = UDim2.fromScale(.02, .03), BackgroundColor3 = NAVY,
 	BackgroundTransparency = .08 }, board), 16), SKY, 3)
 local goalName = label({ Position = UDim2.fromScale(.05, .06), Size = UDim2.fromScale(.9, .32) }, card)

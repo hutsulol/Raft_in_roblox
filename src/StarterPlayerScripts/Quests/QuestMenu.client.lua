@@ -43,13 +43,15 @@ local LOOK = {
 local WIDE = { w = 1040, h = 604, who = { 14, 14, 226, 576 }, map = { 252, 14, 774, 398 }, det = { 252, 424, 774, 166 }, node = 58, name = 13 }
 local LOW  = { w = 812, h = 352, map = { 262, 8, 542, 336 }, det = { 8, 8, 246, 336 }, node = 50, name = 11, low = true }
 
+local TOP = 58   -- кнопки Roblox слева сверху: окно стоит под ними
+
 local gui = make("ScreenGui", { Name = "QuestMenuGui", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 110,
 	Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, playerGui)
 _G.QuestMenuScreenGui = gui
 local dim = make("TextButton", { Name = "Dim", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), Text = "",
 	BackgroundTransparency = 0.45, AutoButtonColor = false, Selectable = false }, gui)
 -- Active: касание по самому окну не должно проваливаться в затемнение и закрывать его.
-local window = make("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+local window = make("Frame", { Name = "Window", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, TOP / 2 - 3),
 	Size = box(WIDE.w, WIDE.h), BackgroundColor3 = C.white, BorderSizePixel = 0, Active = true, ZIndex = 2 }, gui)
 corner(window, 18)
 stroke(window, C.border, 4)
@@ -232,12 +234,12 @@ local function renderMap()
 		local c = at(node)
 		local _, side = nodeButton(f, node.id, c, L.node, state)
 		local y = c.Y + side / 2 + 4
-		local name = label(f, { Text = info(node.id).title, AnchorPoint = Vector2.new(0.5, 0), Position = pos(c.X, y), Size = box(math.floor(w * 0.18), L.name + 3),
+		local name = label(f, { Text = info(node.id).title, AnchorPoint = Vector2.new(0.5, 0), Position = pos(c.X, y), Size = box(math.floor(w * 0.205), L.name + 3),
 			TextSize = L.name, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 4,
 			TextColor3 = state == "locked" and rgb("A9C8E6") or C.white })
 		make("UIStroke", { Color = rgb("0A2344"), Thickness = 1.5 }, name)
 		if node.gives and state ~= "done" then
-			local gives = label(f, { Text = "+ " .. node.gives, AnchorPoint = Vector2.new(0.5, 0), Position = pos(c.X, y + L.name + 2), Size = box(120, L.name + 2),
+			local gives = label(f, { Text = "+ " .. node.gives, AnchorPoint = Vector2.new(0.5, 0), Position = pos(c.X + 8, c.Y - side / 2 - L.name - 8), Size = box(120, L.name + 2),   -- над узлом: снизу уже имя
 				TextSize = L.name - 1, TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = C.gold, ZIndex = 4 })
 			make("UIStroke", { Color = rgb("0A2344"), Thickness = 1.5 }, gives)
 		end
@@ -381,7 +383,7 @@ local function fit()
 	local view = camera and camera.ViewportSize or Vector2.new(1280, 720)
 	L = view.Y < 520 and LOW or WIDE
 	window.Size = box(L.w, L.h)
-	return math.clamp(math.min((view.Y - 24) / L.h, (view.X - 24) / L.w), 0.5, 1.15)
+	return math.clamp(math.min((view.Y - TOP - 14) / L.h, (view.X - 24) / L.w), 0.5, 1.15)
 end
 
 function render()
