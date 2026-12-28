@@ -30,7 +30,7 @@ end
 local expectedMarks = { ThrowBomb = "release", BlindFire_Pistol = "hit", BlindFire_Rifle = "hit" }
 
 -- Настоящий load() с часами вместо ожидания Rojo. Проверяем и старую копию без боевого модуля.
-local function checkLoad(arrival)
+local function checkLoad(arrival, library)
 	local now = 0
 	local base = { clips = { PistolIdle = { loop = true, length = 1, keys = {} } } }
 	local storage = {}
@@ -44,13 +44,14 @@ local function checkLoad(arrival)
 		game = { GetService = function(_, name)
 			return if name == "RunService" then { IsServer = function() return true end } else storage
 		end },
-		require = function(mod) return if mod.Name == "PirateCrewClips" then base else data end,
+		require = function(mod) return if mod.Name == "PirateCrewClips" then library or base else data end,
 		os = { clock = function() return now end },
 		task = { wait = function(dt) now += dt assert(now <= 10) end },
 	}
 	local crew = luau.load(player, { environment = env })()
 	assert(crew.has("PistolIdle") and now == math.min(10, arrival))
 	for name in data.clips do assert(crew.has(name) == (arrival <= 10), name) end
+	return crew
 end
 checkLoad(.5)
 checkLoad(math.huge)
@@ -65,6 +66,15 @@ local function checked(v, label)
 	return cf
 end
 
+local function worldPose(p)
+	local world = {}
+	for _, part in parts do
+		local j = joints[motors[part]]
+		world[part] = (world.Torso or CFrame.identity) * j[1] * p[part] * j[2]:Inverse()
+	end
+	return world
+end
+
 local function sample(keys, t)
 	local a, b = keys[1], keys[2]
 	for i = 2, #keys do
@@ -72,13 +82,11 @@ local function sample(keys, t)
 		if t <= b.t then break end
 	end
 	local alpha = math.clamp((t - a.t) / (b.t - a.t), 0, 1)
-	local world = {}
+	local p = {}
 	for _, part in parts do
-		local j = joints[motors[part]]
-		local tr = a.p[part]:Lerp(b.p[part], alpha)
-		world[part] = (world.Torso or CFrame.identity) * j[1] * tr * j[2]:Inverse()
+		p[part] = a.p[part]:Lerp(b.p[part], alpha)
 	end
-	return world
+	return worldPose(p)
 end
 
 local worst = {}
@@ -104,6 +112,9 @@ local function penetration(torso, arm)
 	end
 	return depth
 end
+local marine = { Aim_Rifle = true, RifleShoot = true, Reload_Rifle = true, RifleWalk = true,
+	StrafeL_Rifle = true, StrafeR_Rifle = true }
+local grip
 local count = 0
 local function check(name, length, loop)
 	local clip = assert(data.clips[name], name)
@@ -144,6 +155,30 @@ local function check(name, length, loop)
 	local motion = gait[name:match("^[^_]+")]
 	local dodge = name:match("^Dodge")
 	local first, prev = sample(keys, 0), nil
+	if dodge then
+		local dir = if name == "DodgeL" then -1 else 1
+		local air, land = sample(keys, .31), sample(keys, .57)
+		assert(-dir * air.Torso.XVector.Y > .4 and dir * air.Torso.X > .2, name)
+		assert(land.Torso.Y < air.Torso.Y - .4 and sample(keys, length).Torso.Y > land.Torso.Y + .5, name)
+		for _, leg in { "Left Leg", "Right Leg" } do
+			assert(ground(air[leg]) > -2.55 and math.abs(ground(land[leg])+3) < .04, name)
+		end
+	elseif name == "BlindFire_Rifle" then
+		local raised = sample(keys, clip.marks.hit)
+		assert(raised.Torso.XVector.Y - first.Torso.XVector.Y > .15, name)
+		local function recoil(t)
+			local p = sample(keys, t)
+			for _, arm in { "Left Arm", "Right Arm" } do
+				assert((p[arm]*down).Y > p.Head.Y + .5, name)
+			end
+			return (p["Right Arm"]*down).Z
+		end
+		for _, t in { .364, .473, .582 } do
+			local pulse = recoil(t) - math.max(recoil(t-.037), recoil(t+.055))
+			assert(pulse > .09, name .. " " .. pulse)
+			print(("отдача %.3f с %.4f"):format(t, pulse))
+		end
+	end
 	local stance = {}
 	-- Контакт и пересечения проверяем вчетверо чаще, чем скачки между кадрами 30 Гц.
 	for i = 0, math.ceil(length * 120) do
@@ -159,9 +194,15 @@ local function check(name, length, loop)
 					local rel = a:ToObjectSpace(b)
 					local angle = math.acos(math.clamp((rel.XVector.X + rel.YVector.Y + rel.ZVector.Z - 1)/2, -1, 1))
 					measure("angle", math.deg(angle), label .. part)
+					if dodge then measure("dodgeAngle", math.deg(angle), label .. part) end
 				end
 			end
 			prev = pose
+		end
+		if dodge then
+			assert(pose.Torso.YVector.Y > .65 and pose.Torso.Y < .05, label)
+		elseif name == "BlindFire_Rifle" then
+			assert(pose.Head.Y < first.Head.Y + .04 and pose.Head.LookVector.Y < -.18, label)
 		end
 		for j, side in { "Left", "Right" } do
 			local leg, arm = side .. " Leg", side .. " Arm"
@@ -180,6 +221,7 @@ local function check(name, length, loop)
 				end
 			elseif not dodge or u <= .12 or u >= .82 then
 				measure("slide", horizontal(foot-first[leg]*down).Magnitude, label .. leg)
+				if dodge then measure("dodgeSlide", horizontal(foot-first[leg]*down).Magnitude, label .. leg) end
 				for _, x in { -.5, .5 } do
 					for _, z in { -.5, .5 } do
 						local corner = Vector3.new(x, -1, z)
@@ -189,10 +231,17 @@ local function check(name, length, loop)
 				measure("float", floor+3, label .. leg)
 			end
 		end
-		if name:find("Rifle") and name ~= "Reload_Rifle" then
+		if name:find("Rifle") then
 			local delta = pose["Left Arm"]*down - pose["Right Arm"]*down
 			measure("grip", math.abs(delta.Magnitude - 1.3), label)
 			measure("front", math.abs(delta.Z + 1.3), label)
+			if marine[name] then
+				local right = pose["Right Arm"]
+				grip = grip or right
+				measure("handguard", (delta - Vector3.new(0,0,-1.3)).Magnitude, label)
+				measure("wrist", math.max((grip.XVector-right.XVector).Magnitude,
+					(grip.YVector-right.YVector).Magnitude, (grip.ZVector-right.ZVector).Magnitude), label)
+			end
 		end
 	end
 end
@@ -201,8 +250,106 @@ assert(data.fps == 30 and preview.fps == 30)
 for name, length in loops do check(name, length, true) end
 for name, length in once do check(name, length, false) end
 for name in data.clips do assert(loops[name] or once[name], name) end
+
+local defs = require("../src/ReplicatedStorage/PirateIslandDefs")
+local anim = defs.ANIM
+local legacy = luau.load(fs.readFile("src/ReplicatedStorage/PirateCrewClips.lua"), {
+	environment = { CFrame = CFrame, script = { Parent = { FindFirstChild = function() end } } },
+})()
+local crew = checkLoad(0, legacy)
+local function distance(a, b)
+	local d = 0
+	for _, part in parts do d = math.max(d, (a[part].Position-b[part].Position).Magnitude) end
+	return d
+end
+local function endpoint(key)
+	local p = {}
+	for _, part in parts do p[part] = CFrame.new(table.unpack(key.p[part])) end
+	return worldPose(p)
+end
+
+-- Разовые клипы возвращаются к нулевой фазе цикла. Reload накладывается на текущую.
+local function transition(from, to)
+	local a, b = data.clips[from] or legacy.clips[from], data.clips[to] or legacy.clips[to]
+	local start = endpoint(b.keys[1])
+	local gap = distance(endpoint(a.keys[#a.keys]), start)
+	local list = {}
+	for _, motor in motors do
+		table.insert(list, { Name = motor, IsA = function(_, class) return class == "Motor6D" end,
+			Transform = CFrame.identity })
+	end
+	local actor = crew.attach({ Name = "Pirate", GetDescendants = function() return list end,
+		GetAttribute = function() end })
+	local function step(dt)
+		actor:step(dt)
+		local p = {}
+		for part, motor in actor.motors do p[part] = motor.Transform end
+		return worldPose(p)
+	end
+	local dt = 1/data.fps
+	local function frames(n)
+		local pose
+		for _ = 1, n do
+			pose = step(dt)
+			if from == "Reload_Rifle" and actor.ovClip then
+				local delta = pose["Left Arm"]*down - pose["Right Arm"]*down
+				measure("overlay", (delta - Vector3.new(0,0,-1.3)).Magnitude, from)
+			end
+		end
+		return pose
+	end
+	local before
+	if a.loop then
+		actor:play(from)
+		before = frames(math.round((if from:match("^Aim") then defs.COMBAT.aimTime else a.length)*data.fps))
+		if b.loop then actor:play(to) else actor:once(to) end
+	else
+		actor:play(to)
+		frames(12)
+		if from:match("^Reload") then
+			actor:overlay(from, { ["Left Arm"] = true, ["Right Arm"] = true, Head = true })
+		else
+			actor:once(from)
+		end
+		before = frames(math.ceil(a.length*data.fps)-1)
+	end
+	local jump = distance(before, step(dt+1e-7))
+	local label = from .. " -> " .. to
+	print(("%s  позы %.4f  кадр %.4f"):format(label, gap, jump))
+	-- В старом SabreChase левая нога уже в воздухе. Даже верхняя граница
+	-- высоты центра опорного блока ниже неё больше чем на полстуда.
+	if (to == anim.melee.run or to == anim.melee.run .. "_Lean") and start["Left Leg"].Y > -3 + math.sqrt(1.5) + .5 then
+		measure("chase", gap, label)
+	else
+		measure("seam", gap, label)
+	end
+	measure("transition", jump, label)
+end
+for _, weapon in { "_Pistol", "_Rifle" } do
+	local aim, cover = "Aim" .. weapon, "CoverIdle" .. weapon
+	local shot = if weapon == "_Pistol" then anim.ranged.attack else "RifleShoot"
+	transition(aim, shot)
+	transition(shot, aim)
+	transition("Reload" .. weapon, aim)
+	for _, peek in { "PeekL" .. weapon, "PeekR" .. weapon } do
+		transition(cover, peek)
+		transition(peek, cover)
+	end
+end
+for _, dodge in { "DodgeL", "DodgeR" } do
+	transition(dodge, anim.ranged.run)
+	transition(dodge, "RifleRun")
+	transition(dodge, anim.melee.run)
+	transition(dodge, anim.melee.run .. "_Lean")
+	for _, weapon in { "_Pistol", "_Sabre", "_Rifle" } do
+		transition(dodge, "SprintLow" .. weapon)
+	end
+end
+for _, idle in { anim.ranged.idle, anim.melee.idle, "RifleIdle", "SabreGuard" } do transition("Stagger", idle) end
+
 for metric, record in worst do print(("%s %.6f (%s)"):format(metric, record[1], record[2])) end
 local limits = { slide = .15, corner = .15, sink = .12, float = .06, jump = .85, angle = 42, arm = .3,
+	dodgeAngle = 25, dodgeSlide = .03, handguard = .02, wrist = .002, overlay = .05, seam = .5, transition = .5,
 	travel = .04, grip = .06, front = .30, preview = .0002 }
 for metric, limit in limits do assert(worst[metric][1] < limit, metric .. " " .. worst[metric][2]) end
 print(("OK %d клипов"):format(count))
