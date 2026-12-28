@@ -200,6 +200,7 @@ end
 _G.DamageRaft = function(amount)
 	if workspace:GetAttribute("RebirthEnding") then return end
 	if INVINCIBLE or gameEnded or os.clock() < graceUntil then return end -- INVINCIBLE: raft ignores all damage (testing)
+	if _G.StarRaftHit and amount and amount>0 then _G.StarRaftHit(amount) end
 	local hp = math.max((raft:GetAttribute("HP") or 0) - (amount or 0), 0)
 	if hp <= 0 and _G.RebirthWind then
 		local fraction = _G.RebirthWind()

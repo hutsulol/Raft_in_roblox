@@ -1821,6 +1821,7 @@ local function grantPendingReward(player, questId)
 	if def.order or def.upgrade then resetOrder(s, questId, catalog) end
 
 	table.insert(s.historyLog, 1, { id = questId, completedAt = os.time() })
+	if _G.StarQuest then _G.StarQuest(player,questId) end
 	-- Cap the history at 50 entries so the DataStore blob stays
 	-- small over a long-running save file.
 	while #s.historyLog > 50 do

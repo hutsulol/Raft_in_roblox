@@ -400,6 +400,23 @@ local function definition(player, id)
 	return D.forLevel(D.CATALOG[id], levels(player)[id])
 end
 
+-- В защиту можно перевести только свободного жителя или рабочего капитана.
+_G.DefenseCrew = function(player)
+	local crew, result = crews[player], {}
+	if not crew then return result end
+	local buildings = scanBuildings()
+	for _, s in crew.list do
+		if not s.site and not buildingOf(player, s.uid, buildings) then
+			local def = definition(player,s.def)
+			result[s.uid] = {name=def.name,level=def.level or 1,def=s.def}
+		end
+	end
+	for _, w in crew.workers do
+		if not w.site then result[w.uid] = {name=w.name,level=1} end
+	end
+	return result
+end
+
 local function collection(player, crew)
 	local out = {}
 	for id, level in levels(player) do
@@ -438,6 +455,7 @@ local function publicState(player)
 		local def = definition(player,s.def)
 		local b = buildingOf(player, s.uid, buildings)
 		if s.site and Sites.all[s.site] then b = {id=s.site, name=Sites.all[s.site].post} end
+		if _G.DefenseBusy and _G.DefenseBusy(player,s.uid) then b={id="defense",name="Защита"} end
 		local mood = D.mood(def, s.salary, b == nil)
 		local bonuses = {}
 		for _, bn in ipairs(def.bonuses) do
@@ -475,6 +493,9 @@ rf.OnServerInvoke = function(player, action, a1, a2)
 		lastCall[player] = os.clock()+.5
 	end
 	if type(a1) ~= "string" then return { ok = false, why = "bad" } end
+	if (action=="worker" or action=="assign" or action=="fire") and _G.DefenseBusy and _G.DefenseBusy(player,a1) then
+		return {ok=false, why="Сначала снимите с поста в «Защите»"}
+	end
 	busy[player] = true
 	local result = (function()
 		if action == "call" then

@@ -1814,6 +1814,7 @@ end
 function Boat:markSunk()
 	if self.sinking then return end
 	self.sinking = true
+	if _G.DefenseWreck and not self.civilian and not self.warning then _G.DefenseWreck(self.originCF.Position) end
 	if self.civilian and self.civilian.prompt then self.civilian.prompt.Enabled = false end
 	if _G.NightSummary then _G.NightSummary:sink(self.folder) end
 	-- цель общая для команды: кому из игроков приписать событие, неважно
@@ -1902,6 +1903,7 @@ function Boat:dropCrate()
 	-- ящик отдаёт он. Номер ночи берём текущим днём: RewardCrate по нему
 	-- решает, насколько щедрым быть.
 	-- ⚠️ ОДИН ЯЩИК НА КАТЕР: метка на папке катера, второй раз не выдаём
+	if _G.DefenseReward and (not self.raid or self.warning or self.civilian) then return end
 	if _G.EjectRewardCrate and not (self.folder and self.folder:GetAttribute("CrateGiven")) then
 		if self.folder then self.folder:SetAttribute("CrateGiven", true) end
 		local dc = ReplicatedStorage:FindFirstChild("DayCount")

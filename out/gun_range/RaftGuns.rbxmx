@@ -1,0 +1,5071 @@
+<roblox version="4">
+  <Item class="Folder" referent="0">
+    <Properties>
+      <string name="Name">RaftGuns</string>
+    </Properties>
+    <Item class="Model" referent="1">
+      <Properties>
+        <string name="Name">Bullet_Rockets</string>
+        <Ref name="PrimaryPart">2</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="2">
+        <Properties>
+          <string name="Name">Bullet_Rockets</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.08000183</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5373993</X>
+            <Y>0.5373993</Y>
+            <Z>1.6799927</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Rockets_Bullet_Rockets.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.08000183</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.5373993</X>
+            <Y>0.5373993</Y>
+            <Z>1.6799927</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="3">
+      <Properties>
+        <string name="Name">IceCannon</string>
+        <Ref name="PrimaryPart">4</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="4">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.2584534</Y>
+            <Z>-0.7588196</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.8399963</X>
+            <Y>3.1369019</Y>
+            <Z>3.2276459</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/IceCannon_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.2584534</Y>
+            <Z>0.7588196</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.8399963</X>
+            <Y>3.1369019</Y>
+            <Z>3.2276459</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="5">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.317505</Y>
+            <Z>-0.9850006</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.4920044</X>
+            <Y>3.7350006</Y>
+            <Z>4.0099945</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/IceCannon_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.4920044</X>
+            <Y>3.7350006</Y>
+            <Z>4.0099945</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="6">
+      <Properties>
+        <string name="Name">Pulemet_lvl_1</string>
+        <Ref name="PrimaryPart">7</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="7">
+        <Properties>
+          <string name="Name">main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.5399933</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.0523224</X>
+            <Y>1.7200012</Y>
+            <Z>3.0523224</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_main.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.5399933</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.0523224</X>
+            <Y>1.7200012</Y>
+            <Z>3.0523224</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="8">
+        <Properties>
+          <string name="Name">Corpus</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.6150055</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.300003</X>
+            <Y>2.4700012</Y>
+            <Z>2.100006</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_Corpus.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.300003</X>
+            <Y>2.4700012</Y>
+            <Z>2.100006</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="9">
+        <Properties>
+          <string name="Name">stul</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.6450043</Y>
+            <Z>1.5225067</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7400055</X>
+            <Y>1.550003</Y>
+            <Z>2.5549927</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_stul.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7400055</X>
+            <Y>1.550003</Y>
+            <Z>2.5549927</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="10">
+        <Properties>
+          <string name="Name">Crank</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.5899963</X>
+            <Y>2.9183807</Y>
+            <Z>0.16999817</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.2799988</X>
+            <Y>1.4232483</Y>
+            <Z>0.77986145</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_Crank.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.2799988</X>
+            <Y>1.4232483</Y>
+            <Z>0.77986145</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="11">
+        <Properties>
+          <string name="Name">Belt</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.7050781</X>
+            <Y>2.9129639</Y>
+            <Z>-1.0924988</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.6972198</X>
+            <Y>1.7411346</Y>
+            <Z>1.175003</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_Belt.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.6972198</X>
+            <Y>1.7411346</Y>
+            <Z>1.175003</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="12">
+        <Properties>
+          <string name="Name">Pushka</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.2200012</Y>
+            <Z>-2.5924988</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7000275</X>
+            <Y>1.7000275</Y>
+            <Z>2.4349976</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_Pushka.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7000275</X>
+            <Y>1.7000275</Y>
+            <Z>2.4349976</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="13">
+        <Properties>
+          <string name="Name">bullet_1</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.5099945</X>
+            <Y>3.2200012</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_1.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="14">
+        <Properties>
+          <string name="Name">bullet_2</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.25500488</X>
+            <Y>3.6616669</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_2.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="15">
+        <Properties>
+          <string name="Name">bullet_3</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.25500488</X>
+            <Y>3.6616669</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_3.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="16">
+        <Properties>
+          <string name="Name">bullet_4</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.5099945</X>
+            <Y>3.2200012</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_4.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="17">
+        <Properties>
+          <string name="Name">bullet_5</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.25500488</X>
+            <Y>2.7783203</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_5.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="18">
+        <Properties>
+          <string name="Name">bullet_6</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.25500488</X>
+            <Y>2.7783203</Y>
+            <Z>-3.5899963</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_1_bullet_6.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="19">
+      <Properties>
+        <string name="Name">Ballista</string>
+        <Ref name="PrimaryPart">20</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="20">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.0651245</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.649994</X>
+            <Y>2.7902374</Y>
+            <Z>3.5399933</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.0651245</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>2.649994</X>
+            <Y>2.7902374</Y>
+            <Z>3.5399933</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="21">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.5950012</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>7.29422</X>
+            <Y>1.8800049</Y>
+            <Z>4.380005</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>7.29422</X>
+            <Y>1.8800049</Y>
+            <Z>4.380005</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="22">
+        <Properties>
+          <string name="Name">Harpoon</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.75</Y>
+            <Z>-1.2850037</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.3988495</X>
+            <Y>0.94000244</Y>
+            <Z>5.2299957</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_Harpoon.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.3988495</X>
+            <Y>0.94000244</Y>
+            <Z>5.2299957</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="23">
+        <Properties>
+          <string name="Name">Drum</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.4700012</Y>
+            <Z>1</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.2799988</X>
+            <Y>1.294342</Y>
+            <Z>1.294342</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_Drum.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.2799988</X>
+            <Y>1.294342</Y>
+            <Z>1.294342</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="24">
+        <Properties>
+          <string name="Name">Crank</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.3800049</X>
+            <Y>2.699997</Y>
+            <Z>0.7494354</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.6399994</X>
+            <Y>0.92022705</Y>
+            <Z>0.81907654</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_Crank.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.6399994</X>
+            <Y>0.92022705</Y>
+            <Z>0.81907654</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="25">
+        <Properties>
+          <string name="Name">Tether</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.22645569</X>
+            <Y>3.0975037</Y>
+            <Z>1.454361</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.59298706</X>
+            <Y>1.4539642</Y>
+            <Z>0.95726013</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Ballista_Tether.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.59298706</X>
+            <Y>1.4539642</Y>
+            <Z>0.95726013</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="26">
+      <Properties>
+        <string name="Name">FireworkBattery</string>
+        <Ref name="PrimaryPart">27</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="27">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.4075012</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.449997</X>
+            <Y>1.4349976</Y>
+            <Z>3.160797</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.4075012</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.449997</X>
+            <Y>1.4349976</Y>
+            <Z>3.160797</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="28">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.2805634</Y>
+            <Z>-0.97439575</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>5.5503387</X>
+            <Y>2.9611359</Y>
+            <Z>4.021225</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>5.5503387</X>
+            <Y>2.9611359</Y>
+            <Z>4.021225</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="29">
+        <Properties>
+          <string name="Name">Rocket_1</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-2.9929504</X>
+            <Y>4.531021</Y>
+            <Z>-0.6210022</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.6572113</X>
+            <Y>1.502945</Y>
+            <Z>1.1784363</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Rocket_1.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.6572113</X>
+            <Y>1.502945</Y>
+            <Z>1.1784363</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="30">
+        <Properties>
+          <string name="Name">Rocket_2</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.534256</X>
+            <Y>4.9451294</Y>
+            <Z>-0.83384705</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.1239014</X>
+            <Y>1.8388672</Y>
+            <Z>1.29982</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Rocket_2.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.1239014</X>
+            <Y>1.8388672</Y>
+            <Z>1.29982</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="31">
+        <Properties>
+          <string name="Name">Rocket_3</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>5.097351</Y>
+            <Z>-0.92459106</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.7132416</X>
+            <Y>1.938858</Y>
+            <Z>1.3455353</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Rocket_3.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.7132416</X>
+            <Y>1.938858</Y>
+            <Z>1.3455353</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="32">
+        <Properties>
+          <string name="Name">Rocket_4</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.534256</X>
+            <Y>4.9451294</Y>
+            <Z>-0.83384705</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.1239014</X>
+            <Y>1.8388672</Y>
+            <Z>1.29982</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Rocket_4.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.1239014</X>
+            <Y>1.8388672</Y>
+            <Z>1.29982</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="33">
+        <Properties>
+          <string name="Name">Rocket_5</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>2.9929504</X>
+            <Y>4.531021</Y>
+            <Z>-0.6210022</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.6572113</X>
+            <Y>1.502945</Y>
+            <Z>1.1784363</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Rocket_5.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.6572113</X>
+            <Y>1.502945</Y>
+            <Z>1.1784363</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="34">
+        <Properties>
+          <string name="Name">Mouth</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>2.255005</Y>
+            <Z>-2.3578644</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.9600067</X>
+            <Y>0.7299957</Y>
+            <Z>1.3157349</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/FireworkBattery_Mouth.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.9600067</X>
+            <Y>0.7299957</Y>
+            <Z>1.3157349</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="35">
+      <Properties>
+        <string name="Name">Cannon</string>
+        <Ref name="PrimaryPart">36</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="36">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.2231293</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.5299988</X>
+            <Y>2.6162567</Y>
+            <Z>3.199997</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.2231293</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.5299988</X>
+            <Y>2.6162567</Y>
+            <Z>3.199997</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="37">
+        <Properties>
+          <string name="Name">Wheel_L_front</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.6648712</X>
+            <Y>1.3099976</Y>
+            <Z>-1.5200043</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_Wheel_L_front.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="38">
+        <Properties>
+          <string name="Name">Wheel_L_back</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.6648712</X>
+            <Y>1.3099976</Y>
+            <Z>0.6199951</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_Wheel_L_back.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="39">
+        <Properties>
+          <string name="Name">Wheel_R_front</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.6648712</X>
+            <Y>1.3099976</Y>
+            <Z>-1.5200043</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_Wheel_R_front.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="40">
+        <Properties>
+          <string name="Name">Wheel_R_back</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.6648712</X>
+            <Y>1.3099976</Y>
+            <Z>0.6199951</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_Wheel_R_back.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="41">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.267929</Y>
+            <Z>-0.4838562</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.503662</X>
+            <Y>2.3712769</Y>
+            <Z>4.9427643</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Cannon_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.503662</X>
+            <Y>2.3712769</Y>
+            <Z>4.9427643</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="42">
+      <Properties>
+        <string name="Name">Bullet_StormBeacon</string>
+        <Ref name="PrimaryPart">43</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="43">
+        <Properties>
+          <string name="Name">Bullet_StormBeacon</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.0025024414</X>
+            <Y>-0.006072998</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.7325897</X>
+            <Y>1.2721558</Y>
+            <Z>0.3899994</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_StormBeacon_Bullet_StormBeacon.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>-0.0025024414</X>
+            <Y>0.006072998</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.7325897</X>
+            <Y>1.2721558</Y>
+            <Z>0.3899994</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="44">
+      <Properties>
+        <string name="Name">Bullet_MagmaCannon</string>
+        <Ref name="PrimaryPart">45</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="45">
+        <Properties>
+          <string name="Name">Bullet_Scenes</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.77853394</X>
+            <Y>0.77853394</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_MagmaCannon_Bullet_Scenes.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.77853394</X>
+            <Y>0.77853394</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="46">
+      <Properties>
+        <string name="Name">MagmaCannon</string>
+        <Ref name="PrimaryPart">47</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="47">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.2231293</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.869995</X>
+            <Y>2.6162567</Y>
+            <Z>3.199997</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.2231293</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.869995</X>
+            <Y>2.6162567</Y>
+            <Z>3.199997</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="48">
+        <Properties>
+          <string name="Name">Wheel_L_front</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.8348694</X>
+            <Y>1.3099976</Y>
+            <Z>-1.5200043</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_Wheel_L_front.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="49">
+        <Properties>
+          <string name="Name">Wheel_L_back</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.8348694</X>
+            <Y>1.3099976</Y>
+            <Z>0.6199951</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_Wheel_L_back.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="50">
+        <Properties>
+          <string name="Name">Wheel_R_front</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.8348694</X>
+            <Y>1.3099976</Y>
+            <Z>-1.5200043</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_Wheel_R_front.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="51">
+        <Properties>
+          <string name="Name">Wheel_R_back</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.8348694</X>
+            <Y>1.3099976</Y>
+            <Z>0.6199951</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_Wheel_R_back.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.5584564</X>
+            <Y>1.2170715</Y>
+            <Z>1.2170715</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="52">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.7649994</Y>
+            <Z>-0.7024994</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.630005</X>
+            <Y>3.369995</Y>
+            <Z>4.095001</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/MagmaCannon_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.630005</X>
+            <Y>3.369995</Y>
+            <Z>4.095001</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="53">
+      <Properties>
+        <string name="Name">Bullet_IceCannon</string>
+        <Ref name="PrimaryPart">54</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="54">
+        <Properties>
+          <string name="Name">Bullet_IceCannon</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.07499695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.6581726</X>
+            <Y>0.7599945</Y>
+            <Z>1.1100006</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_IceCannon_Bullet_IceCannon.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.07499695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.6581726</X>
+            <Y>0.7599945</Y>
+            <Z>1.1100006</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="55">
+      <Properties>
+        <string name="Name">Bullet_Pulemet_lvl_2</string>
+        <Ref name="PrimaryPart">56</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="56">
+        <Properties>
+          <string name="Name">Bullet_Scenes</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.009994507</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.4755249</X>
+            <Y>0.5</Y>
+            <Z>1.0200043</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Pulemet_lvl_2_Bullet_Scenes.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.009994507</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.4755249</X>
+            <Y>0.5</Y>
+            <Z>1.0200043</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="57">
+      <Properties>
+        <string name="Name">Rockets</string>
+        <Ref name="PrimaryPart">58</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="58">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.824997</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.7532196</X>
+            <Y>2.2899933</Y>
+            <Z>3.7532196</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Rockets_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.824997</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.7532196</X>
+            <Y>2.2899933</Y>
+            <Z>3.7532196</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="59">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.14500427</X>
+            <Y>3.1393738</Y>
+            <Z>-0.46324158</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.130005</X>
+            <Y>2.7787323</Y>
+            <Z>3.3512268</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Rockets_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.130005</X>
+            <Y>2.7787323</Y>
+            <Z>3.3512268</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="60">
+      <Properties>
+        <string name="Name">Bofors</string>
+        <Ref name="PrimaryPart">61</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="61">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.0599976</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.8519897</X>
+            <Y>2.7599945</Y>
+            <Z>3.8519897</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bofors_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.0599976</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.8519897</X>
+            <Y>2.7599945</Y>
+            <Z>3.8519897</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="62">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.9064636</Y>
+            <Z>-1.2899933</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.5599976</X>
+            <Y>3.0070648</Y>
+            <Z>4.8200073</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bofors_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.5599976</X>
+            <Y>3.0070648</Y>
+            <Z>4.8200073</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="63">
+      <Properties>
+        <string name="Name">Bullet_Mortar</string>
+        <Ref name="PrimaryPart">64</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="64">
+        <Properties>
+          <string name="Name">Bullet_Scenes</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0.14700317</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.77853394</X>
+            <Y>1.0725403</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Mortar_Bullet_Scenes.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-0.14700317</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.77853394</X>
+            <Y>1.0725403</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="65">
+      <Properties>
+        <string name="Name">Bullet_Cannon</string>
+        <Ref name="PrimaryPart">66</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="66">
+        <Properties>
+          <string name="Name">Bullet_Scenes</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.77853394</X>
+            <Y>0.77853394</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Cannon_Bullet_Scenes.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.77853394</X>
+            <Y>0.77853394</Y>
+            <Z>0.74528503</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="67">
+      <Properties>
+        <string name="Name">Mortar</string>
+        <Ref name="PrimaryPart">68</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="68">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.7100067</Y>
+            <Z>-0.47872925</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>4.165497</X>
+            <Y>2.0599976</Y>
+            <Z>3.8825378</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Mortar_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.7100067</Y>
+            <Z>0.47872925</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>4.165497</X>
+            <Y>2.0599976</Y>
+            <Z>3.8825378</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="69">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.4974365</Y>
+            <Z>-0.33200073</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.311554</X>
+            <Y>3.762848</Y>
+            <Z>3.854004</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Mortar_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.311554</X>
+            <Y>3.762848</Y>
+            <Z>3.854004</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="70">
+        <Properties>
+          <string name="Name">Mouth</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.7599945</Y>
+            <Z>-1.5088959</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.867218</X>
+            <Y>1.1193085</Y>
+            <Z>2.121338</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Mortar_Mouth.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.867218</X>
+            <Y>1.1193085</Y>
+            <Z>2.121338</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="71">
+      <Properties>
+        <string name="Name">Pulemet_lvl_2</string>
+        <Ref name="PrimaryPart">72</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="72">
+        <Properties>
+          <string name="Name">main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.5399933</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.6318817</X>
+            <Y>1.7200012</Y>
+            <Z>3.6318817</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_main.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.5399933</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.6318817</X>
+            <Y>1.7200012</Y>
+            <Z>3.6318817</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="73">
+        <Properties>
+          <string name="Name">Corpus</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.6674957</Y>
+            <Z>-0.2975006</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.300003</X>
+            <Y>2.574997</Y>
+            <Z>2.4049988</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_Corpus.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.300003</X>
+            <Y>2.574997</Y>
+            <Z>2.4049988</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="74">
+        <Properties>
+          <string name="Name">stul</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.6450043</Y>
+            <Z>1.5225067</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7400055</X>
+            <Y>1.550003</Y>
+            <Z>2.5549927</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_stul.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7400055</X>
+            <Y>1.550003</Y>
+            <Z>2.5549927</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="75">
+        <Properties>
+          <string name="Name">Drum_L</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.4100037</X>
+            <Y>3.25</Y>
+            <Z>-0.4900055</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.8120728</X>
+            <Y>1.8220062</Y>
+            <Z>2.3099976</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_Drum_L.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.8120728</X>
+            <Y>1.8220062</Y>
+            <Z>2.3099976</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="76">
+        <Properties>
+          <string name="Name">Drum_R</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.4100037</X>
+            <Y>3.25</Y>
+            <Z>-0.4900055</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.8120728</X>
+            <Y>1.8220062</Y>
+            <Z>2.3099976</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_Drum_R.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.8120728</X>
+            <Y>1.8220062</Y>
+            <Z>2.3099976</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="77">
+        <Properties>
+          <string name="Name">Pushka</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.2200012</Y>
+            <Z>-2.7649994</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7000275</X>
+            <Y>1.7000275</Y>
+            <Z>2.7799988</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_Pushka.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7000275</X>
+            <Y>1.7000275</Y>
+            <Z>2.7799988</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="78">
+        <Properties>
+          <string name="Name">bullet_1</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.5099945</X>
+            <Y>3.2200012</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_1.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="79">
+        <Properties>
+          <string name="Name">bullet_2</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.25500488</X>
+            <Y>3.6616669</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_2.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="80">
+        <Properties>
+          <string name="Name">bullet_3</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.25500488</X>
+            <Y>3.6616669</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_3.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="81">
+        <Properties>
+          <string name="Name">bullet_4</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.5099945</X>
+            <Y>3.2200012</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_4.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="82">
+        <Properties>
+          <string name="Name">bullet_5</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.25500488</X>
+            <Y>2.7783203</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_5.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="83">
+        <Properties>
+          <string name="Name">bullet_6</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0.25500488</X>
+            <Y>2.7783203</Y>
+            <Z>-3.9799957</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Pulemet_lvl_2_bullet_6.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.22912598</X>
+            <Y>0.22912598</Y>
+            <Z>0.44999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="84">
+      <Properties>
+        <string name="Name">Bullet_Battleship</string>
+        <Ref name="PrimaryPart">85</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="85">
+        <Properties>
+          <string name="Name">Bullet_Battleship</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.05999756</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.6277008</X>
+            <Y>0.6277008</Y>
+            <Z>1.3200073</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Battleship_Bullet_Battleship.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.05999756</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.6277008</X>
+            <Y>0.6277008</Y>
+            <Z>1.3200073</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="86">
+      <Properties>
+        <string name="Name">Bullet_Big_Magma_Cannon</string>
+        <Ref name="PrimaryPart">87</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="87">
+        <Properties>
+          <string name="Name">Bullet_Big_Magma_Cannon</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.07164</X>
+            <Y>1.0700073</Y>
+            <Z>0.89675903</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Big_Magma_Cannon_Bullet_Big_Magma_Cannon.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>1.07164</X>
+            <Y>1.0700073</Y>
+            <Z>0.89675903</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="88">
+      <Properties>
+        <string name="Name">Bullet_Pulemet_lvl_1</string>
+        <Ref name="PrimaryPart">89</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="89">
+        <Properties>
+          <string name="Name">Bullet_Scenes</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.009994507</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.4755249</X>
+            <Y>0.5</Y>
+            <Z>1.0200043</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Pulemet_lvl_1_Bullet_Scenes.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.009994507</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.4755249</X>
+            <Y>0.5</Y>
+            <Z>1.0200043</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="90">
+      <Properties>
+        <string name="Name">StormBeacon</string>
+        <Ref name="PrimaryPart">91</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="91">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.2274933</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.6710815</X>
+            <Y>1.0950012</Y>
+            <Z>3.8600006</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/StormBeacon_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.2274933</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.6710815</X>
+            <Y>1.0950012</Y>
+            <Z>3.8600006</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="92">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.025055</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>4.8600006</X>
+            <Y>2.7801056</Y>
+            <Z>2.5</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/StormBeacon_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>4.8600006</X>
+            <Y>2.7801056</Y>
+            <Z>2.5</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="93">
+        <Properties>
+          <string name="Name">Coil</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.0857544</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.018097</X>
+            <Y>1.8984985</Y>
+            <Z>2.0700073</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/StormBeacon_Coil.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.018097</X>
+            <Y>1.8984985</Y>
+            <Z>2.0700073</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="94">
+        <Properties>
+          <string name="Name">Orb</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>4.7400055</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.0980377</X>
+            <Y>1.9617462</Y>
+            <Z>2.3569946</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/StormBeacon_Orb.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.0980377</X>
+            <Y>1.9617462</Y>
+            <Z>2.3569946</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="95">
+      <Properties>
+        <string name="Name">Bullet_Deffender</string>
+        <Ref name="PrimaryPart">96</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="96">
+        <Properties>
+          <string name="Name">Bullet_Deffender</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.012496948</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.6319275</X>
+            <Y>0.6319275</Y>
+            <Z>1.4550018</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Deffender_Bullet_Deffender.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.012496948</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.6319275</X>
+            <Y>0.6319275</Y>
+            <Z>1.4550018</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="97">
+      <Properties>
+        <string name="Name">Nest_Base</string>
+        <Ref name="PrimaryPart">98</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="98">
+        <Properties>
+          <string name="Name">Deck</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0.9049988</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>10</X>
+            <Y>1.8099976</Y>
+            <Z>10</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Deck.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-0.9049988</Y>
+            <Z>0</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>10</X>
+            <Y>1.8099976</Y>
+            <Z>10</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="99">
+        <Properties>
+          <string name="Name">Turntable</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0.5</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>6.2064514</X>
+            <Y>0.3600006</Y>
+            <Z>6.2064514</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Turntable.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>6.2064514</X>
+            <Y>0.3600006</Y>
+            <Z>6.2064514</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="100">
+        <Properties>
+          <string name="Name">Side_L</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-4.649994</X>
+            <Y>0.9524994</Y>
+            <Z>-0.19999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.69999695</X>
+            <Y>1.2350006</Y>
+            <Z>7.800003</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Side_L.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.69999695</X>
+            <Y>1.2350006</Y>
+            <Z>7.800003</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="101">
+        <Properties>
+          <string name="Name">Join_L</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-3.550003</X>
+            <Y>1.3600006</Y>
+            <Z>4.5684967</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.899994</X>
+            <Y>2.100006</Y>
+            <Z>0.77700806</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Join_L.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.899994</X>
+            <Y>2.100006</Y>
+            <Z>0.77700806</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="102">
+        <Properties>
+          <string name="Name">Side_R</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>4.649994</X>
+            <Y>0.9524994</Y>
+            <Z>-0.19999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.69999695</X>
+            <Y>1.2350006</Y>
+            <Z>7.800003</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Side_R.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.69999695</X>
+            <Y>1.2350006</Y>
+            <Z>7.800003</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="103">
+        <Properties>
+          <string name="Name">Join_R</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>3.550003</X>
+            <Y>1.3600006</Y>
+            <Z>4.5684967</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.899994</X>
+            <Y>2.100006</Y>
+            <Z>0.77700806</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Join_R.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.899994</X>
+            <Y>2.100006</Y>
+            <Z>0.77700806</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="104">
+        <Properties>
+          <string name="Name">Crate</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>3.2799988</X>
+            <Y>1.1645966</Y>
+            <Z>2.994995</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.050003</X>
+            <Y>1.6191864</Y>
+            <Z>1.8899994</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Crate.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.050003</X>
+            <Y>1.6191864</Y>
+            <Z>1.8899994</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="105">
+        <Properties>
+          <string name="Name">Lamp</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-4.544037</X>
+            <Y>1.6325073</Y>
+            <Z>-3.4600067</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.9119415</X>
+            <Y>2.5350037</Y>
+            <Z>0.9238739</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Lamp.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.9119415</X>
+            <Y>2.5350037</Y>
+            <Z>0.9238739</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="106">
+        <Properties>
+          <string name="Name">Mast</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-4.199997</X>
+            <Y>2.6649933</Y>
+            <Z>3.649994</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.4434662</X>
+            <Y>4.6600037</Y>
+            <Z>0.4434662</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Mast.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.4434662</X>
+            <Y>4.6600037</Y>
+            <Z>0.4434662</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="107">
+        <Properties>
+          <string name="Name">Flag</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-3.2556</X>
+            <Y>4.2168274</Y>
+            <Z>3.649994</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7887878</X>
+            <Y>1.1391296</Y>
+            <Z>0.17999268</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Flag.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7887878</X>
+            <Y>1.1391296</Y>
+            <Z>0.17999268</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="108">
+        <Properties>
+          <string name="Name">Shield</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>3.9199982</X>
+            <Y>1.0876312</Y>
+            <Z>-4.8950043</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>1.7137451</X>
+            <Y>1.8640594</Y>
+            <Z>0.19999695</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Shield.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>1.7137451</X>
+            <Y>1.8640594</Y>
+            <Z>0.19999695</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="109">
+        <Properties>
+          <string name="Name">Emblem</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>3.9199982</X>
+            <Y>1.1699982</Y>
+            <Z>-4.9869995</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.8939972</X>
+            <Y>0.94000244</Y>
+            <Z>0.026000977</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Emblem.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.8939972</X>
+            <Y>0.94000244</Y>
+            <Z>0.026000977</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="110">
+        <Properties>
+          <string name="Name">Tier_1</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0.89250183</Y>
+            <Z>-1.5</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>8.783005</X>
+            <Y>1.0249939</Y>
+            <Z>4.0611725</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Tier_1.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>8.783005</X>
+            <Y>1.0249939</Y>
+            <Z>4.0611725</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="111">
+        <Properties>
+          <string name="Name">Tier_2</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>0.6174927</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>6.384903</X>
+            <Y>0.29499817</Y>
+            <Z>6.384903</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Tier_2.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>6.384903</X>
+            <Y>0.29499817</Y>
+            <Z>6.384903</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="112">
+        <Properties>
+          <string name="Name">Tier_3</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.9816132</Y>
+            <Z>-4.517502</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>9.767242</X>
+            <Y>0.99894714</Y>
+            <Z>0.4750061</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Tier_3.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>9.767242</X>
+            <Y>0.99894714</Y>
+            <Z>0.4750061</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="113">
+        <Properties>
+          <string name="Name">Tier_4</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-3.1724243</X>
+            <Y>5.4600067</Y>
+            <Z>3.649994</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.286972</X>
+            <Y>1.0200043</Y>
+            <Z>0.23182678</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Tier_4.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.286972</X>
+            <Y>1.0200043</Y>
+            <Z>0.23182678</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="114">
+        <Properties>
+          <string name="Name">Tier_5</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>3.9199982</X>
+            <Y>2.4733276</Y>
+            <Z>-4.707321</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.0781555</X>
+            <Y>1.0770111</Y>
+            <Z>0.5853729</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Tier_5.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.0781555</X>
+            <Y>1.0770111</Y>
+            <Z>0.5853729</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="115">
+        <Properties>
+          <string name="Name">Cover</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.5027466</Y>
+            <Z>-0.6199951</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanQuery">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>8.059998</X>
+            <Y>5.828537</Y>
+            <Z>7.5140076</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Nest_Base_Cover.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>8.059998</X>
+            <Y>5.828537</Y>
+            <Z>7.5140076</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+          <float name="Transparency">1</float>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="116">
+      <Properties>
+        <string name="Name">Big_Magma_Cannon</string>
+        <Ref name="PrimaryPart">117</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="117">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>2.0222168</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>4.430008</X>
+            <Y>2.684433</Y>
+            <Z>4.5</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Big_Magma_Cannon_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-2.0222168</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>4.430008</X>
+            <Y>2.684433</Y>
+            <Z>4.5</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="118">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0.00061035156</X>
+            <Y>3.672409</Y>
+            <Z>-0.55711365</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.3625183</X>
+            <Y>4.267914</Y>
+            <Z>5.072235</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Big_Magma_Cannon_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.3625183</X>
+            <Y>4.267914</Y>
+            <Z>5.072235</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="119">
+      <Properties>
+        <string name="Name">Bullet_FireworkBattery</string>
+        <Ref name="PrimaryPart">120</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="120">
+        <Properties>
+          <string name="Name">Bullet_FireworkBattery</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>0</Y>
+            <Z>-0.03437805</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.39227295</X>
+            <Y>0.39227295</Y>
+            <Z>1.1742554</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_FireworkBattery_Bullet_FireworkBattery.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.03437805</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.39227295</X>
+            <Y>0.39227295</Y>
+            <Z>1.1742554</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="121">
+      <Properties>
+        <string name="Name">Deffender</string>
+        <Ref name="PrimaryPart">122</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="122">
+        <Properties>
+          <string name="Name">Deffender</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.8775024</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.8899994</X>
+            <Y>2.3950043</Y>
+            <Z>3.9600067</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Deffender_Deffender.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.8775024</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.8899994</X>
+            <Y>2.3950043</Y>
+            <Z>3.9600067</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="123">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.5475922</Y>
+            <Z>-0.5467529</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>4.2134247</X>
+            <Y>3.9137268</Y>
+            <Z>3.463501</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Deffender_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>4.2134247</X>
+            <Y>3.9137268</Y>
+            <Z>3.463501</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="124">
+        <Properties>
+          <string name="Name">Wooden_Snaryad_1</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-1.3294983</X>
+            <Y>3.652832</Y>
+            <Z>-1.7279053</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.7833252</X>
+            <Y>0.9830475</Y>
+            <Z>1.3626862</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Deffender_Wooden_Snaryad_1.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.7833252</X>
+            <Y>0.9830475</Y>
+            <Z>1.3626862</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="125">
+        <Properties>
+          <string name="Name">Wooden_Snaryad_2</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>4.794281</Y>
+            <Z>-1.628891</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.6319275</X>
+            <Y>1.0893707</Y>
+            <Z>1.2842102</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Deffender_Wooden_Snaryad_2.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.6319275</X>
+            <Y>1.0893707</Y>
+            <Z>1.2842102</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="126">
+        <Properties>
+          <string name="Name">Wooden_Snaryad_3</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>1.3294983</X>
+            <Y>3.652832</Y>
+            <Z>-1.7279053</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.7833252</X>
+            <Y>0.9830475</Y>
+            <Z>1.3626862</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Deffender_Wooden_Snaryad_3.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.7833252</X>
+            <Y>0.9830475</Y>
+            <Z>1.3626862</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="127">
+      <Properties>
+        <string name="Name">Phalanx</string>
+        <Ref name="PrimaryPart">128</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="128">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.1549988</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.6544495</X>
+            <Y>0.94999695</Y>
+            <Z>3.6544495</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Phalanx_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.1549988</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.6544495</X>
+            <Y>0.94999695</Y>
+            <Z>3.6544495</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="129">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.649994</Y>
+            <Z>-0.88645935</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>2.5599976</X>
+            <Y>4.100006</Y>
+            <Z>3.1470795</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Phalanx_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>2.5599976</X>
+            <Y>4.100006</Y>
+            <Z>3.1470795</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="130">
+        <Properties>
+          <string name="Name">Barrels</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>3.3200073</Y>
+            <Z>-2.3574982</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.64997864</X>
+            <Y>0.66000366</Y>
+            <Z>2.2149963</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Phalanx_Barrels.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>0.64997864</X>
+            <Y>0.66000366</Y>
+            <Z>2.2149963</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="131">
+      <Properties>
+        <string name="Name">Bullet_Ballista</string>
+        <Ref name="PrimaryPart">132</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="132">
+        <Properties>
+          <string name="Name">Bullet_Ballista</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>-0</X>
+            <Y>0</Y>
+            <Z>0.007949829</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.32173157</X>
+            <Y>0.21620178</Y>
+            <Z>1.2028961</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Ballista_Bullet_Ballista.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.007949829</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.32173157</X>
+            <Y>0.21620178</Y>
+            <Z>1.2028961</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="133">
+      <Properties>
+        <string name="Name">Bullet_Phalanx</string>
+        <Ref name="PrimaryPart">134</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="134">
+        <Properties>
+          <string name="Name">Bullet_Phalanx</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.05000305</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.20922852</X>
+            <Y>0.22000122</Y>
+            <Z>0.8999939</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Phalanx_Bullet_Phalanx.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.05000305</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.20922852</X>
+            <Y>0.22000122</Y>
+            <Z>0.8999939</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="135">
+      <Properties>
+        <string name="Name">Bullet_Bofors</string>
+        <Ref name="PrimaryPart">136</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="136">
+        <Properties>
+          <string name="Name">Bullet_Bofors</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>0.007507324</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>0.34773254</X>
+            <Y>0.34773254</Y>
+            <Z>1.3350067</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Bullet_Bofors_Bullet_Bofors.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>0</Y>
+            <Z>-0.007507324</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>0.34773254</X>
+            <Y>0.34773254</Y>
+            <Z>1.3350067</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+    <Item class="Model" referent="137">
+      <Properties>
+        <string name="Name">Battleship</string>
+        <Ref name="PrimaryPart">138</Ref>
+      </Properties>
+      <Item class="MeshPart" referent="138">
+        <Properties>
+          <string name="Name">carriage</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>1.1799927</Y>
+            <Z>-0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.9657745</X>
+            <Y>1</Y>
+            <Z>3.9657745</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Battleship_carriage.mesh</uri>
+          </Content>
+          <CoordinateFrame name="PivotOffset">
+            <X>0</X>
+            <Y>-1.1799927</Y>
+            <Z>0.44999695</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <Vector3 name="size">
+            <X>3.9657745</X>
+            <Y>1</Y>
+            <Z>3.9657745</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+      <Item class="MeshPart" referent="139">
+        <Properties>
+          <string name="Name">Main</string>
+          <bool name="Anchored">true</bool>
+          <CoordinateFrame name="CFrame">
+            <X>0</X>
+            <Y>3.3925018</Y>
+            <Z>-1.2725067</Z>
+            <R00>1</R00>
+            <R01>0</R01>
+            <R02>0</R02>
+            <R10>0</R10>
+            <R11>1</R11>
+            <R12>0</R12>
+            <R20>0</R20>
+            <R21>0</R21>
+            <R22>1</R22>
+          </CoordinateFrame>
+          <bool name="CanCollide">false</bool>
+          <bool name="CanTouch">false</bool>
+          <Color3uint8 name="Color3uint8">16777215</Color3uint8>
+          <Vector3 name="InitialSize">
+            <X>3.75</X>
+            <Y>3.1849976</Y>
+            <Z>5.494995</Z>
+          </Vector3>
+          <bool name="Massless">true</bool>
+          <token name="Material">272</token>
+          <Content name="MeshContent">
+            <uri>rbxasset://RaftGunsLocal/mesh/Battleship_Main.mesh</uri>
+          </Content>
+          <Vector3 name="size">
+            <X>3.75</X>
+            <Y>3.1849976</Y>
+            <Z>5.494995</Z>
+          </Vector3>
+          <Content name="TextureContent">
+            <uri>rbxasset://RaftGunsLocal/textures/Fleet.png</uri>
+          </Content>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+</roblox>

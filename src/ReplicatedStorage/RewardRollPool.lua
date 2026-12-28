@@ -34,7 +34,7 @@ Pool.ITEMS = {
 -- Веса прежних шести призов сохраняются. Дополнительные участвуют только после разблокировки.
 for _, id in UpgradeConfig.Guns.order do
 	local d = UpgradeConfig.Guns.byId[id]
-	if d.extra then
+	if d.extra and not d.receiptOnly then
 		table.insert(Pool.ITEMS, {name=id,label=d.title,img=d.icon,stars=d.stars,chance=d.robux and 5 or 9})
 	end
 end
@@ -60,6 +60,15 @@ function Pool.build(player, night)
 		firstDay = dayCount and dayCount.Value <= 1
 	end
 	local pool = {}
+	if UpgradeConfig.Guns.defense.enabled and n and n<=5 then firstDay=true end
+	if not firstDay and UpgradeConfig.Guns.defense.enabled then
+		return {
+			{name="Part",label="Деталь орудия",img="rbxassetid://86928740553428",stars=1,chance=77},
+			{name="Plan",label="Чертёж или деталь",img="rbxassetid://118236242385241",stars=2,chance=21},
+			{name="Cannon",label="Бульдог",img=UpgradeConfig.Guns.icons.Cannon,stars=.5,chance=1},
+			{name="Pulemet_lvl_1",label="Трещотка",img=UpgradeConfig.Guns.icons.Pulemet_lvl_1,stars=1.5,chance=1},
+		}
+	end
 	if not firstDay then
 		for _, it in ipairs(Pool.ITEMS) do
 			if UpgradeConfig.isUnlocked(player, it.name) then pool[#pool + 1] = it end

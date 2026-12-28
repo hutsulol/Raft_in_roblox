@@ -352,7 +352,8 @@ local function spin(night, winnerName)
 	current = winner          -- set BEFORE the buttons appear (so Keep always works)
 	task.wait(0.32)
 	keepBtn.Visible = true
-	skipBtn.Visible = true
+	skipBtn.Visible = not UpgradeConfig.Guns.defense.enabled
+	if UpgradeConfig.Guns.defense.enabled then keepBtn.Text="На складе · OK" end
 	spinning = false
 end
 
@@ -410,6 +411,7 @@ local function beginPick()
 end
 
 keepBtn.MouseButton1Click:Connect(function()
+	if UpgradeConfig.Guns.defense.enabled then closeAll() return end
 	-- hide the roll, ask the player to pick a hotbar slot
 	itemImg.Visible = false
 	glow.Visible = false

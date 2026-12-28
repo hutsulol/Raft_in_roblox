@@ -40,6 +40,14 @@ function Preview.show(parent, offer, entrance)
 	local def = D.CATALOG[offer.id]
 	local src
 	if def then src = D.find(def.model)
+	elseif offer.kind=="boat" then
+		local skins=RS:FindFirstChild("AllyBoatVisuals")
+		local skin=skins and skins:FindFirstChild(offer.id)
+		if skin then
+			src=Instance.new("Model")
+			src.Name=offer.id
+			skin:Clone().Parent=src
+		end
 	elseif offer.kind == "weapon" then src = Find.findPrefix(offer.id)
 	elseif offer.id then src = Find.find(offer.id) end
 	if not src then return end

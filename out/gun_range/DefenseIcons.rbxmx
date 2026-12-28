@@ -1,0 +1,97 @@
+<roblox version="4">
+  <Item class="Folder" referent="0">
+    <Properties>
+      <string name="Name">DefenseIcons</string>
+    </Properties>
+    <Item class="ImageLabel" referent="1">
+      <Properties>
+        <string name="Name">q_raft</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_raft.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="2">
+      <Properties>
+        <string name="Name">r_hammer</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/r_hammer.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="3">
+      <Properties>
+        <string name="Name">q_person</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_person.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="4">
+      <Properties>
+        <string name="Name">q_cannoni</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_cannoni.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="5">
+      <Properties>
+        <string name="Name">q_chest</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_chest.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="6">
+      <Properties>
+        <string name="Name">q_cagei</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_cagei.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="7">
+      <Properties>
+        <string name="Name">q_tenti</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_tenti.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="8">
+      <Properties>
+        <string name="Name">q_patrol</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_patrol.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+    <Item class="ImageLabel" referent="9">
+      <Properties>
+        <string name="Name">q_spiti</string>
+        <float name="BackgroundTransparency">1</float>
+        <Content name="ImageContent">
+          <uri>rbxasset://RaftGunsLocal/ui/q_spiti.png</uri>
+        </Content>
+        <token name="ScaleType">3</token>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

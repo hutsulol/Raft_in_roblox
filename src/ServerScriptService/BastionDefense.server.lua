@@ -174,6 +174,27 @@ local function watch(base)
 	group.Parent = workspace
 	local active, lastTime, refresh = {}, time(), 0
 	local announced = count > 0
+	-- Посты защиты и обычный дозор делят одни и те же места.
+	local function posted(index)
+		return _G.DefenseRebel and _G.DefenseRebel(ROSTER[index])
+	end
+	local function release(index)
+		local soldier=active[index]
+		if soldier then soldier.model:Destroy() active[index]=nil end
+		refresh=0
+	end
+	_G.RebelRoster=function(take)
+		local list={}
+		for i,name in ROSTER do
+			if posted(i) then table.insert(list,name) end
+		end
+		for i,name in ROSTER do
+			if #list>=count then break end
+			if not posted(i) then table.insert(list,name) end
+		end
+		if take and table.find(list,take) then release(table.find(ROSTER,take)) end
+		return list
+	end
 	while base.Parent == workspace and base:GetAttribute("Cleared") do
 		local now = time()
 		local raft = workspace:FindFirstChild("Raft")
@@ -203,8 +224,16 @@ local function watch(base)
 		if now >= refresh and (count > 0 or next(active)) then
 			refresh = now+3
 			local available = if deck then berths(raft,deck) else {}
-			local stationed = 0
+			local stationed,away = 0,0
+			for i=1,CAP do
+				if posted(i) then away+=1 release(i) end
+			end
+			refresh=now+3
 			for i, soldier in active do
+				if _G.DefenseRebel and (stationed>=count-away or not table.find(_G.RebelRoster(),ROSTER[i])) then
+					release(i)
+					continue
+				end
 				local found = false
 				for j, slot in available do
 					if soldier.tile == slot.tile then found=true; table.remove(available,j); break end
@@ -212,7 +241,8 @@ local function watch(base)
 				if found then stationed += 1 else soldier.model:Destroy(); active[i]=nil end
 			end
 			for index = 1, CAP do
-				if stationed >= count or #available == 0 then break end
+				if stationed >= count-away or #available == 0 then break end
+				if posted(index) then continue end
 				if active[index] then continue end
 				local pick, best = 1, -math.huge
 				for j, slot in available do
@@ -228,7 +258,8 @@ local function watch(base)
 			base:SetAttribute("BastionOnDeck",stationed)
 			local reserve = {}
 			for index, name in ROSTER do
-				if #reserve >= count-stationed then break end
+				if #reserve >= count-stationed-away then break end
+				if posted(index) then continue end
 				if not active[index] then table.insert(reserve, name) end
 			end
 			base:SetAttribute("BoatReserve", table.concat(reserve, ","))

@@ -18,9 +18,11 @@ local function part(parent, name, cf, dims, class)
 	p.Size, p.CFrame, p.Transparency = dims, cf, 1
 	return p
 end
-local folder = new("Folder", "AllyBoatModels")
+local defense = require("@lune/process").args[1]=="defense"
+local name = defense and "DefenseBoatModels" or "AllyBoatModels"
+local folder = new("Folder", name)
 local basis = C.Angles(-math.pi/2,0,0)
-for id, d in serde.decode("json",fs.readFile("out/assembly.json")) do
+for id, d in serde.decode("json",fs.readFile(defense and "out/defense/assembly.json" or "out/assembly.json")) do
 	local m = new("Model", id, folder)
 	m.PrimaryPart = part(m,"WaterlineRoot",C.identity,V.new(4,2,8))
 	m:SetAttribute("Waterline",0)
@@ -58,4 +60,4 @@ for id, d in serde.decode("json",fs.readFile("out/assembly.json")) do
 		if key=="DriverSeat" then seat.HeadsUpDisplay=false seat.MaxSpeed=0 seat.Torque=0 seat.TurnSpeed=0 end
 	end
 end
-fs.writeFile("src/ServerStorage/AllyBoatModels.rbxm",r.serializeModel({folder}))
+fs.writeFile("src/ServerStorage/"..name..".rbxm",r.serializeModel({folder}))

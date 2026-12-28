@@ -1,6 +1,7 @@
 local RS = game:GetService("ReplicatedStorage")
 local storage = game:GetService("ServerStorage")
-local templates = storage:WaitForChild("AllyBoatModels")
+local Defense = require(RS.GunDefs).defense
+local templates = storage:WaitForChild(Defense.enabled and "DefenseBoatModels" or "AllyBoatModels")
 local skins = Instance.new("Folder")
 skins.Name, skins.Parent = "AllyBoatVisuals", RS
 local Rig = {}
@@ -13,7 +14,13 @@ local flip = CFrame.Angles(0,math.pi,0)
 -- ватерлинии и башен. Импортированные GLB могут заменить геометрию из деталей.
 for _,model in templates:GetChildren() do
 	local visual = model.Visual
-	local source = storage:FindFirstChild("AllyBoatMeshes")
+	if Defense.enabled then
+		for _,key in Defs.slots do
+			local marker=model.PrimaryPart:FindFirstChild(key)
+			if marker then visual:SetAttribute(key,marker.CFrame) end
+		end
+	end
+	local source = storage:FindFirstChild(Defense.enabled and "DefenseBoatMeshes" or "AllyBoatMeshes")
 	local replaced = {}
 	if source then
 		for _,mesh in source:GetDescendants() do
@@ -77,21 +84,25 @@ function Rig.equip(b)
 		local suffix=if i==1 then "" else "2"
 		local key=Defs.slots[i]
 		local id=b.item.guns and b.item.guns[key]
+		if Defense.enabled then
+			local socket=m.Collision:FindFirstChild("Socket"..i)
+			if socket then socket.CanCollide,socket.CanQuery=Defense.pedestal(id),Defense.pedestal(id) end
+		end
 		m:SetAttribute(key,id)
 		for _,name in {"TurretYaw","TurretPitch","TurretYawPivot","TurretPitchPivot","Muzzle"} do
 			m:SetAttribute(name..suffix,nil)
 		end
 		if not id then continue end
 		local gun=table.clone(Guns.byId[id])
-		gun.yaw=Defs.arc
-		local marker=m.PrimaryPart[key].CFrame
+		gun.yaw=Defense.enabled and 80 or Defs.arc
+		local marker=Defense.marker(m.PrimaryPart[key].CFrame,id)
 		local axis=marker.Rotation
 		local base=axis:VectorToObjectSpace(marker.Position)
 		local function socket(a)
 			return base+(Vector3.new(table.unpack(a))+Vector3.new(0,-.685,.45))*Defs.scale
 		end
 		local rest=gun.rest or 0
-		local t={gun=gun,base=base,axle=socket(gun.axis),tip=socket(gun.muzzle),
+		local t={gun=gun,key=key,base=base,axle=socket(gun.axis),tip=socket(gun.muzzle),
 			yaw=0,pitch=0,moving={},axis=axis,suffix=suffix,tolerance=.06,yawLimit=math.rad(gun.yaw),
 			restPitch=math.rad(rest),low=math.rad(gun.low-rest),high=math.rad(gun.high-rest)}
 		m:SetAttribute("TurretYawPivot"..suffix,marker.Position)
@@ -141,6 +152,8 @@ function Rig.crew(seat,template)
 	if template and template:FindFirstChild("Head") and template:FindFirstChild("Torso") then
 		local copy=template:Clone()
 		local center=copy.Torso.CFrame
+		local frames=copy:FindFirstChild("FaceTextures")
+		if frames and copy:FindFirstChild("FacePlate") then frames:SetAttribute("FacePlate",true) end
 		for _,p in copy:GetDescendants() do
 			if p:IsA("BaseScript") or p:IsA("JointInstance") or p:IsA("Constraint") or p:IsA("WeldConstraint")
 				or p:IsA("Humanoid") or p:IsA("ProximityPrompt") or p:IsA("BillboardGui") then p:Destroy() end
@@ -169,6 +182,57 @@ function Rig.crew(seat,template)
 		end
 	end
 	model.Parent=seat
+end
+
+-- Один стрелок обслуживает обе установки Патрульного.
+function Rig.post(b,seat,person,gun)
+	local old=seat:FindFirstChild("Watch")
+	if not person or seat.Occupant or gun and #b.turrets==0 then
+		if old then old:Destroy() end
+		return
+	end
+	if not gun then
+		local template=person.model and _G.StarTemplate and _G.StarTemplate(person.model)
+			or person.reserve and RS:FindFirstChild(person.reserve)
+			or person.def and _G.SurvivorWorkerTemplate(person.def)
+		Rig.crew(seat,template)
+		return
+	end
+	local t=b.turrets[1]
+	local post=t.key.."/"..t.gun.model.."/"..(person.model or "")
+	if old and old:GetAttribute("Post")==post then return end
+	if old then old:Destroy() end
+	local mark=b.folder.PrimaryPart[t.key].CFrame
+	local cf=b.folder.PrimaryPart.CFrame*(mark+Vector3.yAxis*(Defense.deck-mark.Y))
+		*CFrame.new(0,0,t.gun.seat and 2.28 or 2.79)
+	local model=person.model and _G.StarWatch and _G.StarWatch(person.model,seat,cf,nil,"Watch")
+	if model then model:SetAttribute("Post",post) else Rig.figure(cf,seat,post) end
+end
+
+function Rig.figure(cf,parent,post,anchor)
+	local model=Instance.new("Model")
+	model.Name="Watch"
+	model:SetAttribute("Post",post)
+	local function block(size,x,y,z,color)
+		local p=Instance.new("Part")
+		p.Anchored,p.CanCollide,p.CanQuery,p.CanTouch=true,false,false,false
+		p.CFrame,p.Size,p.Color,p.Parent=cf*CFrame.new(x,y,z),size,Color3.fromHex(color),model
+		if anchor then
+			local w=Instance.new("WeldConstraint")
+			w.Part0,w.Part1,w.Parent=anchor,p,p
+			p.Massless,p.Anchored=true,false
+		end
+	end
+	block(Vector3.new(1.7,1.7,1),0,2.4,0,"156095")
+	block(Vector3.new(1.2,1.15,1.1),0,3.8,0,"ffa95b")
+	block(Vector3.new(1.48,.42,1.35),0,4.35,0,"fff5cf")
+	block(Vector3.new(1.3,.16,1.25),0,4.12,0,"bd3820")
+	for _,side in {-1,1} do
+		block(Vector3.new(.15,.16,.12),side*.27,3.8,-.56,"202333")
+		block(Vector3.new(.7,1.6,.8),side*.42,.8,0,"26334e")
+		block(Vector3.new(.55,.65,1.55),side,2.75,-.53,"ffa95b")
+	end
+	model.Parent=parent
 end
 
 return Rig

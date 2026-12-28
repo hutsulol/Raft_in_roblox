@@ -90,6 +90,7 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 
 	-- ── ПОДБОР ОРУЖИЯ за пиратов: модель исчезает, Tool возвращается в инвентарь ──
 	if action == "pickupWeapon" then
+		if Guns.defense.enabled then return end
 		if not mayDemolish(player) then return end
 		local model = buildingName
 		if typeof(model) ~= "Instance" or not model:IsA("Model") then return end
@@ -162,6 +163,7 @@ cupActionEvent.OnServerEvent:Connect(function(player, action, buildingName, targ
 	if typeof(target) ~= "CFrame" then return end
 
 	if buildingName ~= "Torch" then
+		if Guns.defense.enabled then return end
 		local hrp = char:FindFirstChild("HumanoidRootPart")
 		if not hrp or type(turn) ~= "number" or turn%1 ~= 0 or math.abs(turn)>4 then return end
 		local cells, flat = Mount.cells(raft)
@@ -255,6 +257,7 @@ workspace.ChildAdded:Connect(watch)
 if workspace:FindFirstChild("Raft") then watch(workspace.Raft) end
 
 _G.GiveGun = function(id, player)
+	if Guns.defense.enabled then return _G.DefenseReward and _G.DefenseReward(id, player) end
 	player = player or game:GetService("Players"):GetPlayers()[1]
 	if not player or not Guns.byId[id] then return false end
 	local tool = makePlaceableTool(id, Guns.icons[id])

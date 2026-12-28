@@ -84,7 +84,7 @@ local function pose(m,d)
 		local state={d=d,spin={},spinColors={},mouth={},ammo={},recoil=0,age=0}
 		for _,p in m:GetDescendants() do
 			if p:IsA("Motor6D") then
-				if p.Name=="AnimatePushka" then table.insert(state.spin,p) if p.Part1 then state.spinColors[p]=p.Part1.Color end
+				if p.Name=="AnimatePushka" or p.Name=="AnimateBarrels" then table.insert(state.spin,p) if p.Part1 then state.spinColors[p]=p.Part1.Color end
 				elseif p.Name=="AnimateMouth" then table.insert(state.mouth,p)
 				elseif p.Name=="CannonAim" then state.aim=p
 				elseif p.Name=="NestRecoil" then state.deck=p end

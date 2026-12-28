@@ -6,6 +6,7 @@ local Guns = require(RS:WaitForChild("GunDefs"))
 local Mount = require(RS:WaitForChild("GunMount"))
 local Upgrade = require(RS:WaitForChild("WeaponUpgradeConfig"))
 local Shots = require(script.Parent.GunShots)
+local Stars=Guns.defense.enabled and not Guns.defense.range and require(RS.StarCrewDefs)
 local Control = {}
 local mounts, drivers = {}, {}
 local remote
@@ -110,13 +111,16 @@ function Control.register(m)
 	end)
 end
 
-local function automatic(r,now)
+local function automatic(r,now,d)
 	if now<r.scan then return end
 	r.scan=now+.16
-	local d,root=r.d,r.m.PrimaryPart.CFrame
+	local root=r.m.PrimaryPart.CFrame
 	local t=Shots.closest(root.Position,root.LookVector,d,r.show,d.yaw)
 	r.held=false
 	if not t then return end
+	if Guns.defense.enabled and Guns.defense.RAFT_AMMO and r.m:GetAttribute("LowAmmo")
+		and (t.pos-root.Position).Magnitude>d.range*.72 then return end
+	r.target=t.key
 	local dest=t.pos
 	local velocity=t.velocity or Vector3.zero
 	local yaw,pitch=r.yaw,r.pitch
@@ -136,15 +140,32 @@ end
 
 local function update(r,dt,now)
 	local d,m=r.d,r.m
+	if d.receiptOnly and not Guns.defense.range and not (_G.DefenseVerifiedModel and _G.DefenseVerifiedModel(m)) then return end
 	if not m.Parent or not m.PrimaryPart or not m.Parent.PrimaryPart or m.Parent~=workspace:FindFirstChild("Raft") then
 		if r.player then leave(r.player) end
 		mounts[m]=nil
 		return
 	end
+	local npc=Stars and not r.show and not r.player
+	local id=npc and m:GetAttribute("StarSoldier")
+	local soldier=id and Stars.byId[id]
+	if r.postId~=id then
+		if r.crew then r.crew:Destroy() r.crew=nil end
+		r.postId,r.lastTarget,r.scan,r.started,r.extended=id,nil,0,nil,nil
+	end
+	if soldier then
+		local hour=game:GetService("Lighting").ClockTime
+		d=Stars.gun(d,soldier,hour>=18 or hour<6)
+		if not r.crew and _G.StarFigure then r.crew=_G.StarFigure(m,soldier,d.seat) end
+	end
 	if r.player then
 		if r.held and now>(r.nextInput or 0)+.5 then r.held=false end
 		if not valid(r) then leave(r.player) return end
-	elseif not r.show or m:GetAttribute("Rolling") then automatic(r,now)
+	elseif Guns.defense.enabled and not r.show and not m:GetAttribute("DefenseGunner") then
+		if r.crew then r.crew:Destroy() r.crew=nil end
+		r.held,r.started=false,nil
+		return
+	elseif not r.show or m:GetAttribute("Rolling") then automatic(r,now,d)
 	else return end
 	if not r.player and not r.held and r.lastY and (not r.started or r.index>=d.count) then return end
 	local step=math.min(.1,dt)*125
@@ -158,6 +179,15 @@ local function update(r,dt,now)
 	end
 	local aimed=math.abs(r.wantY-r.yaw)<2 and math.abs(r.wantP-r.pitch)<2
 	if (r.held or r.tap) and aimed and Guns.begin(r,d,now,r.yaw,r.pitch) then
+		if Guns.defense.enabled and Guns.defense.RAFT_AMMO and not r.show
+			and not (_G.DefenseShot and _G.DefenseShot(m)) then
+			r.started,r.ready=nil,now+.3
+			return
+		end
+		if Guns.defense.enabled and Guns.defense.RAFT_AMMO and not r.show and m:GetAttribute("LowAmmo") then
+			r.cycle=d.reload*2
+			r.ready=now+r.cycle
+		end
 		r.tap=nil
 		r.full=true
 		Shots.event:FireAllClients("charge",0,m,d.model,workspace:GetServerTimeNow(),r.cycle,r.hot)
@@ -170,8 +200,19 @@ local function update(r,dt,now)
 	local index=Guns.nextRound(r,d,now)
 	if index then
 		local level=if r.player then Upgrade.starsOf(r.player,d.model) else m:GetAttribute("GunLevel") or 0
+		if Guns.defense.enabled then level=math.max(level,m:GetAttribute("GunLevel") or 0) end
 		local mult=Upgrade.multFor(level)*(r.player and Upgrade.survivorWeaponMult(r.player) or 1)
-		Shots.launch(m,d,r.player,from,dir,index,mult,r.full)
+		if npc and r.target and d.effect~="aa" then
+			local first=r.lastTarget~=r.target
+			r.lastTarget=r.target
+			local chance=Stars.aim(soldier,Shots.isBoat(r.target),first)
+			if chance==1 or math.random()>chance then
+				d=table.clone(d)
+				d.miss=chance<1
+				if not d.miss and d.effect~="ice" then d.spread=0 end
+			end
+		end
+		Shots.launch(m,d,r.player,from,dir,index,mult*(d.crewDamage or 1),r.full)
 	end
 end
 
