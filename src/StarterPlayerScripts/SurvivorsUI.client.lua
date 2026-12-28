@@ -903,6 +903,7 @@ local function survivorBy(uid)
 end
 
 -- ═══════════ A. СПИСОК ═══════════
+local WorkerCards = require(ReplicatedStorage:WaitForChild("WorkerCards"))
 local FILTERS = { "Все", "Работают", "Отдыхают", "Недовольны" }
 
 local function buildList()
@@ -941,6 +942,10 @@ local function buildList()
 	end
 
 	-- окно списка
+	local workers = new("TextButton", { Size = UDim2.new(1,0,0,46), LayoutOrder = 6, BackgroundColor3 = C.white }, side)
+	corner(workers,12); stroke(workers,C.goldEdge,3); grad(workers,C.gold1,C.gold2)
+	caption(workers,"Рабочие  ·  " .. #state.workers.list,16,C.goldText)
+	workers.Activated:Connect(function() view = "workers"; selUid = nil; render() end)
 	local main = window(root, W2, H, W1 + GAP)
 	label(main, { Position = UDim2.fromOffset(16, 16), Size = UDim2.new(1, -220, 0, 34), Text = "Выжившие", TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left })
@@ -1303,7 +1308,15 @@ function render()
 	local s = view == "detail" and survivorBy(selUid) or nil
 	if view == "detail" and not s then view = "list" end
 	dimFull.Visible = view ~= "detail"   -- на странице выжившего — затемнение вокруг окошка
-	if view == "detail" then
+	if view == "workers" then
+		stopPreview()
+		fit(850,560)
+		WorkerCards.draw({new=new, label=label, colors=C, root=root, window=window, closeButton=closeButton,
+			corner=corner, grad=grad, stroke=stroke, caption=caption}, state.workers, selUid,
+			function(uid) selUid = uid; render() end,
+			function(uid,id) call("worker",uid,id); if isOpen then render() end end,
+			function() view = "list"; render() end)
+	elseif view == "detail" then
 		buildDetail(s)
 	else
 		stopPreview()
@@ -1320,14 +1333,14 @@ function render()
 	end
 end
 
-local function open()
+local function open(workers)
 	if isOpen then return end
 	fetch()
 	if not state then notify("Сервер не ответил") return end
 	if typeof(_G.CloseInventory) == "function" then pcall(_G.CloseInventory) end
 	if typeof(_G.CloseMerchantShop) == "function" then pcall(_G.CloseMerchantShop) end
 	isOpen = true
-	view, filter, selUid = "list", "Все", nil
+	view, filter, selUid = workers == true and "workers" or "list", "Все", nil
 	table.clear(draftSalary)
 	gui.Enabled = true
 	render()
@@ -1451,7 +1464,16 @@ do
 	Hud.dock(btn, { scale = sc, natural = natural })
 	btn.MouseEnter:Connect(function() Hud.dockHover(btn, 1.07) end)
 	btn.MouseLeave:Connect(function() Hud.dockHover(btn, 1) end)
-	btn.Activated:Connect(function() if isOpen then close() else open() end end)
+	local badge = new("TextLabel", {Name="FreeWorkers", Size=UDim2.fromScale(.37,.37), Position=UDim2.fromScale(.62,.01),
+		BackgroundColor3=C.gold1, TextScaled=true, Font=FONT, TextColor3=C.goldText, ZIndex=5},btn)
+	corner(badge); stroke(badge,C.goldEdge,2)
+	local function count()
+		local n = player:GetAttribute("FreeWorkers") or 0
+		badge.Visible, badge.Text = n>0, tostring(n)
+	end
+	player:GetAttributeChangedSignal("FreeWorkers"):Connect(count)
+	count()
+	btn.Activated:Connect(function() if isOpen then close() else open(badge.Visible) end end)
 	-- кнопка появляется с первым жителем (SurvivorService: атрибут TeamUnlocked)
 	local function gate() btn.Visible = player:GetAttribute("TeamUnlocked") == true end
 	gate()

@@ -188,18 +188,23 @@ local function cleanList(raw)
 	return list
 end
 
+local Workers = require(script.Parent.WorkerTeam)
+local WorkerRules = require(script.Parent.WorkerRules)
+Workers.start(crews, changed, unlocked)
+
 local function loadCrew(player)
 	-- ⚠️ НОВИЧОК НАЧИНАЕТ БЕЗ ЖИТЕЛЕЙ: первого дарит сюжет торговца (MerchantStory).
 	-- Сейв плота мог восстановить команду раньше нас — не затираем.
-	if not crews[player] then crews[player] = { list = {} } end
+	if not crews[player] then crews[player] = { list = {}, workers = {} } end
 end
 
 _G.SurvivorCrewExport = function(player)
 	local crew = crews[player]
 	if not crew then return nil end
 	local hasDaily = crew.daily and next(crew.daily) ~= nil
-	if #crew.list == 0 and not hasDaily then return nil end
-	return { list = crew.list, daily = hasDaily and crew.daily or nil }
+	if #crew.list == 0 and not hasDaily and #crew.workers == 0 then return nil end
+	return { list = crew.list, daily = hasDaily and crew.daily or nil,
+		workers = {version = WorkerRules.version, list = crew.workers} }
 end
 
 local function cleanDaily(raw)
@@ -218,10 +223,11 @@ end
 _G.SurvivorCrewRestore = function(player, data)
 	crews[player] = {
 		list = cleanList(type(data) == "table" and data.list),
+		workers = WorkerRules.clean(type(data) == "table" and data.workers),
 		daily = cleanDaily(type(data) == "table" and data.daily),
 	}
 	-- в сейве уже есть команда — кнопка открыта сразу (не первый запуск)
-	if #crews[player].list > 0 then player:SetAttribute("TeamUnlocked", true) end
+	if #crews[player].list > 0 or #crews[player].workers > 0 then player:SetAttribute("TeamUnlocked", true) end
 	changed:FireClient(player)
 	print(("%s %s: команда из сейва плота — %d"):format(LOG, player.Name, #crews[player].list))
 end
@@ -399,6 +405,7 @@ local function publicState(player)
 	return {
 		coins = player:GetAttribute("Pirate") or 0,
 		max = D.MAX_CREW,
+		workers = Workers.state(player),
 		survivors = survivors,
 		buildings = bOut,
 	}
@@ -413,6 +420,7 @@ rf.OnServerInvoke = function(player, action, a1, a2)
 	if type(a1) ~= "string" then return { ok = false, why = "bad" } end
 	busy[player] = true
 	local result = (function()
+		if action == "worker" then return Workers.assign(player, a1, a2) end
 		local s, idx = findSurvivor(player, a1)
 		if not s then return { ok = false, why = "Такого выжившего нет" } end
 		local def = D.CATALOG[s.def]

@@ -100,7 +100,7 @@ env.print, env.warn = noop, function(msg)
 	elseif not msg:find("модель экипажа") then error(msg) end
 end
 local function run(code) return luau.load(code,{environment=env,injectGlobals=true})() end
-for _,name in {"CombatBoat","MarineFire","PatrolLogic","BoatCivilian"} do modules[name]=run(fs.readFile(S..name..".lua")) end
+for _,name in {"CombatBoat","MarineFire","PatrolLogic","WorkerRules","WorkerClips","WorkerMotion","WorkerDeck","WorkerBrain","WorkerRescue","BoatCivilian"} do modules[name]=run(fs.readFile(S..name..".lua")) end
 modules.PirateCrewClips = run(fs.readFile("src/ReplicatedStorage/PirateCrewClips.lua"))
 local Combat, Fire = modules.CombatBoat, modules.MarineFire
 local boats = run(fs.readFile(S.."PiratePatrolBoat.server.lua").."\nreturn activeBoats")

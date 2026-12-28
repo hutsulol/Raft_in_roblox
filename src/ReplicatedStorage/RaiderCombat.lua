@@ -78,7 +78,7 @@ end
 function M.impact(b,hit,pos,mult,player)
  if not b.folder.Parent then return end
  mult=math.clamp(mult or 1,.1,10)
- burst(pos,7);b:onAttacked()
+ burst(pos,7);b:onAttacked(player)
  local localHit=b.originCF:PointToObjectSpace(pos)
  local destroyed=0
  for _,e in ipairs(b.parts)do
@@ -102,7 +102,7 @@ function M.impact(b,hit,pos,mult,player)
   end
  end
  local function splash(p)
-  if not p.dead and (p.rig.hrp.Position-pos).Magnitude<7 then hurt(b,p,55*mult,player)end
+  if not p.dead and not p.freed and (p.rig.hrp.Position-pos).Magnitude<7 then hurt(b,p,55*mult,player)end
  end
  for _,p in ipairs(b.crew)do splash(p) end
  if b.civilian then splash(b.civilian) end
@@ -151,7 +151,7 @@ function M.bulletImpact(b,ball,res,mult,player)
   end
  end
  if b.civilian and hitPerson(b.civilian) then return false end
- b:onAttacked()
+ b:onAttacked(player)
  for _,p in ipairs(b.crew)do if hitPerson(p) then return false end end
  local entry
  for _,e in ipairs(b.parts)do if e.part==hit then entry=e break end end
@@ -297,10 +297,15 @@ local function flyBy(from,to)
   if c and not c.dead then
    local rel=c.rig.hrp.Position-from
    local along=math.clamp(rel:Dot(delta)/math.max(.001,delta:Dot(delta)),0,1)
-   if (rel-delta*along).Magnitude<16 then c.lastShot=os.clock() end
+   local miss=(rel-delta*along).Magnitude
+   if miss<16 then
+    c.lastShot,c.source=os.clock(),from
+    if miss<5 then c.hurt=c.lastShot end
+   end
   end
  end
 end
+M.flyBy = flyBy
 RS.Heartbeat:Connect(function(dt)
  for model in pairs(boats)do if not model.Parent then boats[model]=nil end end
  for ball,s in pairs(shells)do

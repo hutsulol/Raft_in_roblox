@@ -772,7 +772,7 @@ end
 
 -- ═══════════ жизнь станции ═══════════
 
-local function runStation(station, owner)
+local function runStation(station, owner, island, rec)
 	local drillCF = markerCF(station, Defs.WP.drill)
 	local canCF   = markerCF(station, Defs.WP.can)
 	local tankCF  = markerCF(station, Defs.WP.tank)
@@ -808,6 +808,14 @@ local function runStation(station, owner)
 		return
 	end
 
+	local workerOwner = rec and tonumber(rec.workerOwner) or owner.UserId
+	require(script.Parent.WorkerSites).register(station, island, "rig", workerOwner, rec and rec.workerSite, function()
+		local count, power = 1, 1
+		if _G.HouseOilCrew then count, power = _G.HouseOilCrew() end
+		if count == 0 then return 0, 0, "Нет нефтяника" end
+		local cans = Defs.WORK_SECONDS / math.max(Defs.TRIP_TIME + Defs.REST_TIME, Defs.DRILL_TIME / math.max(.25, power))
+		return cans * Defs.COINS_PER_CAN / 24, cans * (Defs.ML_MIN + Defs.ML_MAX) / 48
+	end)
 	local crew = Instance.new("Folder")
 	crew.Name = "Rebels"   -- та же папка, что анимирует клиентский проигрыватель
 	crew.Parent = station
@@ -1364,8 +1372,9 @@ local function runStation(station, owner)
 				--[[ ⚠️ ДОХОД КОПИТСЯ И ВЫДАЁТСЯ РАЗ В ИГРОВОЙ ЧАС (PassiveIncome).
 				     Владелец: «каждый час отображай прибыль и только каждый час
 				     начисляй». Пока модуля нет — как раньше, сразу. ]]
-				if owner and owner.Parent and typeof(_G.PassiveIncomeAdd) == "function" then
-					_G.PassiveIncomeAdd(owner, Defs.COINS_PER_CAN, ml)
+				local recipient = game:GetService("Players"):GetPlayerByUserId(workerOwner) or owner
+				if recipient and recipient.Parent and typeof(_G.PassiveIncomeAdd) == "function" then
+					_G.PassiveIncomeAdd(recipient, Defs.COINS_PER_CAN, ml, station)
 				else
 					if owner and owner.Parent and _G.AddPirate then
 						pcall(_G.AddPirate, owner, Defs.COINS_PER_CAN)
@@ -1510,18 +1519,18 @@ placeEvent.OnServerEvent:Connect(function(player, x, z, rot)
 
 	table.insert(built, station)
 	placeEvent:FireClient(player, "placed")
-	runStation(station, player)
+	runStation(station, player, islandAt(cf.Position))
 end)
 
 -- СЕЙВ: вышки. Экспорт — положения, восстановление — новая вышка на том же месте.
 _G.OilRigExport = function()
 	local out = {}
 	for _, st in ipairs(built) do
-		if st.Parent then table.insert(out, { cf = st:GetPivot() }) end
+		if st.Parent then table.insert(out, { cf = st:GetPivot(), workerSite = st:GetAttribute("WorkerSite"), workerOwner = st:GetAttribute("WorkerOwner") }) end
 	end
 	return out
 end
-_G.OilRigRestore = function(cf, player)
+_G.OilRigRestore = function(cf, player, rec)
 	local tpl = findTemplate(Defs.STATION)
 	if not tpl then return nil end
 	local station = tpl:Clone()
@@ -1533,7 +1542,7 @@ _G.OilRigRestore = function(cf, player)
 	hideMarkers(station)
 	station.Parent = Workspace
 	table.insert(built, station)
-	runStation(station, player)
+	runStation(station, player, islandAt(cf.Position), rec)
 	print(LOG .. " восстановлена из сейва")
 	return station
 end

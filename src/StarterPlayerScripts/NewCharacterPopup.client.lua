@@ -232,7 +232,29 @@ UserInputService.InputBegan:Connect(function(input, gp)
 	if closeSignal and (input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA) then closeSignal() end
 end)
 
-Unlocked.OnClientEvent:Connect(function(defId)
+local cards = require(ReplicatedStorage:WaitForChild("WorkerCards"))
+Unlocked.OnClientEvent:Connect(function(defId, worker)
+	if defId == "worker" and worker then
+		local toast = new("ScreenGui",{Name="WorkerWelcome",DisplayOrder=105,ResetOnSpawn=false},gui.Parent)
+		local box = new("Frame",{BackgroundColor3=OUTLINE,BackgroundTransparency=.12,Size=UDim2.fromOffset(390,85),
+			Position=UDim2.fromScale(.5,.12),AnchorPoint=Vector2.new(.5,0)},toast)
+		new("UICorner",{CornerRadius=UDim.new(0,18)},box)
+		local glow = centered("Rays",112,box,1)
+		glow.Position,glow.Image,glow.ImageTransparency = UDim2.fromOffset(45,42),Assets.GlowRays,.35
+		cards.portrait(box,worker.trade,84,UDim2.fromOffset(3,0))
+		local heading = worker.coins and "В КОМАНДЕ НЕТ МЕСТ" or "НОВЫЙ ПЕРСОНАЖ!"
+		local body = worker.coins and ("Спасибо! Я домой.  +"..worker.coins.." монет") or (worker.name.." · "..worker.title)
+		for i, value in {heading,body} do
+			local l = new("TextLabel",{BackgroundTransparency=1,FontFace=FONT,Text=value,TextSize=i==1 and 23 or 19,
+				TextColor3=i==1 and Color3.new(1,1,1) or D.STAR_TIERS[1].text,Size=UDim2.fromOffset(290,35),
+				Position=UDim2.fromOffset(88,6+(i-1)*35),ZIndex=3},box)
+			stroke(l,2)
+		end
+		local sc = new("UIScale",{Scale=0},box)
+		TweenService:Create(sc,BACK,{Scale=fitScreen()}):Play()
+		game:GetService("Debris"):AddItem(toast,2.4)
+		return
+	end
 	table.insert(queue, defId)
 	task.spawn(pump)
 end)
