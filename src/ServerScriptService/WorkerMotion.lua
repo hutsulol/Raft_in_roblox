@@ -11,7 +11,7 @@ end
 function Motion.pose(name, t, narrow, previous, blend, look)
 	local p = Clips.sample(name,t,narrow)
 	local take = name == "Lift" and smooth(t/.82) or name == "Lower" and smooth((1.7-t)/.55)
-		or name == "Carry" and 1 or 0
+		or (name == "Carry" or Clips.clips[name].carry) and 1 or 0
 	local wrench = (name == "Wrench" or name == "Hammer") and smooth(math.min(t,Clips.clips[name].length-t)/.36) or 0
 	p.take, p.tool = take, wrench
 	if previous and blend < 1 then

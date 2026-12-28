@@ -109,6 +109,15 @@ for _, data in M.clips do
 	end
 end
 
+function M.register(name, length, first, ...)
+	cycle(name, length, "Focused", first, ...)
+	local data = M.clips[name]
+	data.business = true
+	for _, k in data.keys do
+		k.p, k.narrow = body(k.values,false), body(k.values,true)
+	end
+end
+
 function M.sample(name, time, narrow)
 	local clip = M.clips[name]
 	local t = clip.loop and time % clip.length or math.clamp(time,0,clip.length)

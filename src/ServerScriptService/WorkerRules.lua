@@ -36,6 +36,7 @@ function Rules.add(list, trade, uid, index)
 end
 
 function Rules.rate(trade, kind)
+	if kind == "business" then return 0, 0 end
 	local t = Rules.trades[trade]
 	if kind == "rig" and t.rig then return t.rig, t.rig end
 	return t.coins, 0
@@ -61,7 +62,8 @@ function Rules.assign(list, owner, sites, uid, id)
 	if id ~= nil then
 		if not target or (target.owner and target.owner ~= owner) then return false, "Постройка недоступна" end
 		if worker.site == id then return true end
-		if #target.jobs >= Rules.places then return false, "Все места заняты" end
+		if worker.def and not target.post then return false, "Не тот пост" end
+		if #target.jobs >= (target.cap or Rules.places) then return false, "Все места заняты" end
 	end
 	worker.site = id
 	return true
@@ -72,15 +74,17 @@ function Rules.reconcile(sites, teams, ready)
 	for _, site in sites do site.jobs = {} end
 	for _, team in ipairs(teams) do
 		local count = 0
-		for _, w in ipairs(team.list) do
+		local function place(w)
 			local site = sites[w.site]
-			if site and (not site.owner or site.owner == team.owner) and #site.jobs < Rules.places then
+			if site and (not w.def or site.post) and (not site.owner or site.owner == team.owner) and #site.jobs < (site.cap or Rules.places) then
 				table.insert(site.jobs, {owner = team.owner, worker = w})
 			else
 				if ready then w.site = nil end
-				count += 1
+				if not w.def then count += 1 end
 			end
 		end
+		for _, w in ipairs(team.list) do place(w) end
+		for _, w in ipairs(team.residents or {}) do if w.site then place(w) end end
 		team.free = count
 	end
 end

@@ -182,13 +182,15 @@ local function cleanList(raw)
 	local list = {}
 	for _, s in ipairs(type(raw) == "table" and raw or {}) do
 		if type(s) == "table" and D.CATALOG[s.def] and type(s.uid) == "string" then
-			table.insert(list, { uid = s.uid, def = s.def, salary = math.clamp(tonumber(s.salary) or 0, 0, D.SALARY_MAX) })
+			table.insert(list, { uid = s.uid, def = s.def, salary = math.clamp(tonumber(s.salary) or 0, 0, D.SALARY_MAX),
+				site = type(s.site) == "string" and s.site:match("^biz%-%w[%w%-]+$") or nil })
 		end
 	end
 	return list
 end
 
 local Workers = require(script.Parent.WorkerTeam)
+local Sites = require(script.Parent.WorkerSites)
 local WorkerRules = require(script.Parent.WorkerRules)
 Workers.start(crews, changed, unlocked)
 
@@ -379,6 +381,7 @@ local function dedupeCrew(player, buildings)
 end
 
 local function publicState(player)
+	Workers.refresh()
 	local crew = crews[player] or { list = {} }
 	local buildings = scanBuildings()
 	if dedupeCrew(player, buildings) then crew = crews[player] or { list = {} } end
@@ -386,6 +389,7 @@ local function publicState(player)
 	for _, s in ipairs(crew.list) do
 		local def = D.CATALOG[s.def]
 		local b = buildingOf(player, s.uid, buildings)
+		if s.site and Sites.all[s.site] then b = {id=s.site, name=Sites.all[s.site].post} end
 		local mood = D.mood(def, s.salary, b == nil)
 		local bonuses = {}
 		for _, bn in ipairs(def.bonuses) do
@@ -428,7 +432,13 @@ rf.OnServerInvoke = function(player, action, a1, a2)
 		local cur = buildingOf(player, s.uid, buildings)
 
 		if action == "assign" then
+			if type(a2) == "string" and Sites.all[a2] and Sites.all[a2].post then
+				local result = Workers.assign(player, s.uid, a2, true)
+				if result.ok and cur then clearHut(cur) end
+				return result
+			end
 			if a2 == nil then
+				s.site = nil
 				if cur then clearHut(cur) end
 				return { ok = true }
 			end
@@ -440,6 +450,7 @@ rf.OnServerInvoke = function(player, action, a1, a2)
 			if not target then return { ok = false, why = "Здания уже нет" } end
 			if cur == target then return { ok = true } end
 			if #target.workers >= target.cap then return { ok = false, why = "Все места заняты" } end
+			s.site = nil
 			if cur then clearHut(cur) end
 			local hut = target.hut
 			hut:SetAttribute("SurvivorKey", survivorKey(player, s.uid))
