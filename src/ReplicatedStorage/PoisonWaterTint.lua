@@ -36,6 +36,11 @@ function Tint.clear(source)
 	active[source] = nil
 end
 
+-- Уже сглаженная доля заражения у камеры для подводного тумана.
+function Tint.strength()
+	return mix / MAX_MIX
+end
+
 local function target(): number
 	local cam = workspace.CurrentCamera
 	if not cam then
