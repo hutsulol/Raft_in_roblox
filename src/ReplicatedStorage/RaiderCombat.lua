@@ -71,7 +71,11 @@ local function isCrewHit(b,inst)
  end
  return false
 end
-function M.impact(b,hit,pos,mult)
+local function hurt(b,p,amount,player)
+ if b.civilian and player and player:IsA('Player') then p.model:SetAttribute('LastHitBy',player.UserId) end
+ p.hum:TakeDamage(amount)
+end
+function M.impact(b,hit,pos,mult,player)
  if not b.folder.Parent then return end
  mult=math.clamp(mult or 1,.1,10)
  burst(pos,7);b:onAttacked()
@@ -97,9 +101,11 @@ function M.impact(b,hit,pos,mult)
    if e.hp and not e.detached and (e.rel.Position-localHit).Magnitude<3.5 then detach(b,e,pos)end
   end
  end
- for _,p in ipairs(b.crew)do
-  if not p.dead and (p.rig.hrp.Position-pos).Magnitude<7 then p.hum:TakeDamage(55*mult)end
+ local function splash(p)
+  if not p.dead and (p.rig.hrp.Position-pos).Magnitude<7 then hurt(b,p,55*mult,player)end
  end
+ for _,p in ipairs(b.crew)do splash(p) end
+ if b.civilian then splash(b.civilian) end
  b.folder:SetAttribute('CannonHits',(b.folder:GetAttribute('CannonHits') or 0)+1)
  W:SetAttribute('RaiderImpacts',(W:GetAttribute('RaiderImpacts') or 0)+1)
 end
@@ -134,17 +140,19 @@ local function sound(name,pos)
  if sounds then pcall(function() require(sounds).play(name,pos) end) end
 end
 -- вернёт true, если пуля летит дальше (рикошет / пробитие)
-function M.bulletImpact(b,ball,res,mult)
+function M.bulletImpact(b,ball,res,mult,player)
  if not b.folder.Parent then return false end
  local hit,pos,normal=res.Instance,res.Position,res.Normal
- b:onAttacked()
- for _,p in ipairs(b.crew)do
+ local function hitPerson(p)
   if not p.dead and p.model and hit:IsDescendantOf(p.model) then
-   p.hum:TakeDamage(BULLET_HUM*mult)
+   hurt(b,p,BULLET_HUM*mult,player)
    chips(pos,normal,Color3.fromRGB(120,20,20),6,10)
-   return false
+   return true
   end
  end
+ if b.civilian and hitPerson(b.civilian) then return false end
+ b:onAttacked()
+ for _,p in ipairs(b.crew)do if hitPerson(p) then return false end end
  local entry
  for _,e in ipairs(b.parts)do if e.part==hit then entry=e break end end
  local dmgScale=mult/.2                -- револьвер DmgMult .2 → 1; усиленный — больше
@@ -281,6 +289,18 @@ function M.fireAtShell(p,ball)
 end
 W.DescendantAdded:Connect(track)
 for _,d in ipairs(W:GetDescendants())do track(d)end
+-- Близкий промах пугает пассажира, но не выдаёт стрелка вахте.
+local function flyBy(from,to)
+ local delta=to-from
+ for _,b in pairs(boats)do
+  local c=b.civilian
+  if c and not c.dead then
+   local rel=c.rig.hrp.Position-from
+   local along=math.clamp(rel:Dot(delta)/math.max(.001,delta:Dot(delta)),0,1)
+   if (rel-delta*along).Magnitude<16 then c.lastShot=os.clock() end
+  end
+ end
+end
 RS.Heartbeat:Connect(function(dt)
  for model in pairs(boats)do if not model.Parent then boats[model]=nil end end
  for ball,s in pairs(shells)do
@@ -295,6 +315,7 @@ RS.Heartbeat:Connect(function(dt)
    for _,ig in ipairs(s.ignore or {})do table.insert(exclude,ig)end
    params.FilterDescendantsInstances=exclude;params.IgnoreWater=true
    local hit=W:Spherecast(s.last,math.max(.15,ball.Size.X*.4),delta,params)
+   flyBy(s.last,hit and hit.Position or now)
    if hit then
     local node=hit.Instance;local b
     while node and node~=W do if boats[node]then b=boats[node];break end;node=node.Parent end
@@ -311,14 +332,14 @@ RS.Heartbeat:Connect(function(dt)
      local mult=ball:GetAttribute('DmgMult') or 1
      if ball:GetAttribute('NoExplode') then
       -- пуля (револьвер): без взрыва — рикошет / вмятина / пробитие
-      local goOn,through=M.bulletImpact(b,ball,hit,mult)
+      local goOn,through=M.bulletImpact(b,ball,hit,mult,player)
       if goOn then
        s.last=ball.Position
        if through then s.ignore=s.ignore or {};table.insert(s.ignore,through) end
        continue
       end
       finish(ball,false)
-     elseif finish(ball,false)then M.impact(b,hit.Instance,hit.Position,mult)end
+     elseif finish(ball,false)then M.impact(b,hit.Instance,hit.Position,mult,player)end
     end
    end
   end
