@@ -238,8 +238,9 @@ local function pruneOrders(player, data, id, finished)
 end
 
 local function shopProfile(player, data)
-	local profile = {hourShop=data.hourShop, residents=data.residents or {}, decorPieces=data.decorPieces or {}}
+	local profile = {shop=data.shop or {}, hourShop=data.hourShop, residents=data.residents or {}, decorPieces=data.decorPieces or {}}
 	shopProfiles[player] = profile
+	player:SetAttribute("FreeAdUntil", profile.shop.freeAdUntil or 0)
 	player:SetAttribute("HasResidents", next(profile.residents) ~= nil)
 	local shop = profile.hourShop
 	if shop and shop.slots["1"] and shop.slots["2"] and shop.slots["3"] then

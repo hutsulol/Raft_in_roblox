@@ -14,20 +14,13 @@ local function add(list, id, name, kind, price, stars, bonus)
 end
 
 -- Только базовый пак. Покупается право крафта одной детали.
-for _, row in {
-	{"bunting",120}, {"can_flower",80}, {"deckchair",320}, {"lantern",240},
-	{"lifebuoy",160}, {"rug",120}, {"shelf",160}, {"sign",100},
-	{"spool_table",240}, {"stool",80}, {"wheel",400},
-} do
+for _, row in Rules.config.decor do
 	local id = "RaftDecor_"..row[1]
 	add(pieces, id, Names.lookup(id), "decor", row[2], math.ceil(row[2]/100), "Рецепт навсегда · Крафт → Декор")
 end
-add(goods, "Stone_Axe", "Каменный топор", "tool", 40, 1, "Рубит деревья")
-add(goods, "Paddle", "Весло", "tool", 30, 1, "Помогает управлять плотом")
-add(goods, "Log", "Брёвна ×10", "material", 25, 1, "Для стройки и ремонта")
-add(goods, "Ammo_case", "Патроны", "ammo", 60, 2, "Полный запас для своего оружия")
+for _, row in Rules.config.goods do add(goods, table.unpack(row)) end
 for _, w in Pool.ITEMS do
-	add(goods, w.name, w.label, "weapon", Config.ById[w.name].basePrice*2, math.ceil(w.stars), "Ещё одно орудие на плот")
+	add(goods, w.name, w.label, "weapon", Config.ById[w.name].basePrice*Rules.config.weaponMultiplier, math.ceil(w.stars), "Ещё одно орудие на плот")
 end
 
 local templates = {}

@@ -1,5 +1,6 @@
 local Shop = {}
-Shop.prices = {200, 450, 1000, 2200, 5000}
+Shop.config = if script then require(game:GetService("ReplicatedStorage"):WaitForChild("ShopConfig")) else require("../ReplicatedStorage/ShopConfig")
+Shop.prices = Shop.config.residents
 Shop.expired = "Час сменился. Выбери товар из новой подборки"
 Shop.changed = "Предложение изменилось. Проверь подборку"
 Shop.sold = "Уже куплено"
