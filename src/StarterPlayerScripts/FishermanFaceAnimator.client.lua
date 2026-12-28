@@ -15,14 +15,36 @@ local Face = require(ReplicatedStorage:WaitForChild("CharacterFace"))   -- об�
 
 local rigs = {}        -- [model] = { face, textures, nextBlink, blinkStart }
 local preloaded = {}   -- [url] = true
+local ready = {}       -- [url] = true, когда деталь с этой картинкой уже скачана
 local rng = Random.new()
 
-local function preload(textures)
+-- plate — накладка лица морпеха: греем её же копией, потому что деталь качает
+-- картинку отдельно от строки и декали. Кадр разрешаем показывать, когда копия
+-- с ним готова: иначе вместо лица секунду-две серое пятно.
+local function preload(textures, plate)
 	local urls = {}
 	for _, v in ipairs(textures:GetChildren()) do
 		if v:IsA("StringValue") and not preloaded[v.Value] then
 			preloaded[v.Value] = true
-			table.insert(urls, v.Value)
+			if plate then
+				task.spawn(function()
+					local copy = plate:Clone()
+					copy:ClearAllChildren()
+					copy.TextureID = v.Value
+					for try = 1, 6 do
+						local good = true
+						pcall(function()
+							ContentProvider:PreloadAsync({ copy }, function(_, status)
+								if status ~= Enum.AssetFetchStatus.Success then good = false end
+							end)
+						end)
+						if good then ready[v.Value] = true break end
+						task.wait(try * 3)
+					end
+				end)
+			else
+				table.insert(urls, v.Value)
+			end
 		end
 	end
 	if #urls > 0 then
@@ -42,6 +64,19 @@ task.spawn(function()
 	local a = Instance.new("ImageLabel"); a.Image = "rbxassetid://103054870643875"
 	local b = Instance.new("ImageLabel"); b.Image = "rbxassetid://79705652476370"
 	pcall(function() ContentProvider:PreloadAsync({ a, b, "rbxassetid://129069088437323", "rbxassetid://84963886485704", "rbxassetid://105117069614865" }) end)
+end)
+
+-- Тела, головы и спокойные лица морпехов греем заранее: налёт приходит сразу,
+-- и без этого первые секунды они серые.
+task.spawn(function()
+	local models = ReplicatedStorage:WaitForChild("MarineModels", 60)
+	if not models then return end
+	task.wait(10)   -- сначала пусть загрузится сам плот
+	local list = {}
+	for _, d in ipairs(models:GetDescendants()) do
+		if d:IsA("MeshPart") then table.insert(list, d) end
+	end
+	pcall(function() ContentProvider:PreloadAsync(list) end)
 end)
 
 local function trackHD(carrier)
@@ -72,7 +107,7 @@ local function track(folder)
 		if folder:GetAttribute("FacePlate") then
 			local plate = rig:WaitForChild("FacePlate", 30)
 			if not (plate and plate:IsA("MeshPart") and rig.Parent) then rigs[rig] = nil return end
-			preload(folder)
+			preload(folder, plate)
 			rigs[rig] = { face = plate, prop = "TextureID", textures = folder, nextBlink = workspace:GetServerTimeNow() + rng:NextNumber(2.8, 5) }
 			return
 		end
@@ -170,7 +205,9 @@ RunService.Heartbeat:Connect(function(dt)
 			else
 				local value = s.textures:FindFirstChild(sprite .. "_" .. lid)
 				local prop = s.prop or "Texture"
-				if value and s.face[prop] ~= value.Value then s.face[prop] = value.Value end
+				-- У накладки морпеха незагруженный кадр — серое пятно вместо лица:
+				-- до загрузки держим прежний.
+				if value and s.face[prop] ~= value.Value and (not s.prop or ready[value.Value]) then s.face[prop] = value.Value end
 			end
 		end
 	end
