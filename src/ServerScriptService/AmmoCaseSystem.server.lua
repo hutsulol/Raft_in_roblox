@@ -72,7 +72,7 @@ local function fadeAndDestroy(model, dur)
 end
 
 -- ── пополнение запасных патронов на всех пушках игрока ──
-local function refillAmmo(player)
+local function refillAmmo(player, check)
 	local containers = {}
 	if player.Character then table.insert(containers, player.Character) end
 	local bp = player:FindFirstChildOfClass("Backpack")
@@ -91,12 +91,16 @@ local function refillAmmo(player)
 						or MAX_RESERVE[baseName(tool.Name)]
 						or (mag and mag.Value * 3)
 						or reserve.Value
-					if maxV > reserve.Value then reserve.Value = maxV end -- обойма (Ammo) не трогается
+					if maxV > reserve.Value then
+						if check then return true end
+						reserve.Value = maxV
+					end -- обойма (Ammo) не трогается
 					guns += 1
 				end
 			end
 		end
 	end
+	if check then return false end
 	print(("[AmmoCase] %s: запасные патроны пополнены на %d пушках"):format(player.Name, guns))
 	-- ⚠️ С СЕРВЕРА — ЧЕРЕЗ NotifyPlayer, А НЕ _G.Notify.
 	-- _G.Notify объявлен в клиентском NotificationCenter, и на сервере его просто
@@ -110,6 +114,7 @@ end
 -- Наружу: тем же путём патроны выдаёт бочка (BarrelSystem) и меню настроек.
 -- Правила «сколько максимум в запасе у какого ствола» должны жить в ОДНОМ
 -- месте, иначе новый ствол придётся прописывать в трёх файлах.
+_G.NeedsReserveAmmo = function(player) return refillAmmo(player, true) end
 _G.RefillReserveAmmo = function(player)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") then return end
 	refillAmmo(player)

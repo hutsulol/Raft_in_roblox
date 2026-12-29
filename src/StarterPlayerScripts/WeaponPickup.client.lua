@@ -25,6 +25,10 @@ local WEAPON_ICONS = {
 	Pulemet_lvl_1    = "rbxassetid://133987945170380",
 	Pulemet_lvl_2    = "rbxassetid://110274103623366",
 }
+local Guns = require(game:GetService("ReplicatedStorage"):WaitForChild("GunDefs"))
+for id, icon in Guns.icons do
+	if not WEAPON_ICONS[id] then WEAPON_ICONS[id] = icon end
+end
 -- пока держим размещаемый тул — идёт постройка (CanonPlacer), кнопку подбора прячем
 local PLACEABLE_TOOLS = {}
 for k in pairs(WEAPON_ICONS) do PLACEABLE_TOOLS[k] = true end
@@ -38,6 +42,7 @@ end
 
 -- имя модели на плоту → тип оружия
 local function weaponTypeOf(model)
+	if model:GetAttribute("NoSave") or model:GetAttribute("GunBusy") then return nil end
 	if WEAPON_ICONS[model.Name] then return model.Name end
 	if model.Name:sub(1, 10) == "Deffender_" then return "Deffender" end
 	return nil
@@ -180,6 +185,7 @@ RunService.RenderStepped:Connect(function()
 	end
 	gui.Enabled = true
 	btn.Image = WEAPON_ICONS[nearType]
+	caption.Text = btn.Image == "" and Guns.byId[nearType].title or "Подобрать"
 
 	-- цена и проверка баланса (оба — атрибуты игрока, реплицируются)
 	local count = player:GetAttribute("WeaponPickups") or 0

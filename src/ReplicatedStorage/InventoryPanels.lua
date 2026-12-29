@@ -63,7 +63,8 @@ local function groupRecipes(recipes)
 	local buckets, byKey, bySlot = {}, {}, {}
 	for i in ipairs(sections) do buckets[i] = {} end
 	for _,r in ipairs(recipes) do
-		if not byKey[r.name] and (not r.requires or player:GetAttribute(r.requires) == true) then
+		if not byKey[r.name] and (not r.requires or player:GetAttribute(r.requires) == true
+			or (r.requires == "DecorPack_Default" and player:GetAttribute("Recipe_"..r.name))) then
 			byKey[r.name] = r
 			local slot = recipeSlot(r)
 			local row = bySlot[slot]

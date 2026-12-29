@@ -14,6 +14,7 @@
 -- ключ "player_<UserId>", данные { pirate, upgrades = {[id]=stars}, savedAt }.
 
 local Config = {}
+Config.Guns = if script then require(script.Parent:WaitForChild("GunDefs")) else require("./GunDefs")
 
 Config.DATASTORE_NAME = "PirateProgress_v1"
 Config.KEY_PREFIX     = "player_"
@@ -60,7 +61,7 @@ Config.Weapons = {
 	{
 		id = "Cannon", name = "ПУШКА",
 		rarity = "gray", rarityName = "ОБЫЧНЫЙ", color = "#9a9a9a",
-		icon = "rbxassetid://118236242385241",
+		icon = "rbxassetid://82170829164218",
 		baseStars = 0.5,
 		baseDmgPct = 45, baseRofPct = 35, basePrice = 120,
 		statDmg = 100,
@@ -68,7 +69,7 @@ Config.Weapons = {
 	{
 		id = "Deffender", name = "ПВО",
 		rarity = "green", rarityName = "НЕОБЫЧНЫЙ", color = "#4fc94f",
-		icon = "rbxassetid://86928740553428",
+		icon = "rbxassetid://77234231788978",
 		baseStars = 0.5,
 		baseDmgPct = 30, baseRofPct = 55, basePrice = 150,
 		-- урона не наносит: прокачка реально даёт +3% точности и
@@ -77,7 +78,7 @@ Config.Weapons = {
 	{
 		id = "MagmaCannon", name = "МАГМА-ПУШКА",
 		rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8",
-		icon = "rbxassetid://97658619335375",
+		icon = "rbxassetid://93257131768588",
 		baseStars = 0.5,
 		baseDmgPct = 60, baseRofPct = 35, basePrice = 200,
 		statDmg = 100, -- + поджог 12/с (тоже растёт с прокачкой)
@@ -85,16 +86,16 @@ Config.Weapons = {
 	{
 		id = "Big_Magma_Cannon", name = "БОЛЬШАЯ МАГМА-ПУШКА",
 		rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7",
-		icon = "rbxassetid://90669361199026",
+		icon = "rbxassetid://102632607913287",
 		baseStars = 2,
 		baseDmgPct = 90, baseRofPct = 25, basePrice = 300,
 		statDmg = 200, -- + поджог 24/с и взрыв по площади
 	},
-	-- Турели-пулемёты: урон применяет TurretSystem (statDmg = 100 × DmgMult).
+	-- Пулемёты: урон и темп берёт GunDefs, стрельбу ведёт CannonMountControl.
 	{
 		id = "Pulemet_lvl_1", name = "ПУЛЕМЁТ",
 		rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8",
-		icon = "rbxassetid://106277044945645",
+		icon = "rbxassetid://107790728666996",
 		baseStars = 1.5,
 		baseDmgPct = 35, baseRofPct = 95, basePrice = 220,
 		statDmg = 15, -- 100 × DmgMult 0.15
@@ -102,15 +103,30 @@ Config.Weapons = {
 	{
 		id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II",
 		rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7",
-		icon = "rbxassetid://79105833790080",
+		icon = "rbxassetid://130045149146928",
 		baseStars = 3,
 		baseDmgPct = 70, baseRofPct = 95, basePrice = 350,
 		statDmg = 35, -- 100 × DmgMult 0.35
 	},
 }
 
+for _, id in Config.Guns.order do
+	local d = Config.Guns.byId[id]
+	if d.extra then
+		table.insert(Config.Weapons, {id=id, name=d.title, icon=d.icon, baseStars=d.stars, basePrice=d.price,
+			rarity=d.robux and "epic" or "blue", rarityName=d.robux and "ЭПИЧЕСКИЙ" or "РЕДКИЙ",
+			color=d.robux and "#e86bc7" or "#3fa7e8", statDmg=d.damage,
+			baseDmgPct=math.floor(d.damage/2), baseRofPct=math.min(100, math.floor(65*d.count/d.reload))})
+	end
+end
+
 Config.ById = {}
 for _, w in ipairs(Config.Weapons) do
+	local d = Config.Guns.byId[w.id]
+	if d then
+		w.basePrice, w.baseStars = d.price, d.stars
+		if d.damage>0 then w.statDmg = d.damage end
+	end
 	Config.ById[w.id] = w
 end
 
@@ -131,22 +147,34 @@ Config.UNLOCK_ATTR_PREFIX = "WUnlock_" -- WUnlock_<id> = 1, если разбл�
 Config.WEAPON_SELECTED_ATTR = "WeaponSelected"
 
 Config.Unlocks = {
-	{ id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II", icon = "rbxassetid://79105833790080",
+	{ id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II", icon = "rbxassetid://130045149146928",
 	  rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7", price = 10000,
 	  description = "Эпическая турель: тот же Гатлинг, но урон вдвое выше." },
-	{ id = "MagmaCannon", name = "МАГМА-ПУШКА", icon = "rbxassetid://97658619335375",
+	{ id = "MagmaCannon", name = "МАГМА-ПУШКА", icon = "rbxassetid://93257131768588",
 	  rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8", price = 30000,
 	  description = "Стреляет раскалённой магмой." },
 }
 
+for _, w in Config.Weapons do
+	local d = Config.Guns.byId[w.id]
+	if d and d.unlock and d.extra then
+		local item = table.clone(w)
+		item.price, item.description = d.unlock, d.title
+		table.insert(Config.Unlocks, item)
+	end
+end
 Config.UnlockById = {}
 for _, u in ipairs(Config.Unlocks) do
+	u.price = Config.Guns.byId[u.id].unlock
 	Config.UnlockById[u.id] = u
 end
 
 -- true, если пушка доступна игроку: либо она вообще не требует разблокировки,
 -- либо разблокировка куплена. Используют и лобби (витрина), и игра (рулетка).
 function Config.isUnlocked(player, weaponId)
+	local gun = Config.Guns.byId[weaponId]
+	if gun and gun.receiptOnly then return gun.productId>0 and player~=nil and player:GetAttribute("VerifiedGun_"..weaponId)==true end
+	if gun and gun.robux then return player ~= nil and player:GetAttribute("Donate_" .. weaponId) == true end
 	if not Config.UnlockById[weaponId] then return true end -- не заблокирована в принципе
 	if not player then return false end
 	return (tonumber(player:GetAttribute(Config.UNLOCK_ATTR_PREFIX .. weaponId)) or 0) >= 1

@@ -71,7 +71,30 @@ do
 	     У уведомления своя ручка: см. toastFactor в HudScale. На компьютере она
 	     равна единице, десктоп не задет. ]]
 	local Hud = require(game:GetService("ReplicatedStorage"):WaitForChild("HudScale"))
-	Hud.applyScaleLive(container, Hud.toastFactor)
+	if Hud.topLayout then
+		screenGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		local scale = Hud.applyScale(container, 1)
+		local function place()
+			local island = playerGui:FindFirstChild("IslandQuestGui")
+			local view = screenGui.AbsoluteSize
+			local r = if Hud.phoneLayout then Hud.phoneLayout.phone(view.X, view.Y).notice
+				else Hud.topLayout.content(view.X, false, island and island.Enabled).notice
+			container.Position = UDim2.fromOffset(r.x + r.w, r.y)
+			scale.Scale = r.scale
+		end
+		screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		local function watch(gui)
+			if gui.Name == "IslandQuestGui" then
+				gui:GetPropertyChangedSignal("Enabled"):Connect(place)
+				place()
+			end
+		end
+		playerGui.ChildAdded:Connect(watch)
+		for _, gui in ipairs(playerGui:GetChildren()) do watch(gui) end
+		place()
+	else
+		Hud.applyScaleLive(container, Hud.toastFactor)
+	end
 end
 
 local layout = Instance.new("UIListLayout")

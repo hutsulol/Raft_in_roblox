@@ -98,6 +98,8 @@ function HudDock.hotbarTop()
 	if not (hg and hg:IsA("ScreenGui") and hg.Enabled) then return nil end
 	local bar = hg:FindFirstChild("Hotbar")
 	if not (bar and bar:IsA("GuiObject") and bar.Visible) then return nil end
+	local status = bar:GetAttribute("StatusHeight")
+	if status then return bar.AbsolutePosition.Y - status end
 	local slot = bar:FindFirstChild("HotbarSlot_1")
 	local node = (slot and slot:IsA("GuiObject") and slot.AbsoluteSize.Y > 1) and slot or bar
 	if node.AbsoluteSize.Y < 1 then return nil end

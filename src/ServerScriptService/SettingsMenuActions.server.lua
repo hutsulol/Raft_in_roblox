@@ -79,10 +79,10 @@ local STACKABLE = {
 
 -- размещаемые постройки: имя → иконка тула (выдаются как награда после волны)
 local PLACEABLE_ICONS = {
-	Cannon        = "rbxassetid://118236242385241",
-	Deffender     = "rbxassetid://86928740553428",
-	Pulemet_lvl_1 = "rbxassetid://106277044945645",
-	Pulemet_lvl_2 = "rbxassetid://79105833790080",
+	Cannon        = "rbxassetid://82170829164218",
+	Deffender     = "rbxassetid://77234231788978",
+	Pulemet_lvl_1 = "rbxassetid://107790728666996",
+	Pulemet_lvl_2 = "rbxassetid://130045149146928",
 }
 
 -- ── пополнение запасных патронов (та же логика, что у ящика с патронами) ──

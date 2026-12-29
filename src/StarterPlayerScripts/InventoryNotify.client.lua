@@ -46,12 +46,10 @@ local function iconFor(rawName)
 end
 
 -- ─── Палитра «Океан» ──────────────────────────────────────────────
-local PANEL_TOP   = Color3.fromHex("54A7EC")
-local PANEL_BOT   = Color3.fromHex("3A7FD0")
+local STRIP       = Color3.fromHex("143C6E") -- полоса, вправо тает
 local FRAME_NAVY  = Color3.fromHex("1C4F8F")
 local SLOT_LIGHT  = Color3.fromHex("A9D6F7")
 local GOLD        = Color3.fromHex("FFD95A")
-local GOLD_FRAME  = Color3.fromHex("B07A14")
 local GOLD_NEW    = Color3.fromHex("F5B73C") -- рамка карточки «новый предмет»
 
 -- ─── HUD root ────────────────────────────────────────────────────
@@ -92,6 +90,19 @@ container.Position = UDim2.new(1, -16, 1,
 container.Size = UDim2.fromOffset(340, 420)
 container.BackgroundTransparency = 1
 container.Parent = hud
+-- Телефон: вверху правее центра, одной тонкой строкой, новые — ниже прежних.
+local thin = Hud.phoneLayout
+if thin then
+	container.AnchorPoint = Vector2.zero
+	hud.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	local function place()
+		local view = hud.AbsoluteSize
+		local r = thin.phone(view.X, view.Y).items
+		container.Position = UDim2.fromOffset(r.x, r.y)
+	end
+	hud:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+	place()
+end
 
 -- ⚠️ НА ТЕЛЕФОНЕ КАРТОЧКИ «+дерево» СЖИМАЕМ ЦЕЛИКОМ.
 -- Ширина 340 подбиралась на мониторе: на телефоне это почти треть экрана, и стопка
@@ -102,7 +113,9 @@ container.Parent = hud
 -- applyScaleLive — чтобы поворот телефона пересчитывался.
 -- ⚠️ pickupFactor, а не factor(): всплывашка «+2 Дерево» на телефоне была вдвое
 -- мельче компьютерной. Подробности — у самого множителя в HudScale.
-Hud.applyScaleLive(container, Hud.pickupFactor)   -- функцией: пересчитывается при повороте
+Hud.applyScaleLive(container, thin and function()
+	return thin.phoneScale(hud.AbsoluteSize.Y + 58)
+end or Hud.pickupFactor)   -- функцией: пересчитывается при повороте
 
 local layout = Instance.new("UIListLayout")
 layout.FillDirection = Enum.FillDirection.Vertical
@@ -110,6 +123,11 @@ layout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 layout.VerticalAlignment   = Enum.VerticalAlignment.Bottom
 layout.SortOrder = Enum.SortOrder.LayoutOrder
 layout.Padding   = UDim.new(0, NOTIF_GAP)
+if thin then
+	NOTIF_HEIGHT = 34
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+	layout.VerticalAlignment = Enum.VerticalAlignment.Top
+end
 layout.Parent = container
 
 -- ─── «Новый предмет» ──────────────────────────────────────────────
@@ -147,11 +165,15 @@ local function showNotif(rawName, count)
 		existing.total = existing.total + count
 		existing.countLabel.Text = "+" .. tostring(existing.total)
 		existing.bumpedAt = tick()
+		existing.pop()
 		return
 	end
 
 	local isNew = not seenItems[rawName]
 	seenItems[rawName] = true
+	if isNew and Hud.topLayout and not player:GetAttribute("BackpackVisible") then
+		require(game:GetService("ReplicatedStorage"):WaitForChild("HudGlyph")).setAlert("BackpackButton", true)
+	end
 
 	notifOrder = notifOrder + 1
 
@@ -161,63 +183,67 @@ local function showNotif(rawName, count)
 	card.Name = "Drop_" .. rawName
 	card.AutomaticSize = Enum.AutomaticSize.X     -- ширина адаптивна под текст
 	card.Size = UDim2.fromOffset(0, NOTIF_HEIGHT)
-	card.BackgroundColor3 = Color3.new(1, 1, 1)   -- белый под градиент (он умножается)
-	card.BorderSizePixel = 0
+	card.BackgroundTransparency = 1
 	card.LayoutOrder = notifOrder
 	card.Parent = container
 
+	--[[ Образец владельца (2026-12-28): предмет в квадрате, от него вправо
+	     полоса, которая к правому краю становится прозрачной. ]]
+	local H = NOTIF_HEIGHT
+	local strip = Instance.new("Frame")
+	strip.Name = "Strip"
+	strip.AnchorPoint = Vector2.new(0, 0.5)
+	strip.Position = UDim2.new(0, H - 4, 0.5, 0)
+	strip.AutomaticSize = Enum.AutomaticSize.X
+	strip.Size = UDim2.fromOffset(0, math.round(H * 0.84))
+	strip.BackgroundColor3 = STRIP
+	strip.BorderSizePixel = 0
+	strip.Parent = card
+
 	local grad = Instance.new("UIGradient")
-	grad.Color = ColorSequence.new(PANEL_TOP, PANEL_BOT)
-	grad.Rotation = 90
-	grad.Parent = card
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 14)
-	corner.Parent = card
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = isNew and GOLD_NEW or FRAME_NAVY
-	stroke.Thickness = isNew and 4 or 3
-	stroke.Parent = card
-
-	-- Контент в строку: [слот-бокс с иконкой] +N Имя
-	local body = Instance.new("Frame")
-	body.Name = "Body"
-	body.AutomaticSize = Enum.AutomaticSize.X
-	body.Size = UDim2.new(0, 0, 1, 0)
-	body.BackgroundTransparency = 1
-	body.Parent = card
+	grad.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.08), NumberSequenceKeypoint.new(0.6, 0.2),
+		NumberSequenceKeypoint.new(1, 1) })
+	grad.Parent = strip
 
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft   = UDim.new(0, 8)
-	pad.PaddingRight  = UDim.new(0, 14)
-	pad.PaddingTop    = UDim.new(0, 7)
-	pad.PaddingBottom = UDim.new(0, 7)
-	pad.Parent = body
+	pad.PaddingLeft   = UDim.new(0, math.round(H * 0.3))
+	pad.PaddingRight  = UDim.new(0, H)   -- запас, где полоса тает
+	pad.Parent = strip
 
 	local row = Instance.new("UIListLayout")
 	row.FillDirection = Enum.FillDirection.Horizontal
 	row.VerticalAlignment = Enum.VerticalAlignment.Center
 	row.SortOrder = Enum.SortOrder.LayoutOrder
-	row.Padding = UDim.new(0, 9)
-	row.Parent = body
+	row.Padding = UDim.new(0, math.round(H * 0.18))
+	row.Parent = strip
 
 	-- иконка в светлом слот-боксе
 	local iconBox = Instance.new("Frame")
-	iconBox.Size = UDim2.fromOffset(NOTIF_HEIGHT - 14, NOTIF_HEIGHT - 14)
+	iconBox.AnchorPoint = Vector2.new(0.5, 0.5)
+	iconBox.Position = UDim2.fromOffset(H / 2, H / 2)
+	iconBox.Size = UDim2.fromOffset(H, H)
+	iconBox.ZIndex = 2
 	iconBox.BackgroundColor3 = SLOT_LIGHT
 	iconBox.BorderSizePixel = 0
-	iconBox.LayoutOrder = 1
-	iconBox.Parent = body
+	iconBox.Parent = card
 
 	local iconCorner = Instance.new("UICorner")
-	iconCorner.CornerRadius = UDim.new(0, 10)
+	iconCorner.CornerRadius = UDim.new(0, math.round(H * 0.16))
 	iconCorner.Parent = iconBox
 
 	local iconStroke = Instance.new("UIStroke")
-	iconStroke.Color = FRAME_NAVY
-	iconStroke.Thickness = 2
+	iconStroke.Color = isNew and GOLD_NEW or FRAME_NAVY
+	iconStroke.Thickness = thin and 2 or 3
 	iconStroke.Parent = iconBox
+
+	-- подобрали (ещё раз) — квадрат подпрыгивает
+	local iconScale = Instance.new("UIScale")
+	iconScale.Parent = iconBox
+	local function pop()
+		iconScale.Scale = 1.22
+		game:GetService("TweenService"):Create(iconScale, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+	end
+	pop()
 
 	local icon = Instance.new("ImageLabel")
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -226,6 +252,7 @@ local function showNotif(rawName, count)
 	icon.BackgroundTransparency = 1
 	icon.ImageContent = ironArt(iconFor(rawName))
 	icon.ScaleType = Enum.ScaleType.Fit
+	icon.ZIndex = 3
 	icon.Parent = iconBox
 
 	-- «+N» — золотым жирным
@@ -241,7 +268,7 @@ local function showNotif(rawName, count)
 	countLabel.TextStrokeTransparency = 0.6
 	countLabel.TextYAlignment = Enum.TextYAlignment.Center
 	countLabel.LayoutOrder = 2
-	countLabel.Parent = body
+	countLabel.Parent = strip
 
 	-- имя предмета — белым жирным
 	local nameLabel = Instance.new("TextLabel")
@@ -256,53 +283,24 @@ local function showNotif(rawName, count)
 	nameLabel.TextStrokeTransparency = 0.6
 	nameLabel.TextYAlignment = Enum.TextYAlignment.Center
 	nameLabel.LayoutOrder = 3
-	nameLabel.Parent = body
+	nameLabel.Parent = strip
 
-	-- бейдж «NEW!» — золотая пилюля на верхней кромке (первый подбор)
-	local badge, badgeStroke, badgeText
+	if thin then countLabel.TextSize, nameLabel.TextSize = 14, 15 end
+
+	-- первый подбор: золотая рамка квадрата и слово «НОВОЕ» в той же полосе
+	local newLabel
 	if isNew then
-		badge = Instance.new("Frame")
-		badge.Name = "NewBadge"
-		badge.AnchorPoint = Vector2.new(0, 0.5)
-		badge.Position = UDim2.new(0, 14, 0, 2)
-		badge.AutomaticSize = Enum.AutomaticSize.XY
-		badge.BackgroundColor3 = GOLD
-		badge.BorderSizePixel = 0
-		badge.ZIndex = 3
-		badge.Parent = card
-
-		local badgeCorner = Instance.new("UICorner")
-		badgeCorner.CornerRadius = UDim.new(1, 0)
-		badgeCorner.Parent = badge
-
-		badgeStroke = Instance.new("UIStroke")
-		badgeStroke.Color = GOLD_FRAME
-		badgeStroke.Thickness = 2
-		badgeStroke.Parent = badge
-
-		local badgePad = Instance.new("UIPadding")
-		badgePad.PaddingLeft = UDim.new(0, 8)
-		badgePad.PaddingRight = UDim.new(0, 8)
-		badgePad.PaddingTop = UDim.new(0, 2)
-		badgePad.PaddingBottom = UDim.new(0, 2)
-		badgePad.Parent = badge
-
-		badgeText = Instance.new("TextLabel")
-		badgeText.AutomaticSize = Enum.AutomaticSize.XY
-		badgeText.Size = UDim2.new(0, 0, 0, 0)
-		badgeText.BackgroundTransparency = 1
-		badgeText.Text = "НОВОЕ!"
-		badgeText.TextColor3 = Color3.fromHex("6B4A0E")
-		badgeText.TextSize = 11
-		badgeText.Font = Enum.Font.GothamBlack
-		badgeText.ZIndex = 3
-		badgeText.Parent = badge
+		newLabel = nameLabel:Clone()
+		newLabel.Text = "НОВОЕ"
+		newLabel.TextColor3, newLabel.Font = GOLD, Enum.Font.GothamBlack
+		newLabel.TextSize = thin and 10 or 13
+		newLabel.LayoutOrder = 4
+		newLabel.Parent = strip
 	end
 
 	-- Всё, что растворяем при уходе карточки: {объект, свойство, базовое значение}.
 	local fadeItems = {
-		{ card,       "BackgroundTransparency", 0 },
-		{ stroke,     "Transparency",           0 },
+		{ strip,      "BackgroundTransparency", 0 },
 		{ iconBox,    "BackgroundTransparency", 0 },
 		{ iconStroke, "Transparency",           0 },
 		{ icon,       "ImageTransparency",      0 },
@@ -311,14 +309,14 @@ local function showNotif(rawName, count)
 		{ nameLabel,  "TextTransparency",       0 },
 		{ nameLabel,  "TextStrokeTransparency", 0.6 },
 	}
-	if badge then
-		table.insert(fadeItems, { badge,      "BackgroundTransparency", 0 })
-		table.insert(fadeItems, { badgeStroke, "Transparency",          0 })
-		table.insert(fadeItems, { badgeText,  "TextTransparency",       0 })
+	if newLabel then
+		table.insert(fadeItems, { newLabel, "TextTransparency", 0 })
+		table.insert(fadeItems, { newLabel, "TextStrokeTransparency", 0.6 })
 	end
 
 	local rec = {
 		card       = card,
+		pop        = pop,
 		countLabel = countLabel,
 		total      = count,
 		bumpedAt   = tick(),
@@ -346,6 +344,14 @@ local function showNotif(rawName, count)
 		if card.Parent then card:Destroy() end
 		if activeCards[rawName] == rec then
 			activeCards[rawName] = nil
+		end
+	end)
+end
+
+if Hud.topLayout then
+	player:GetAttributeChangedSignal("BackpackVisible"):Connect(function()
+		if player:GetAttribute("BackpackVisible") then
+			require(game:GetService("ReplicatedStorage"):WaitForChild("HudGlyph")).setAlert("BackpackButton", false)
 		end
 	end)
 end

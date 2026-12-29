@@ -520,6 +520,17 @@ local DOCK_GRID_MAX = 72       -- иконка в сетке не крупнее
 local DOCK_GRID_MIN = 44       -- и не мельче пальца
 local DOCK_GRID_LABEL = 8      -- место под подпись под иконкой
 local DOCK_GRID_GAP = 6
+local topLayout = require(script.Parent:WaitForChild("HudConfig")).HudTop
+	and require(script.Parent:WaitForChild("HudTopLayout"))
+HudScale.topLayout = topLayout
+-- Тонкая раскладка для пальца. У ноутбука с сенсорным экраном есть мышь —
+-- там остаётся обычная.
+HudScale.phoneLayout = topLayout and HudScale.isPhone() and topLayout or nil
+-- Подписи под кнопками на телефоне убраны: рисунки говорят сами.
+local Glyph = topLayout and require(script.Parent:WaitForChild("HudGlyph"))
+local CAPTIONS = { ["Квесты"] = true, ["Магазин"] = true, ["Карта"] = true,
+	["Настройки"] = true, ["Команда"] = true, ["Инвентарь"] = true }
+
 local dockEntries = {}
 local dockK = 1
 -- Layout still owns the home positions during a backpack transition. In
@@ -545,17 +556,20 @@ function HudScale.placeDock(root, pos)
 end
 
 function HudScale.slideDock(progress)
+	-- значки уезжают под окно рюкзака — подложка панели сжимается до денег
+	if topLayout then game:GetService("Players").LocalPlayer:SetAttribute("HudMenuAway", progress > 0) end
 	if progress == 0 then
 		dockShift = nil
 	elseif progress == 1 then
 		-- While hidden, new buttons and changes to the mobile grid must also
 		-- stay offscreen, even if the screen is rotated.
-		dockShift = UDim2.new(1,64,0,0)
+		dockShift = UDim2.new(if topLayout then 2 else 1,64,0,0)
 	else
 		local width = 0
 		for root,entry in pairs(dockHomes) do
 			if root.Parent then
-				width = math.max(width, entry.home.X.Offset + root.AbsoluteSize.X)
+				local origin = if topLayout then root.Parent.AbsolutePosition.X else 0
+				width = math.max(width, origin + entry.home.X.Offset + root.AbsoluteSize.X)
 			end
 		end
 		dockShift = UDim2.fromOffset(math.round((width + 54) * progress),0)
@@ -598,6 +612,83 @@ local function dockBand(pg, hExcl)
 	return top, bottom
 end
 
+-- Сохраняем авторские кнопки, подписи, события и анимацию рюкзака.
+-- Порядок задаётся именем слоя, а не порядком запуска LocalScript.
+-- Телефон: в общей панели не должно быть дыр. «Команда» открывается с первым
+-- жителем; пока её нет, нет и места. Рюкзак стоит внизу, слева от слотов.
+function HudScale.phoneMenu()
+	local me = game:GetService("Players").LocalPlayer
+	return (me:GetAttribute("TeamUnlocked") == true or me:GetAttribute("HasResidents") == true) and 5 or 4
+end
+
+--[[ КОМПЬЮТЕР: значки спрятаны за кнопкой меню (HudMenu.client.lua). У каждого
+     своя доля видимости p: он наружу, если меню открыто, на нём жёлтый знак или
+     на него показывает подсказка (showMenu). Видимые стоят подряд, без дыр. ]]
+local menu = { open = false, right = 52, state = {}, held = {} }
+local function placeIcon(e, slot, size)
+	local icon = e.icon and e.icon() or e.root.Size.X.Offset
+	local off = e.iconOff and e.iconOff() or Vector2.new(icon / 2, 0)
+	local scale = slot.w / icon * size
+	HudScale.placeDock(e.root, UDim2.fromOffset(math.round(slot.x + slot.w / 2 - off.X * scale), math.round(slot.y + slot.h / 2 - off.Y * scale)))
+	e.k = scale / (e.base and e.base() or 1)
+	if e.tween and e.tween.PlaybackState ~= Enum.PlaybackState.Playing then e.tween = nil end
+	if e.scale and not e.tween then e.scale.Scale = scale * e.hover end
+end
+function HudScale.setMenuOpen(on) menu.open = on == true end
+function HudScale.menuOpen() return menu.open end
+function HudScale.menuRight() return menu.right end
+-- Подсказка ведёт к кнопке: держим её на виду, пока просят.
+function HudScale.showMenu(guiName) menu.held[guiName] = os.clock() + 1.5 end
+function HudScale.menuStep(dt)
+	local list, now = {}, os.clock()
+	for _, e in ipairs(dockEntries) do
+		local gui = dockGuiOf(e.root)
+		local index = gui and topLayout.order[gui.Name]
+		if index and e.root.Visible then table.insert(list, { e = e, name = gui.Name, index = index }) end
+	end
+	table.sort(list, function(a, b) return a.index < b.index end)
+	local n, home = 0, topLayout.deskMenu(0)
+	menu.right = home.x + home.w
+	for _, it in ipairs(list) do
+		local st = menu.state[it.name]
+		if not st then st = { p = 0, x = home.x } menu.state[it.name] = st end
+		local want = menu.open or Glyph.alerting(it.name) or (menu.held[it.name] or 0) > now
+		local step = 1 - math.exp(-dt * 16)
+		if want then
+			n += 1
+			local slot = topLayout.deskMenu(n)
+			menu.right = slot.x + slot.w
+			st.x += (slot.x - st.x) * step
+		else
+			st.x += (home.x - st.x) * step
+		end
+		st.p += ((if want then 1 else 0) - st.p) * step
+		-- спрятанный стоит за краем экрана: Visible и Enabled ведут сами кнопки
+		placeIcon(it.e, { x = st.x, y = if st.p < .04 then -400 else home.y, w = home.w, h = home.h }, .4 + .6 * st.p)
+	end
+end
+local function topRelayout(pg)
+	local count = if HudScale.phoneLayout then HudScale.phoneMenu() else 5
+	local slots
+	for i = #dockEntries, 1, -1 do
+		local e = dockEntries[i]
+		local gui = dockGuiOf(e.root)
+		if not gui then
+			table.remove(dockEntries, i)
+			continue
+		end
+		local index = topLayout.order[gui.Name]
+		if not index or index > count or gui.AbsoluteSize.X < 1 then continue end
+		Glyph.dress(gui.Name, e.root, HudScale.phoneLayout ~= nil)
+		if not HudScale.phoneLayout then continue end   -- место ведёт menuStep
+		slots = slots or topLayout.phoneTop(gui.AbsoluteSize.X, count, HudScale.cash).menu
+		for _, d in ipairs(e.root:GetDescendants()) do
+			if d:IsA("TextLabel") and d.Visible and CAPTIONS[d.Text] then d.Visible = false end
+		end
+		placeIcon(e, slots[index], 1)
+	end
+end
+
 local function dockRelayout()
 	local cam = workspace.CurrentCamera
 	if not cam or #dockEntries == 0 then return end
@@ -606,6 +697,10 @@ local function dockRelayout()
 	local hExcl = vp.Y - inset
 	local lp = game:GetService("Players").LocalPlayer
 	local pg = lp and lp:FindFirstChildOfClass("PlayerGui")
+	if topLayout and pg then
+		topRelayout(pg)
+		return
+	end
 	pcall(hotbarAvoid, pg, vp.X)
 
 	-- авторская раскладка в общей системе отсчёта (под топбаром, как AbsolutePosition)
@@ -754,10 +849,20 @@ hotbarAvoid = function(pg, vpX)
 	end
 end
 
+-- Деньги стоят правее значков: их ширину сообщает UIManager.
+function HudScale.setCash(width)
+	if HudScale.cash == width then return end
+	HudScale.cash = width
+	dockRelayout()
+end
+
 local dockStarted = false
 local function dockStart()
 	if dockStarted then return end
 	dockStarted = true
+	if topLayout then
+		game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("HasBackpack"):Connect(dockRelayout)
+	end
 	local function hookCam(cam)
 		if cam then cam:GetPropertyChangedSignal("ViewportSize"):Connect(dockRelayout) end
 	end
@@ -781,6 +886,11 @@ end
 function HudScale.dock(root, opts)
 	if not root then return end
 	opts = opts or {}
+	if topLayout then
+		local gui = dockGuiOf(root)
+		gui.ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(dockRelayout)
+	end
 	table.insert(dockEntries, { root = root, scale = opts.scale, base = opts.base,
 		natural = opts.natural, pos0 = root.Position, hover = 1, k = 1,
 		-- для сетки: размер самой иконки и её центр относительно якоря (0, 0.5)
@@ -794,7 +904,7 @@ end
 function HudScale.dockHover(root, mult, seconds)
 	for _, e in ipairs(dockEntries) do
 		if e.root == root then
-			e.hover = mult or 1
+			e.hover = topLayout and math.max(1, mult or 1) or mult or 1
 			if e.scale then
 				local want = (e.base and e.base() or 1) * (e.k or 1) * e.hover
 				if e.tween then e.tween:Cancel() end
@@ -853,6 +963,10 @@ function HudScale.actionSlotRect()
 		local J = jump.AbsoluteSize.X
 		local s = math.floor(math.clamp(J * 1.1, ACTION_MIN, ACTION_MAX))
 		local top = jump.AbsolutePosition.Y + screenInset(touchGui)
+		if topLayout then
+			top = jump.AbsolutePosition.Y + GuiService:GetGuiInset().Y
+			s = topLayout.actionSize(jump.AbsolutePosition.Y - ACTION_GAP, s)
+		end
 		local cx = jump.AbsolutePosition.X + J / 2
 		cx = math.min(cx, vp.X - s / 2 - 8)
 		return Vector2.new(cx, top - ACTION_GAP - s / 2), s
@@ -869,6 +983,7 @@ local function actionPlace(e)
 	center = center - Vector2.new((e.side or 0) * (s + ACTION_GAP), 0)
 	-- up — сколько «мест» выше главной кнопки (своя кнопка над ней, а не на ней)
 	if e.up then center = center - Vector2.new(0, e.up * (s / 2 + ACTION_GAP) + size / 2) end
+	if e.rect then center, size = e.rect(center, s) end
 	-- переводим в систему родителя: его угол и все UIScale по дороге вверх
 	local parent = obj.Parent
 	local k = 1
@@ -888,6 +1003,7 @@ local function actionPlace(e)
 	local rootGui = obj:FindFirstAncestorOfClass("ScreenGui")
 	local origin = parent:IsA("ScreenGui") and Vector2.new(0, screenInset(parent))
 		or (parent.AbsolutePosition + Vector2.new(0, screenInset(rootGui)))
+	if topLayout then origin = parent.AbsolutePosition + Vector2.new(0, GuiService:GetGuiInset().Y) end
 	local loc = (center - origin) / k
 	local sz = math.floor(size / k + 0.5)
 	obj.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -901,7 +1017,7 @@ local actionLoop = false
 function HudScale.actionSlot(obj, opts)
 	if not obj then return end
 	opts = opts or {}
-	local e = { obj = obj, side = opts.side, size = opts.size, up = opts.up }
+	local e = { obj = obj, side = opts.side, size = opts.size, up = opts.up, rect = opts.rect }
 	table.insert(actionEntries, e)
 	pcall(actionPlace, e)
 	if actionLoop then return end

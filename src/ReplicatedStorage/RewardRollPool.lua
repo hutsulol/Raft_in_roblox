@@ -22,14 +22,22 @@ local UpgradeConfig = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfi
 local Pool = {}
 
 Pool.ITEMS = {
-	{ name = "Cannon",           label = "Пушка",               img = "rbxassetid://118236242385241", stars = 0.5, chance = 38 },
-	{ name = "Deffender",        label = "ПВО",                 img = "rbxassetid://86928740553428",  stars = 0.5, chance = 24, antiAir = true },
-	{ name = "Pulemet_lvl_1",    label = "Пулемёт",             img = "rbxassetid://106277044945645", stars = 1.5, chance = 14 },
-	{ name = "MagmaCannon",      label = "Магма-пушка",         img = "rbxassetid://97658619335375",  stars = 0.5, chance = 12 },
-	{ name = "Big_Magma_Cannon", label = "Большая магма-пушка", img = "rbxassetid://90669361199026",  stars = 2,   chance = 7 },
-	-- ЭПИЧЕСКИЙ: самый редкий в пуле, урон вдвое выше обычного пулемёта (см. TurretSystem)
-	{ name = "Pulemet_lvl_2",    label = "Пулемёт II",          img = "rbxassetid://79105833790080",  stars = 3,   chance = 5 },
+	{ name = "Cannon",           label = "Пушка",               img = "rbxassetid://82170829164218", stars = 0.5, chance = 38 },
+	{ name = "Deffender",        label = "ПВО",                 img = "rbxassetid://77234231788978",  stars = 0.5, chance = 24, antiAir = true },
+	{ name = "Pulemet_lvl_1",    label = "Пулемёт",             img = "rbxassetid://107790728666996", stars = 1.5, chance = 14 },
+	{ name = "MagmaCannon",      label = "Магма-пушка",         img = "rbxassetid://93257131768588",  stars = 0.5, chance = 12 },
+	{ name = "Big_Magma_Cannon", label = "Большая магма-пушка", img = "rbxassetid://102632607913287",  stars = 2,   chance = 7 },
+	-- ЭПИЧЕСКИЙ: самый редкий в пуле, урон вдвое выше обычного пулемёта (см. GunDefs)
+	{ name = "Pulemet_lvl_2",    label = "Пулемёт II",          img = "rbxassetid://130045149146928",  stars = 3,   chance = 5 },
 }
+
+-- Веса прежних шести призов сохраняются. Дополнительные участвуют только после разблокировки.
+for _, id in UpgradeConfig.Guns.order do
+	local d = UpgradeConfig.Guns.byId[id]
+	if d.extra and not d.receiptOnly then
+		table.insert(Pool.ITEMS, {name=id,label=d.title,img=d.icon,stars=d.stars,chance=d.robux and 5 or 9})
+	end
+end
 
 -- что может выпасть в ПЕРВУЮ ночь (поровну между этими)
 Pool.FIRST_NIGHT = { Cannon = true, Pulemet_lvl_1 = true }
@@ -52,6 +60,15 @@ function Pool.build(player, night)
 		firstDay = dayCount and dayCount.Value <= 1
 	end
 	local pool = {}
+	if UpgradeConfig.Guns.defense.enabled and n and n<=5 then firstDay=true end
+	if not firstDay and UpgradeConfig.Guns.defense.enabled then
+		return {
+			{name="Part",label="Деталь орудия",img="rbxassetid://77234231788978",stars=1,chance=77},
+			{name="Plan",label="Чертёж или деталь",img="rbxassetid://82170829164218",stars=2,chance=21},
+			{name="Cannon",label="Бульдог",img=UpgradeConfig.Guns.icons.Cannon,stars=.5,chance=1},
+			{name="Pulemet_lvl_1",label="Трещотка",img=UpgradeConfig.Guns.icons.Pulemet_lvl_1,stars=1.5,chance=1},
+		}
+	end
 	if not firstDay then
 		for _, it in ipairs(Pool.ITEMS) do
 			if UpgradeConfig.isUnlocked(player, it.name) then pool[#pool + 1] = it end

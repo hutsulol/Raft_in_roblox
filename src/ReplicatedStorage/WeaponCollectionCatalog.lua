@@ -33,28 +33,38 @@ Catalog.STAR_FULL = "rbxassetid://128165533748650"
 Catalog.STAR_HALF = "rbxassetid://104758515646132"
 
 Catalog.Weapons = {
-	{ id = "Cannon",           name = "Пушка",               icon = "rbxassetid://118236242385241",
+	{ id = "Cannon",           name = "Пушка",               icon = "rbxassetid://82170829164218",
 	  stars = 0.5, rarity = "gray",      droppable = true,  donate = false, dropChance = 38,
 	  description = "Базовая пушка." },
-	{ id = "Deffender",        name = "ПВО",                 icon = "rbxassetid://86928740553428",
+	{ id = "Deffender",        name = "ПВО",                 icon = "rbxassetid://77234231788978",
 	  stars = 0.5, rarity = "green",     droppable = true,  donate = false, dropChance = 24,
 	  description = "Сбивает воздушные цели." },
-	{ id = "Pulemet_lvl_1",    name = "Пулемёт",             icon = "rbxassetid://106277044945645",
+	{ id = "Pulemet_lvl_1",    name = "Пулемёт",             icon = "rbxassetid://107790728666996",
 	  stars = 1.5, rarity = "blue",      droppable = true,  donate = false, dropChance = 14,
 	  description = "Скорострельная турель: садись за неё и поливай деревянными снарядами." },
-	{ id = "MagmaCannon",      name = "Магма-пушка",         icon = "rbxassetid://97658619335375",
+	{ id = "MagmaCannon",      name = "Магма-пушка",         icon = "rbxassetid://93257131768588",
 	  stars = 0.5, rarity = "blue",      droppable = true,  donate = false, dropChance = 12,
 	  description = "Стреляет раскалённой магмой." },
-	{ id = "Big_Magma_Cannon", name = "Большая магма-пушка", icon = "rbxassetid://90669361199026",
+	{ id = "Big_Magma_Cannon", name = "Большая магма-пушка", icon = "rbxassetid://102632607913287",
 	  stars = 2,   rarity = "epic",      droppable = true,  donate = false, dropChance = 7,
 	  description = "Тяжёлая магма-пушка с большим уроном." },
-	{ id = "Pulemet_lvl_2",    name = "Пулемёт II",          icon = "rbxassetid://79105833790080",
+	{ id = "Pulemet_lvl_2",    name = "Пулемёт II",          icon = "rbxassetid://130045149146928",
 	  stars = 3,   rarity = "epic",      droppable = true,  donate = false, dropChance = 5,
 	  description = "Эпическая турель: тот же Гатлинг, но урон вдвое выше." },
 	-- ↑ добавляй сюда свои пушки. У КАЖДОЙ должна быть своя иконка, иначе будут дубли.
 	--   donate = true  → видна только владельцу (хук ownsDonateWeapon);
 	--   droppable = false → «особая», не выпадает из ящика.
 }
+
+local guns = require(script.Parent:WaitForChild("GunDefs"))
+for _, item in require(script.Parent:WaitForChild("RewardRollPool")).ITEMS do
+	local d = guns.byId[item.name]
+	if d.extra then
+		table.insert(Catalog.Weapons, {id=d.model, name=d.title, icon=d.icon, stars=d.stars,
+			rarity=d.robux and "epic" or "blue", droppable=true, donate=d.robux ~= nil,
+			dropChance=item.chance, description=d.title})
+	end
+end
 
 -- id → weapon lookup
 Catalog.ById = {}

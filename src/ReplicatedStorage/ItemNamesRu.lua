@@ -115,6 +115,10 @@ ItemNamesRu.TOOLS = {
 	Grapes            = "Виноград",
 }
 
+for id, d in require(ReplicatedStorage:WaitForChild("GunDefs")).byId do
+	ItemNamesRu.TOOLS[id] = d.title
+end
+
 -- «Revolver (6/18)» → «Revolver»: стволы переименовываются под счётчик патронов
 -- прямо в игре, и точное имя у них не совпадает почти никогда.
 local function baseKey(key)

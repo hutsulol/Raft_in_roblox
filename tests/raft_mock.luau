@@ -53,7 +53,7 @@ end
 
 local lockSource = Mock.section("RoomLock")
 local partySource = require("@lune/fs").readFile("src/ServerScriptService/RoomParty.lua")
-local function server(db, early, lock, rebirth)
+local function server(db, early, lock, rebirth, extraModules)
 	local e = Mock.environment(db)
 	local game, g = e.game, e._G
 	local ws = node("Workspace", "World")
@@ -84,6 +84,7 @@ local function server(db, early, lock, rebirth)
 			return node(name == "Harpoon" and "Tool" or "Part", name)
 		end },
 	}
+	for name, mod in extraModules or {} do modules[name] = mod end
 	e.require = function(k)
 		if k == "RaftSaveGuard" then return require("../src/ServerScriptService/RaftSaveGuard") end
 		if k == "OilCanister" then return nil end

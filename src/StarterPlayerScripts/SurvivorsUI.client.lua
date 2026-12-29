@@ -1469,11 +1469,13 @@ do
 	corner(badge); stroke(badge,C.goldEdge,2)
 	local function count()
 		local n = player:GetAttribute("FreeWorkers") or 0
-		badge.Visible, badge.Text = n>0, tostring(n)
+		-- верхнее меню: вместо числа общий жёлтый «!» на значке
+		if Hud.topLayout then require(ReplicatedStorage:WaitForChild("HudGlyph")).setAlert("SurvivorsButtonGui", n>0) end
+		badge.Visible, badge.Text = n>0 and not Hud.topLayout, tostring(n)
 	end
 	player:GetAttributeChangedSignal("FreeWorkers"):Connect(count)
 	count()
-	btn.Activated:Connect(function() if isOpen then close() else open(badge.Visible) end end)
+	btn.Activated:Connect(function() if isOpen then close() else open((player:GetAttribute("FreeWorkers") or 0) > 0) end end)
 	-- кнопка появляется с первым жителем (SurvivorService: атрибут TeamUnlocked)
 	local function gate() btn.Visible = player:GetAttribute("TeamUnlocked") == true end
 	gate()

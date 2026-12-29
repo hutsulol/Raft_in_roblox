@@ -57,6 +57,12 @@ local Guard = require(script.Parent:WaitForChild("RaftSaveGuard"))
 local RoomParty = require(script.Parent:WaitForChild("RoomParty"))
 -- Разрешение на запись появляется только после чтения И применения снимка.
 local sessions = {}
+_G.HourShopRun = function(player)
+	local s = sessions[player]
+	if not s or s.final or s.failed or not player:GetAttribute("RaftSaveApplied") then return end
+	s.shop = s.shop or {delivered={}, found={}}
+	return s.shop, s.runId
+end
 
 local raftStore = nil
 local storeOk, storeErr = pcall(function()
@@ -326,6 +332,7 @@ local function byPath(root, path)
 end
 
 local function refPartOf(inst)
+	if inst:GetAttribute("GunId") and inst:IsA("Model") and inst.PrimaryPart then return inst.PrimaryPart, -1 end
 	if inst:IsA("BasePart") then return inst, 0 end
 	local storage = inst:FindFirstChild("StoredTools")
 	local frame = inst:GetAttribute("BuildType") == "door" and inst:FindFirstChild("Doorframe")
@@ -475,6 +482,8 @@ local function collectWorldData(player)
 			stationDisabled = disabled,
 			burntCrops = m:GetAttribute("BurntCrops"),
 			searched = m:GetAttribute("SearchedFurniture"),
+			den = m:GetAttribute("DenName"), denSeed = m:GetAttribute("DenSeed"),
+			denDay = m:GetAttribute("DenDay"), denPlayers = m:GetAttribute("DenPlayers"), denKey = m:GetAttribute("DenKey"),
 			cf = serializeCFrame(m:GetPivot()),
 			cleared = m:GetAttribute("Cleared") == true,
 			guards = m:GetAttribute("BastionGuards"),
@@ -483,6 +492,7 @@ local function collectWorldData(player)
 			prisonersFreed = m:GetAttribute("PrisonersFreed") == true or nil,
 			lightkeep = m:GetAttribute("LightkeepStage"), workerSite = m:GetAttribute("WorkerSite"),
 			keep = m:GetAttribute("KeepAlive") == true or nil,
+			business = _G.BusinessExport and _G.BusinessExport(m) or nil,
 			-- высота центра суши: пивот модели после клона может встать иначе, а суша
 			-- обязана лечь на ту же высоту к воде
 			ly = typeof(m:GetAttribute("LandCenter")) == "Vector3" and m:GetAttribute("LandCenter").Y or nil,
@@ -515,6 +525,7 @@ local function collectWorldData(player)
 		raftPos = { rp.X, rp.Y, rp.Z },
 		islands = islands, houses = houses, rigs = rigs, farms = farms,
 		villagers = tonumber(player:GetAttribute("Villagers")),
+		lastDen = _G.LastDen,
 		seed = typeof(_G.GetWorldSeed) == "function" and _G.GetWorldSeed() or nil,
 	}
 end
@@ -556,6 +567,7 @@ local function restoreWorldData(player, world, flags)
 		if not (raft and raft.PrimaryPart and typeof(_G.SpawnIsland) == "function") then
 			error("[RaftSave/мир] спавнер островов не поднялся — мир не восстановлен")
 		end
+		_G.LastDen = world.lastDen
 		if type(world.seed) == "table" and typeof(_G.SetWorldSeed) == "function" then
 			pcall(_G.SetWorldSeed, world.seed.seed, world.seed.step)
 		end
@@ -569,7 +581,8 @@ local function restoreWorldData(player, world, flags)
 				name = rec.name, cframe = cf, cleared = rec.cleared == true, keepAlive = rec.keep == true,
 				stationDisabled = rec.stationDisabled or flags.PlanStationDone,
 				burntCrops = rec.burntCrops, burns = flags.PlanOutpostBurns,
-				attrs = { SearchedFurniture = rec.searched, MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
+				attrs = { DenName = rec.den, DenSeed = rec.denSeed, DenDay = rec.denDay, DenPlayers = rec.denPlayers, DenKey = rec.denKey,
+					SearchedFurniture = rec.searched, MapSeen = rec.seen == true or nil, PrisonersFreed = rec.prisonersFreed or nil,
 					BastionGuards = rec.guards, BastionNext = rec.recruitIn, LightkeepStage = rec.lightkeep, WorkerSite = rec.workerSite },
 			})
 			if ok and island then
@@ -590,6 +603,9 @@ local function restoreWorldData(player, world, flags)
 				if typeof(c) ~= "Vector3" then c = island:GetPivot().Position end
 				print(("[RaftSave/мир] остров %s: центр %.0f %.0f %.0f, до плота %.0f, зачищен=%s, keep=%s"):format(
 					tostring(rec.name), c.X, c.Y, c.Z, (c - rp).Magnitude, tostring(rec.cleared == true), tostring(rec.keep == true)))
+				if rec.business then
+					assert(_G.BusinessRestore and _G.BusinessRestore(island, rec.business), "Не удалось восстановить промысел "..rec.name)
+				end
 				if rec.cleared and typeof(_G.OnIslandCleared) == "function" then
 					restoreInBackground(player, function()
 						task.wait(2)
@@ -597,6 +613,7 @@ local function restoreWorldData(player, world, flags)
 					end, session)
 				end
 			else
+				if rec.business then error("Не удалось поднять остров с промыслом "..tostring(rec.name).." — "..tostring(why)) end
 				warn(("[RaftSave/мир] остров %s не поднят: %s"):format(tostring(rec.name), tostring(why)))
 			end
 		end
@@ -1227,6 +1244,9 @@ local function saveSnapshot(player, forcedSlot, session)
 		guestsCanDemolish = workspace:GetAttribute("GuestsCanDemolish"),
 		world = collectWorldData(player),
 		extra = collectExtras(player, false),
+		OwnedBoats = _G.OwnedBoats or {},
+		BoatWatch = _G.BoatWatch or {},
+		Defense = _G.DefenseSave,
 		savedAt = os.time(),
 	}
 
@@ -1262,6 +1282,13 @@ local function writeSnapshot(job)
 	local ok = retry(function()
 		Guard.write(raftStore, session.versions, job.key, job.data)
 	end)
+	if ok and job.data.starterPurchase and session.onStarterSaved then
+		local done, err = pcall(session.onStarterSaved)
+		if done then session.onStarterSaved = nil else warn("[Набор] Подтверждение", err) end
+	end
+	if ok and job.data.shop and _G.HourShopSaved then
+		_G.HourShopSaved(player, job.data.shop.delivered)
+	end
 	if ok and job.data.raft then
 		ok = retry(function()
 			raftStore:UpdateAsync(RaftShared.indexKey(player.UserId), function(old)
@@ -1316,6 +1343,8 @@ local function savePlayerData(player, forcedSlot, final, manual)
 		if not ok then warn("[RaftSave] Ошибка сбора: " .. tostring(job)) end
 		if not ok or not job then return false end
 		job.player, job.session, job.final = p, session, final
+		job.data.starterPurchase = session.starterPurchase
+		if session.shop then job.data.shop = Guard.copy(session.shop) end
 		table.insert(jobs, job)
 	end
 
@@ -1344,6 +1373,17 @@ local function savePlayerData(player, forcedSlot, final, manual)
 	end
 	pendingSaves -= 1
 	return success, true
+end
+
+-- Выдача только в уже загруженный слот. Сразу ставим снимок в общую очередь.
+_G.StarterPackRun = function(player)
+	local s = sessions[player]
+	if not raftStore or _G.__RaftSaveDisabled or not s or s.failed or s.final
+		or not player:GetAttribute("RaftSaveApplied") then return end
+	local slot = s.loadedSlot or autosaveSlot(player, RaftShared.AUTO_SLOT)
+	local key = playerIsRaftOwner[player] and RaftShared.slotKey(player.UserId, slot)
+		or guestKey(player.UserId, playerSaveOwner[player], slot)
+	return s, key, function() return savePlayerData(player, slot) end
 end
 
 local function readSnapshot(player, session, key, guest, userId)
@@ -1901,6 +1941,40 @@ local function rebuildRaft(player, saveData)
 				if moveFixed(rec) then placedN += 1 else missing[#missing + 1] = tostring(rec.name) .. "(карта)" end
 				continue
 			end
+			-- Старые пушки сохраняли позу произвольной детали. Исправляем её через старый шаблон.
+			if (rec.attrs and rec.attrs.GunId) or rec.name == "Cannon" or rec.name == "MagmaCannon"
+				or rec.name == "Big_Magma_Cannon" or tostring(rec.name):match("^Pulemet_lvl_[12]$")
+				or tostring(rec.name):match("^Deffender_placed%d+$") or rec.name == "Deffender" then
+				local guns = require(rs:WaitForChild("GunDefs"))
+				local d, level = guns.saved(rec.name, rec.attrs)
+				if d then
+					local mount = require(rs:WaitForChild("GunMount"))
+					local world = rest:ToWorldSpace(deserializeCFrame(rec.cf))
+					if not (rec.attrs and rec.attrs.GunId) then
+						level = require(rs.WeaponUpgradeConfig).starsOf(player, d.model)
+						local old = templateFor(rec.name, rec.attrs) or AssetFind.findPrefix(d.model)
+						if old and old:IsA("Model") then
+							local tmp = old:Clone()
+							if not rec.ri or not moveByRef(tmp, rec.ri, world, rec.rp) then tmp:PivotTo(world) end
+							local bb = tmp:GetBoundingBox()
+							local _, yaw = bb:ToEulerAnglesYXZ()
+							local cells, flat = mount.cells(raft)
+							local snap = mount.snap(cells,flat,bb.Position,0)
+							world = snap or CFrame.new(bb.Position-Vector3.yAxis*tmp:GetExtentsSize().Y/2)*CFrame.Angles(0,yaw,0)
+							tmp:Destroy()
+						else
+							local cells, flat = mount.cells(raft)
+							world = mount.snap(cells, flat, world.Position, 0) or CFrame.new(world.Position)*flat.Rotation
+						end
+					end
+					local gun = mount.make(d, level)
+					gun.Name = rec.name
+					if rec.attrs and type(rec.attrs.DefenseUID)=="string" then gun:SetAttribute("DefenseUID", rec.attrs.DefenseUID) end
+					mount.attach(gun, raft, world)
+					placedN += 1
+					continue
+				end
+			end
 			local template = type(rec.name) == "string" and templateFor(rec.name, rec.attrs) or nil
 			if not template then
 				if rec.storedTools or rec.name == "SmallContainer" or rec.name == "PlasticContainer" then return false end
@@ -2312,12 +2386,13 @@ local function restoreTools(player, saveData, storage)
 	-- игрока без якорей и сварки — тот самый «пулемёт развалился на старте».
 	-- Пересоздаём пустой размещаемый тул с иконкой (как CanonSystem при подборе).
 	local placeableWeaponIcons = {
-		["Cannon"]           = "rbxassetid://118236242385241",
-		["Deffender"]        = "rbxassetid://86928740553428",
-		["MagmaCannon"]      = "rbxassetid://97658619335375",
-		["Big_Magma_Cannon"] = "rbxassetid://90669361199026",
-		["Pulemet_lvl_1"]    = "rbxassetid://106277044945645",
-		["Pulemet_lvl_2"]    = "rbxassetid://79105833790080",
+		Ballista = "", Mortar = "", IceCannon = "", FireworkBattery = "", StormBeacon = "",
+		["Cannon"]           = "rbxassetid://82170829164218",
+		["Deffender"]        = "rbxassetid://77234231788978",
+		["MagmaCannon"]      = "rbxassetid://93257131768588",
+		["Big_Magma_Cannon"] = "rbxassetid://102632607913287",
+		["Pulemet_lvl_1"]    = "rbxassetid://107790728666996",
+		["Pulemet_lvl_2"]    = "rbxassetid://130045149146928",
 	}
 	local function makePlaceholderTool(toolName, icon)
 		local tool = Instance.new("Tool")
@@ -2334,7 +2409,12 @@ local function restoreTools(player, saveData, storage)
 	end
 
 	for _, toolName in saveData.tools do
-		if placeableWeaponIcons[toolName] then
+		if toolName == "ППШ" then
+			-- У ArmTool нет шаблона в ReplicatedStorage. ArmId и патроны вернёт applyToolState.
+			local tool = Instance.new("Tool")
+			tool.Name, tool.RequiresHandle, tool.CanBeDropped = toolName, false, false
+			tool.Parent = backpack
+		elseif placeableWeaponIcons[toolName] then
 			local tool = makePlaceholderTool(toolName, placeableWeaponIcons[toolName])
 			tool.Parent = backpack
 			print("[RaftSave] Restored placeable weapon tool: " .. toolName)
@@ -2452,6 +2532,10 @@ local function restoreShared(worldOwner, session, saveData)
 	if saveData and not raftRebuiltFromSave then
 		raftRebuiltFromSave = true
 		worldSession = session
+		-- Общий флот восстанавливается один раз, даже если первым зашёл гость.
+		_G.OwnedBoats = type(saveData.OwnedBoats) == "table" and saveData.OwnedBoats or {}
+		_G.DefenseSave = type(saveData.Defense) == "table" and saveData.Defense or nil
+		_G.BoatWatch = type(saveData.BoatWatch) == "table" and saveData.BoatWatch or {}
 		HammerTabs.restore(workspace, saveData)
 		if type(saveData.guestsCanDemolish) == "boolean" then
 			workspace:SetAttribute("GuestsCanDemolish", saveData.guestsCanDemolish)
@@ -2543,6 +2627,8 @@ local function restoreItems(player, session, data, isOwner)
 		if not player:WaitForChild("Backpack", 10) then session.failed = true return end
 	end
 	if sessions[player] ~= session or not player.Parent then return end
+	if type(data.shop) == "table" then session.shop = Guard.copy(data.shop) end
+	session.starterPurchase = data.starterPurchase
 	if not restoreInventory(player, data) then session.failed = true end
 	if sessions[player] ~= session or not player.Parent then return end
 	if not restoreTools(player, data) then session.failed = true end

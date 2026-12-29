@@ -96,6 +96,73 @@ local timeLbl = new("TextButton", {
 	Size = UDim2.fromScale(1, 1), Text = "06:00",
 }, timeRow)
 
+do
+	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+	local top, thin = hud.topLayout, hud.phoneLayout
+	if top then
+		gui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		root.AutomaticSize = Enum.AutomaticSize.None
+		root.AnchorPoint = Vector2.zero
+		timeRow.AnchorPoint = Vector2.zero
+		-- Телефон: одна строка «солнце, день, часы» ровно по центру экрана. Ширина —
+		-- по тексту, поэтому содержимое всегда посередине капсулы.
+		local sunMark, moonMark
+		if thin then
+			local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+			root.AnchorPoint = Vector2.new(0.5, 0)
+			root.AutomaticSize = Enum.AutomaticSize.X
+			root.BackgroundColor3, root.BackgroundTransparency = Glyph.DISC, Glyph.BAR_ALPHA
+			new("UIPadding", { PaddingLeft = UDim.new(0, 7), PaddingRight = UDim.new(0, 7) }, root)
+			timeRow.LayoutOrder, timeRow.AutomaticSize = 3, Enum.AutomaticSize.X
+			timeLbl.AutomaticSize = Enum.AutomaticSize.X
+			timeRow.Parent = root
+			textLbl.TextSize, timeLbl.TextSize = 12, 12
+			local size = 13
+			sunLbl.Text, moonLbl.Text = "", ""
+			sunMark = Glyph.draw(sunLbl, "sun", size, Color3.fromRGB(255, 209, 102))
+			moonMark = Glyph.draw(moonLbl, "moon", size, Color3.fromRGB(190, 214, 255))
+			textLbl.Font, timeLbl.Font = Enum.Font.GothamBold, Enum.Font.GothamMedium
+			timeLbl.TextColor3 = Color3.fromRGB(200, 206, 216)
+			-- смена дня и ночи возвращает обводку, поэтому красим её под капсулу
+			textLbl.TextStrokeColor3, timeLbl.TextStrokeColor3 = Glyph.DISC, Glyph.DISC
+			local function marks()
+				local dark = Lighting.ClockTime < 6 or Lighting.ClockTime >= 18
+				sunMark.Visible, moonMark.Visible = not dark, dark
+			end
+			Lighting:GetPropertyChangedSignal("ClockTime"):Connect(marks)
+			marks()
+		end
+		if not thin then
+			textLbl.AutomaticSize = Enum.AutomaticSize.None
+			textLbl.TextScaled = true
+			new("UITextSizeConstraint", { MaxTextSize = 32 }, textLbl)
+		end
+		local function place()
+			if thin then
+				local day = thin.phone(gui.AbsoluteSize.X, gui.AbsoluteSize.Y).day
+				local h = day.h
+				iconSlot.Size = UDim2.fromOffset(13, 13)
+				root:FindFirstChildOfClass("UIListLayout").Padding = UDim.new(0, 5)
+				root.Position, root.Size = UDim2.new(0.5, 0, 0, day.y), UDim2.fromOffset(0, h)
+				textLbl.Size, timeLbl.Size = UDim2.fromOffset(0, h), UDim2.fromOffset(0, h)
+				-- место строки ведёт список; Position читает ползунок времени админа
+				timeRow.Position, timeRow.Size = UDim2.fromOffset(0, day.y), UDim2.fromOffset(0, h)
+				return
+			end
+			local layout = top.content(gui.AbsoluteSize.X)
+			local d, t = layout.day, layout.time
+			root.Position = UDim2.fromOffset(d.x, d.y)
+			root.Size = UDim2.fromOffset(d.w, d.h)
+			textLbl.Size = UDim2.fromOffset(d.w - 50, 40)
+			timeRow.Position = UDim2.fromOffset(t.x, t.y)
+			timeRow.Size = UDim2.fromOffset(t.w, t.h)
+			timeLbl.TextSize = if t.w < 120 then 21 else 26
+		end
+		gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(place)
+		place()
+	end
+end
+
 task.spawn(function()
 	local slider = require(script.Parent:WaitForChild("OceanTimeSlider"))
 	local remote = ReplicatedStorage:WaitForChild("OceanTimeControl")

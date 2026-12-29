@@ -1805,6 +1805,21 @@ task.spawn(function()
 	end
 end)
 
+-- ТЕЛЕФОН: место панели слотов. Видны все восемь, рюкзак стоит слева от них.
+local function placeHotbar(bar)
+	-- на турели слоты уехали за край: место не трогаем, вернутся сами
+	if player:GetAttribute("OnTurret") then return end
+	local view = hotbarGui.AbsoluteSize
+	local layout = require(ReplicatedStorage:WaitForChild("HudTopLayout"))
+	local b = layout.phone(view.X, view.Y).slots
+	local r = layout.hotbar(view.X, b.scale, player:GetAttribute("HasBackpack") == true)
+	bar.Position = UDim2.new(.5, r.shift, 1, -b.bottom)
+end
+player:GetAttributeChangedSignal("HasBackpack"):Connect(function()
+	local bar = hotbarGui and hotbarGui:FindFirstChild("Hotbar")
+	if bar and require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then placeHotbar(bar) end
+end)
+
 function renderAllSlots()
 	local char = player.Character
 
@@ -1967,7 +1982,7 @@ local function findSlotUnderMouse(mousePos)
 		if bar then
 			for i = 1, HOTBAR_SLOTS do
 				local slot = bar:FindFirstChild("HotbarSlot_" .. i)
-				if slot then
+				if slot and slot.Visible then
 					local p = slot.AbsolutePosition
 					local s = slot.AbsoluteSize
 					if mx >= p.X and mx <= p.X + s.X and my >= p.Y and my <= p.Y + s.Y then
@@ -2688,7 +2703,9 @@ local function buildHotbar()
 	hotbarGui.IgnoreGuiInset = true -- единая система координат с инвентарём
 	hotbarGui.DisplayOrder = 5
 	hotbarGui.Parent = playerGui
-	attachResponsiveScale(hotbarGui)
+	local hud = require(ReplicatedStorage:WaitForChild("HudScale"))
+	local top = hud.phoneLayout
+	if not top then attachResponsiveScale(hotbarGui) end
 	--[[ ⚠️ ХОТБАР ПОГАСИЛИ (молоток: стройка гасит весь HUD) — КАДРЫ-МОДЕЛИ НА ПОЛКУ.
 	     Выключенный ViewportFrame не рисуется, а после включения строит модель
 	     заново: иконки фермы и дома фермера первые секунды стояли пустыми. Пока
@@ -2718,14 +2735,30 @@ local function buildHotbar()
 	edge.Color,edge.Thickness = Color3.fromHex("123764"),3
 	bar.Parent = hotbarGui
 	local fit = Instance.new("UIScale",bar)
+	if top then
+		hotbarGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+	end
 	local function layout()
 		local view = hotbarGui.AbsoluteSize
-		local scale = math.min(view.X/850,view.Y/710,1)
+		if top then
+			local b = top.phone(view.X, view.Y).slots
+			fit.Scale = b.scale
+			bar:SetAttribute("StatusHeight", b.status)
+			placeHotbar(bar)
+			return
+		end
+		local scale = if hud.topLayout then hud.topLayout.deskHotbar(view.X, view.Y) else math.min(view.X/850,view.Y/710,1)
 		fit.Scale = math.max(.1,scale)
 		bar.Position = UDim2.new(.5,0,1,-math.round(HOTBAR_BOTTOM*scale))
 	end
 	hotbarGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 	layout()
+	if hud.topLayout then
+		-- кнопка рюкзака едет вместе со слотами (см. Hud.placeBag ниже)
+		local function follow() if hud.placeBag then hud.placeBag(bar) end end
+		for _, key in ipairs({ "AbsolutePosition", "AbsoluteSize" }) do bar:GetPropertyChangedSignal(key):Connect(follow) end
+		hotbarGui:GetPropertyChangedSignal("Enabled"):Connect(follow)
+	end
 
 	for i = 1, HOTBAR_SLOTS do
 		-- мягкое свечение за выбранным слотом (включает renderAllSlots)
@@ -3727,9 +3760,33 @@ do
 	-- множитель колонки, когда она не влезает по высоте экрана
 	local holderScale = Instance.new("UIScale")
 	holderScale.Parent = bpHolder
-	Hud.dock(bpHolder, { scale = holderScale, base = Hud.iconFactor,
-		-- для сетки на телефоне: иконка 76 прижата к верху холдера 92×102
-		icon = function() return 76 end, iconOff = function() return Vector2.new(46, -13) end })
+	if Hud.topLayout then
+		-- Вкладка вплотную к панели слотов слева, того же цвета (образец
+		-- владельца), на ней белый рюкзак без подписи.
+		local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+		backpackBtnGui.ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets
+		bpLabel.Visible = false
+		bpHolder.AnchorPoint, bpHolder.Size = Vector2.zero, UDim2.fromOffset(76, 76)
+		bpHolder.BackgroundColor3, bpHolder.BackgroundTransparency = Color3.fromHex("205491"), .12
+		Instance.new("UICorner", bpHolder).CornerRadius = UDim.new(0, 14)
+		local rim = Instance.new("UIStroke", bpHolder)
+		rim.Color, rim.Thickness = Color3.fromHex("123764"), 3
+		Glyph.dress("BackpackButton", bpHolder, true)
+		Hud.placeBag = function(bar)
+			local k = bar.AbsoluteSize.Y / (HOTBAR_SLOT_SIZE + SLOT_PAD * 2)
+			local side = math.max(44, HOTBAR_SLOT_SIZE * k)
+			local at = bar.AbsolutePosition - backpackBtnGui.AbsolutePosition
+			holderScale.Scale = side / 76
+			bpHolder.Position = UDim2.fromOffset(math.round(at.X - side), math.round(at.Y + (bar.AbsoluteSize.Y - side) / 2))
+			bpHolder.Visible = hotbarGui ~= nil and hotbarGui.Enabled
+		end
+		local bar = hotbarGui and hotbarGui:FindFirstChild("Hotbar")
+		if bar then Hud.placeBag(bar) end
+	else
+		Hud.dock(bpHolder, { scale = holderScale, base = Hud.iconFactor,
+			-- для сетки на телефоне: иконка 76 прижата к верху холдера 92×102
+			icon = function() return 76 end, iconOff = function() return Vector2.new(46, -13) end })
+	end
 end
 
 player:GetAttributeChangedSignal("HasBackpack"):Connect(function()
@@ -3739,12 +3796,13 @@ end)
 -- Жители — такая же цена, как материалы, только приходят атрибутом: без этой
 -- подписки список крафта не перекрашивался бы, пока меню открыто.
 player:GetAttributeChangedSignal("Villagers"):Connect(updateCraftPanel)
-player:GetAttributeChangedSignal("DecorPack_Default"):Connect(function()
+player.AttributeChanged:Connect(function(key)
+	if key ~= "DecorPack_Default" and key:sub(1,7) ~= "Recipe_" then return end
 	if panels then panels:setRecipes(recipes) end
 end)
 
 --[[ ═══ ПУЛЕМЁТ / ПУШКА: ХОТБАР УЕЗЖАЕТ ВНИЗ (ROBLOX-10) ═══
-     TurretClient и CannonControl ставят игроку атрибут OnTurret. Пока он стоит:
+     CannonMountView и CannonControl ставят игроку атрибут OnTurret. Пока он стоит:
      предмет из рук убирается, взять новый нельзя (ни цифрой, ни тапом — см.
      equipToolInstance / equipToolByName), а панель быстрого выбора плавно уезжает
      за низ экрана. Сошли с турели — панель возвращается на своё место.

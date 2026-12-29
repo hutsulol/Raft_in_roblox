@@ -133,6 +133,33 @@ local function currentDay()
 	return (dc and tonumber(dc.Value)) or 1
 end
 
+-- ── рядом неизученный остров ──
+-- Сервер отмечает остров изученным (MapSeen), когда карту открыли рядом с ним.
+-- До этого зовём: открой карту. Открыли — больше этим островом не беспокоим.
+if Hud.topLayout then
+	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
+	local NEAR = 420   -- как DISCOVER_DIST в MapSystem
+	local shown = setmetatable({}, { __mode = "k" })
+	task.spawn(function()
+		while true do
+			local me = Players.LocalPlayer.Character
+			local fresh = false
+			if me then
+				local at = me:GetPivot().Position
+				local open = Players.LocalPlayer:GetAttribute("MapOpen") == true
+				for _, model in ipairs(workspace:GetChildren()) do
+					if model:IsA("Model") and model:GetAttribute("MapName") and not model:GetAttribute("MapSeen")
+						and not shown[model] and (model:GetPivot().Position - at).Magnitude <= NEAR then
+						if open then shown[model] = true else fresh = true end
+					end
+				end
+			end
+			Glyph.setAlert("MapButtonGui", fresh and unlocked and currentDay() >= OPEN_FROM_DAY)
+			task.wait(1)
+		end
+	end)
+end
+
 local function refresh()
 	unlocked = currentDay() >= OPEN_FROM_DAY and (not Early.ENABLED or workspace:GetAttribute(Early.MAP_ATTR) == true)
 	button.Image = unlocked and ICON_OPEN or ICON_LOCKED

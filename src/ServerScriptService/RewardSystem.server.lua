@@ -10,14 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UpgradeConfig = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 
 -- name → hotbar icon for the granted tool
-local PLACEABLES = {
-	Cannon           = "rbxassetid://118236242385241",
-	Deffender        = "rbxassetid://86928740553428",
-	MagmaCannon      = "rbxassetid://97658619335375",
-	Big_Magma_Cannon = "rbxassetid://90669361199026",
-	Pulemet_lvl_1    = "rbxassetid://106277044945645", -- пулемёт (TurretSystem рерижит его после установки)
-	Pulemet_lvl_2    = "rbxassetid://79105833790080",  -- эпический пулемёт
-}
+local PLACEABLES = UpgradeConfig.Guns.icons
 
 local claimEvent = ReplicatedStorage:FindFirstChild("RewardClaim")
 if not claimEvent then
@@ -48,6 +41,11 @@ end
      ложится в очередь игрока; claim выдаёт только то, что в очереди, и вычёркивает.
      «Выбросить» на клиенте сервер не слышит — выигрыш остаётся в очереди до
      выхода игрока; забрать его второй раз всё равно нельзя. ]]
+_G.MakeRewardWeapon = function(name)
+	if UpgradeConfig.Guns.defense.supply[name] then return end
+	if PLACEABLES[name] then return makePlaceableTool(name, PLACEABLES[name]) end
+end
+
 local RewardRollPool = require(ReplicatedStorage:WaitForChild("RewardRollPool"))
 local rng = Random.new()
 local pending = {}   -- [player] = { "Cannon", ... } — выигрыши, ещё не забранные
@@ -56,6 +54,15 @@ _G.RollRewardCrate = function(plr, night)
 	if not plr:GetAttribute("RaftSaveApplied") then return end
 	local winner = RewardRollPool.pick(RewardRollPool.build(plr, night), rng)
 	if not winner then return nil end
+	if UpgradeConfig.Guns.defense.enabled then
+		-- Несколько кораблей одной волны и выход посреди анимации не дублируют награду.
+		local save=_G.DefenseSave
+		local n=tonumber(night) or 1
+		if not save or (save.lastRoll or 0)>=n or not _G.DefenseReward then return end
+		if not _G.DefenseReward(winner.name,plr) then return end
+		save.lastRoll=n
+		return winner.name
+	end
 	pending[plr] = pending[plr] or {}
 	table.insert(pending[plr], winner.name)
 	print(("[Reward] %s: ящик ночи %s → %s"):format(plr.Name, tostring(night), winner.name))
@@ -67,6 +74,7 @@ Players.PlayerRemoving:Connect(function(plr) pending[plr] = nil end)
 claimEvent.OnServerEvent:Connect(function(plr, itemName)
 	if not plr:GetAttribute("RaftSaveApplied") then return end
 	if type(itemName) ~= "string" then return end
+	if UpgradeConfig.Guns.defense.enabled then return end
 	local icon = PLACEABLES[itemName]
 	if not icon then return end -- only the known buildings can be claimed
 	local list = pending[plr]

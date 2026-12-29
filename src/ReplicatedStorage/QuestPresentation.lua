@@ -36,6 +36,8 @@ local WIDTH = 248
 -- лишний пиксель здесь отнимается у неё (HudScale.dockBand).
 local OPEN = { w = WIDTH, h = 80, icon = 38, iconPos = 7, bar = { 53, 38, 100, 8 }, count = { 157, 32, 40, 20, 13 } }
 local PILL = { w = 128, h = 50, icon = 36, iconPos = 7, bar = { 52, 31, 64, 8 }, count = { 52, 9, 64, 20, 15 } }
+-- Телефон: одна строка «что сделать · 2/5», полоска идёт по нижнему краю.
+local STRIP = { w = 228, h = 34, icon = 24, iconPos = 4, bar = { 0, 30, 228, 4 }, count = { 172, 5, 48, 23, 15 } }
 local HOLD = 6
 -- Первое задание не прячем: новичок ещё не знает, что пилюля раскрывается.
 local ALWAYS_OPEN = { onboarding_logs = true }
@@ -181,6 +183,12 @@ function Presentation.new(player)
 	gradient(card, C.top, C.bottom)
 	self.card = card
 	self.scale = make("UIScale", {}, card)
+	self.strip = require(script.Parent:WaitForChild("HudScale")).phoneLayout ~= nil
+	if self.strip then
+		-- Строка тонкая, а палец — нет: ловим касание с запасом сверху и снизу.
+		self.tap = make("TextButton", { Name = "Tap", Text = "", BackgroundTransparency = 1, AutoButtonColor = false,
+			Position = UDim2.fromOffset(0, -11), Size = UDim2.fromOffset(STRIP.w, 56), ZIndex = 0 }, self.root)
+	end
 
 	self.icon = make("Frame", { Name = "Icon", BackgroundColor3 = C.dark, BorderSizePixel = 0, ZIndex = 2 }, card)
 	corner(self.icon, 11)
@@ -250,7 +258,8 @@ function Presentation:SetOpen(open, instant)
 	self.serial += 1
 	local changed = self.open ~= open
 	self.open = open
-	local v = open and OPEN or PILL
+	local strip = self.strip and not open
+	local v = open and OPEN or strip and STRIP or PILL
 	-- Место под трекером (колонка кнопок, карточка острова) считают по root.
 	self.root.Size = UDim2.fromOffset(self.root.Size.X.Offset, v.h)
 	local s = instant and 0 or 0.22

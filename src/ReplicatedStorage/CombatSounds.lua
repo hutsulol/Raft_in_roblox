@@ -15,6 +15,7 @@ local CombatSounds = {}
 
 -- category → id / volume / pitch / maxDist / length (cleanup) / throttle (min s between plays)
 local SOUNDS = {
+	intercept = { id="rbxassetid://9114444008", volume=.32, pitch=1.83, maxDist=235, length=.55, throttle=.08 },
 	cannon   = { id = "rbxassetid://3802269741", volume = 0.45, pitch = 1.05, maxDist = 220, length = 3, throttle = 0.06 }, -- player cannon
 	magma    = { id = "rbxassetid://9114444008", volume = 0.55, pitch = 1.00, maxDist = 240, length = 3, throttle = 0.06 }, -- fire cannon / fire ship (fiery torch whoosh)
 	shipFire = { id = "rbxassetid://3802269741", volume = 0.40, pitch = 0.80, maxDist = 320, length = 3, throttle = 0.10 }, -- enemy ship cannon (deeper)
@@ -29,11 +30,6 @@ local SOUNDS = {
 	frostBreath = { id = "rbxassetid://9125574563", volume = 0.55, pitch = 1.00, maxDist = 260, length = 2.6, throttle = 0.30 }, -- морозный выдох из пасти (холодный ветер/вьюга)
 	iceShatter  = { id = "rbxasset://sounds/snap.mp3",         volume = 0.50, pitch = 1.0, maxDist = 240, length = 2.0, throttle = 0.05 }, -- сухой ледяной треск
 	iceBoom     = { id = "rbxasset://sounds/impact_water.mp3", volume = 0.05, pitch = 0.6, maxDist = 280, length = 3.0, throttle = 0.08 }, -- едва слышный водяной бум под треском
-	-- ПУЛЕМЁТ: стреляет ДЕРЕВЯШКАМИ → не пороховой хлопок, а сухой деревянный «тук»
-	-- (встроенный треск на пониженном питче). Тихо + pitchVar: очередь 8 выстр/с не должна
-	-- превращаться в кашу, а разброс питча убирает «механическую» одинаковость.
-	woodShot    = { id = "rbxasset://sounds/snap.mp3", volume = 0.32, pitch = 0.72, pitchVar = 0.12,
-	                maxDist = 230, length = 1.0, throttle = 0.05 },
 	-- ПУЛЕМЁТ II (эпический): настоящий ствол, не деревяшка → берём пушечный сэмпл на
 	-- ВЫСОКОМ питче (получается сухой резкий «крак» вместо баса), тихо и коротко —
 	-- на темпе 8 выстр/с выстрелы накладываются и складываются в очередь.

@@ -114,6 +114,25 @@ local helpBtn = new("TextButton", {
 }, helpWrap)
 new("UICorner", { CornerRadius = UDim.new(0, 8) }, helpBtn)
 new("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 2 }, helpBtn)
+-- Сохраняем рисунок и пульсацию. Прозрачная область остаётся
+-- не меньше 44 пикселей даже при минимальном масштабе карточки.
+local helpTarget = helpBtn
+if require(ReplicatedStorage:WaitForChild("HudConfig")).HudTop then
+	helpTarget = new("TextButton", {
+		AnchorPoint = Vector2.new(.5, 0), Position = UDim2.fromOffset(13, -5),
+		Size = UDim2.fromOffset(74, 74), BackgroundTransparency = 1, Text = "", ZIndex = 3,
+	}, helpWrap)
+	local scale = container:FindFirstChildOfClass("UIScale")
+	if scale then
+		local function fitTarget()
+			local side = math.ceil(45 / math.max(.6, scale.Scale))
+			helpTarget.Size = UDim2.fromOffset(side, side)
+		end
+		scale:GetPropertyChangedSignal("Scale"):Connect(fitTarget)
+		fitTarget()
+	end
+	helpBtn.Selectable = false
+end
 local helpScale = new("UIScale", { Scale = 1 }, helpBtn)
 local helpBreath = TweenService:Create(helpScale,
 	TweenInfo.new(1.1, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.12 })
@@ -316,7 +335,7 @@ local function applyHint()
 	end
 end
 
-helpBtn.MouseButton1Click:Connect(function()
+helpTarget.MouseButton1Click:Connect(function()
 	if not (current and current.expired and not current.done) then return end
 	hintOn = not hintOn
 	setHelp(hintOn)
