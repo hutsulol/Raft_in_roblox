@@ -2387,12 +2387,12 @@ local function restoreTools(player, saveData, storage)
 	-- Пересоздаём пустой размещаемый тул с иконкой (как CanonSystem при подборе).
 	local placeableWeaponIcons = {
 		Ballista = "", Mortar = "", IceCannon = "", FireworkBattery = "", StormBeacon = "",
-		["Cannon"]           = "rbxassetid://118236242385241",
-		["Deffender"]        = "rbxassetid://86928740553428",
-		["MagmaCannon"]      = "rbxassetid://97658619335375",
-		["Big_Magma_Cannon"] = "rbxassetid://90669361199026",
-		["Pulemet_lvl_1"]    = "rbxassetid://106277044945645",
-		["Pulemet_lvl_2"]    = "rbxassetid://79105833790080",
+		["Cannon"]           = "rbxassetid://82170829164218",
+		["Deffender"]        = "rbxassetid://77234231788978",
+		["MagmaCannon"]      = "rbxassetid://93257131768588",
+		["Big_Magma_Cannon"] = "rbxassetid://102632607913287",
+		["Pulemet_lvl_1"]    = "rbxassetid://107790728666996",
+		["Pulemet_lvl_2"]    = "rbxassetid://130045149146928",
 	}
 	local function makePlaceholderTool(toolName, icon)
 		local tool = Instance.new("Tool")

@@ -4,7 +4,7 @@ local Guns = require(RS:WaitForChild("GunDefs"))
 local Acts = require(RS:WaitForChild("GunnerActs"))
 local Mount = {}
 local function drop(d)
-	return (Guns.defense.enabled or Guns.defense.range) and not Guns.defense.pedestal(d.model) and -.325 or 0
+	return (Guns.defense.enabled or Guns.defense.range or Guns.defense.low) and not Guns.defense.pedestal(d.model) and -.325 or 0
 end
 -- без подставки пушка ниже, и стрелок стоит прямо на настиле
 Mount.drop=drop

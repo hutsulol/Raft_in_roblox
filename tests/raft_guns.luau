@@ -57,9 +57,11 @@ for _,id in Guns.order do
 	assert(Guns.inRange(V.zero,V.xAxis*d.range,d.range))
 	local root=CF.new(10,4,0)*CF.Angles(0,1.2,0)
 	local muzzle,dir,pose=Mount.pose(root,d,0,pitch)
-	near((root:PointToObjectSpace(muzzle)-V.new(table.unpack(d.muzzle))).Magnitude,0)
+	local low=V.new(0,Mount.drop(d),0)
+	near(low.Y,if d.seat then 0 else -.325)
+	near((root:PointToObjectSpace(muzzle)-V.new(table.unpack(d.muzzle))-low).Magnitude,0)
 	near(dir.Y,math.sin(math.rad(pitch)))
-	near((pose.Position-V.new(table.unpack(d.axis))).Magnitude,0)
+	near((pose.Position-V.new(table.unpack(d.axis))-low).Magnitude,0)
 	local data={name=id,attrs={GunId=id,GunLevel=3},cf={root:GetComponents()}}
 	local rec=serde.decode("json",serde.encode("json",data))
 	local loaded,level=Guns.saved(rec.name,rec.attrs)

@@ -1,6 +1,7 @@
 -- Оба переключателя читаются при запуске сервера. Старые корпуса остаются в проекте.
 local D = {
 	enabled = false,
+	low = true, -- обычные пушки стоят прямо на настиле, подставка только у пулемётов
 	RAFT_AMMO = false,
 	paid = {"Bofors","Rockets","Phalanx","Battleship"},
 	products = {Bofors=0,Rockets=0,Phalanx=0,Battleship=0},

@@ -15,15 +15,15 @@ local function gun(id, title, icon, stars, price, damage, reload, speed, gravity
 	table.insert(Guns.order, id)
 end
 
-gun("Cannon", "Бульдог", "118236242385241", .5, 120, 100, 2.5, 165, 72, 300, .12,
+gun("Cannon", "Бульдог", "82170829164218", .5, 120, 100, 2.5, 165, 72, 300, .12,
 	"ball", 0xffc164, 1, {push=19})
-gun("MagmaCannon", "Горнило", "97658619335375", .5, 200, 100, 2.8, 145, 68, 265, .18,
+gun("MagmaCannon", "Горнило", "93257131768588", .5, 200, 100, 2.8, 145, 68, 265, .18,
 	"lava", 0xff661e, .9, {burn=12, ticks=3, pool=8, unlock=30000})
-gun("Big_Magma_Cannon", "Вулкан", "90669361199026", 2, 300, 200, 3.8, 152, 64, 305, .12,
+gun("Big_Magma_Cannon", "Вулкан", "102632607913287", 2, 300, 200, 3.8, 152, 64, 305, .12,
 	"blast", 0xff471b, 1.65, {charge=.5, radius=18, burn=24, ticks=3})
-gun("Pulemet_lvl_1", "Трещотка", "106277044945645", 1.5, 220, 15, 2.15, 365, 0, 210, 1.3,
+gun("Pulemet_lvl_1", "Трещотка", "107790728666996", 1.5, 220, 15, 2.15, 365, 0, 210, 1.3,
 	"burst", 0xffdd66, .18, {charge=.28, count=9, interval=.088, seat=true, heat=.9, yaw=115})
-gun("Pulemet_lvl_2", "Кофемолка", "79105833790080", 3, 350, 35, 4.8, 410, 0, 235, 1.7,
+gun("Pulemet_lvl_2", "Кофемолка", "130045149146928", 3, 350, 35, 4.8, 410, 0, 235, 1.7,
 	"storm", 0xffa93e, .23, {charge=.42, count=16, interval=.056, seat=true, yaw=115, unlock=10000})
 gun("Ballista", "Китобой", 0, 1.5, 220, 130, 2.6, 215, 54, 300, .06,
 	"rope", 0x54daca, .55, {extra=true, slow=.5, duration=2.2, unlock=15000})
@@ -35,7 +35,7 @@ gun("FireworkBattery", "Фейерверк", 0, 3, 350, 40, 3.25, 115, 0, 200, 7
 	"fan", 0xff71b3, .32, {extra=true, count=5, interval=.13, turn=1.15, robux=499})
 gun("StormBeacon", "Грозовой маяк", 0, 3, 350, 70, 3.4, 600, 0, 160, 0,
 	"chain", 0xbe99ff, .68, {extra=true, charge=.48, jumps=3, jumpRange=36, robux=699})
-gun("Deffender", "Ёж", "86928740553428", .5, 150, 0, 1.65, 285, 0, 145, 6,
+gun("Deffender", "Ёж", "77234231788978", .5, 150, 0, 1.65, 285, 0, 145, 6,
 	"aa", 0x42dbff, .35, {count=3, interval=.17, turn=8, yaw=180, high=85, fuse=6})
 
 -- Отдельная полка тира. В основной игре доступность определяет сервер по чеку.

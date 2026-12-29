@@ -104,6 +104,7 @@ env.Enum = R.Enum
 env.TweenInfo = env.TweenInfo or { new = function() return true end }
 env.require = function(k) return assert(modules[k], k) end
 modules.QuestGraph = luau.load(fs.readFile("src/ReplicatedStorage/QuestGraph.lua"), { environment = env })()
+modules.HudScale = {}
 modules.QuestPresentation = luau.load(fs.readFile("src/ReplicatedStorage/QuestPresentation.lua"), { environment = env })()
 
 local function quest(id, progress, goal, extra)

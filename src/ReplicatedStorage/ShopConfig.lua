@@ -63,7 +63,7 @@ for _, group in C.groups do
 	end
 end
 C.cards.Pirate.image = C.coin
-C.cards.Cannon.image = 118236242385241
+C.cards.Cannon.image = 82170829164218
 for _, list in {C.sales,C.currency} do
 	for _, item in list do
 		C.products[item.id] = item
