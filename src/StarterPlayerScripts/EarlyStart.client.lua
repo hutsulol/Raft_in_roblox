@@ -1,5 +1,5 @@
 --------------------------------------------------------------------
--- EarlyStart (клиент): табличка цели над прессом, выбор клетки сверху и сцена
+-- EarlyStart (клиент): покупка у пресса, выбор клетки сверху и сцена
 -- освобождённого с чемоданом. Все решения принимает EarlyStart.server.
 --------------------------------------------------------------------
 local Players = game:GetService("Players")
@@ -21,7 +21,7 @@ local V = Vector3.new
 
 local FONT = Enum.Font.GothamBlack   -- во FredokaOne нет русских букв
 local Prompts = game:GetService("ProximityPromptService")
-local NAVY, SKY, GREEN, GOLD = Color3.fromHex("0F2F4F"), Color3.fromHex("4FC3F7"), Color3.fromHex("49D36B"), Color3.fromHex("FFD34D")
+local GREEN, GOLD = Color3.fromHex("49D36B"), Color3.fromHex("FFD34D")
 local WHITE = Color3.new(1, 1, 1)
 
 local function new(class, props, parent)
@@ -242,17 +242,7 @@ local function pick(cells, title, body, canCancel, onPick, alive)
 	return done, why
 end
 
--- ═══ табличка цели над прессом ═══
-local board = new("BillboardGui", { Name = "EarlyGoalBoard", ResetOnSpawn = false, Size = UDim2.fromOffset(236, 96),   -- в пикселях: у самой камеры табличка в студах закрывала весь экран
-	StudsOffsetWorldSpace = V(0, 8.2, 0), AlwaysOnTop = true, MaxDistance = 70, LightInfluence = 0, Enabled = false }, player.PlayerGui)
-local card = border(round(new("Frame", { Size = UDim2.fromScale(.96, .94), Position = UDim2.fromScale(.02, .03), BackgroundColor3 = NAVY,
-	BackgroundTransparency = .08 }, board), 16), SKY, 3)
-local goalName = label({ Position = UDim2.fromScale(.05, .06), Size = UDim2.fromScale(.9, .32) }, card)
-local goalHint = label({ Position = UDim2.fromScale(.05, .39), Size = UDim2.fromScale(.9, .19), TextColor3 = Color3.fromHex("CFEBFF") }, card)
-local bar = round(new("Frame", { Position = UDim2.fromScale(.05, .64), Size = UDim2.fromScale(.9, .27), BackgroundColor3 = Color3.fromHex("0A1F36") }, card), 12)
-local fill = round(new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD }, bar), 12)
-local barText = label({ Position = UDim2.fromScale(.03, .1), Size = UDim2.fromScale(.94, .8), ZIndex = 3 }, bar)
-new("UIStroke", { Color = NAVY, Thickness = 2 }, barText)
+-- ═══ покупка у пресса: обычная подсказка рядом, без таблички (решение владельца 29.12.2026) ═══
 local prompt = new("ProximityPrompt", { Name = "EarlyGoalPrompt", KeyboardKeyCode = Enum.KeyCode.F, GamepadKeyCode = Enum.KeyCode.ButtonY,
 	ActionText = "Купить", RequiresLineOfSight = false, HoldDuration = .25, MaxActivationDistance = 9, UIOffset = Vector2.new(0, -44), Enabled = false })
 
@@ -260,17 +250,9 @@ local goal, busy = nil, false
 local function money() return player:GetAttribute("Pirate") or 0 end
 local function paint()
 	goal = E.byId[workspace:GetAttribute(E.GOAL_ATTR) or ""]
-	board.Enabled = goal ~= nil and not held and board.Adornee ~= nil
 	if not goal then prompt.Enabled = false return end
-	goalName.Text, goalHint.Text = goal.name, goal.hint
-	bar.Visible = goal.price ~= nil
 	local ready = goal.price ~= nil and money() >= goal.price
-	if goal.price then
-		TweenService:Create(fill, TweenInfo.new(.3), { Size = UDim2.fromScale(math.clamp(money() / goal.price, 0, 1), 1),
-			BackgroundColor3 = ready and GREEN or GOLD }):Play()
-		barText.Text = ready and ("Купить за %d"):format(goal.price) or ("%d / %d монет"):format(math.min(money(), goal.price), goal.price)
-	end
-	prompt.ObjectText = goal.price and ("%s, %d монет"):format(goal.name, goal.price) or ""
+	prompt.ObjectText = goal.price and ("%s за %d"):format(goal.name, goal.price) or ""
 	prompt.Enabled = ready and not busy and not held
 end
 player:GetAttributeChangedSignal("Pirate"):Connect(paint)
@@ -282,21 +264,10 @@ task.spawn(function()
 		local intake = mill and mill.PrimaryPart and mill.PrimaryPart:FindFirstChild("Intake")
 		if intake and prompt.Parent ~= intake then
 			prompt.Parent = intake
-			board.Adornee = mill.PrimaryPart
 		end
 		paint()
 		task.wait(1)
 	end
-end)
-
--- вверху экрана часы и кнопки Roblox: табличка съезжает под них, а не ложится поверх
-RunService.RenderStepped:Connect(function()
-	local camera, mill = workspace.CurrentCamera, board.Adornee
-	if not board.Enabled or not camera or not mill then return end
-	local at = camera:WorldToViewportPoint(mill.Position + board.StudsOffsetWorldSpace)
-	local low = 160
-	local down = at.Z > 0 and at.Y > -48 and at.Y < low and low - at.Y or 0
-	board.SizeOffset = Vector2.new(0, -down / 96)
 end)
 
 prompt.Triggered:Connect(function()
