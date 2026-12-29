@@ -58,7 +58,7 @@ Graph.CHAPTERS = {
 		{ id = "onboarding_logs", x = 62, y = 152, src = "idea", art = "wood",
 			say = "Приём… Кто на плоту? Держись. Начни с брёвен, без них утонешь." },
 		{ id = "early_first_building", x = 276, y = 82, from = { "onboarding_logs" }, src = "radio", art = "catch",
-			gives = "сеть", givesArt = "catch", when = "после первых брёвен", say = "Пресс платит монеты за хлам. Купи сеть, пусть море работает на тебя." },
+			gives = "сеть", givesArt = "catch", when = "после первых брёвен", say = "Пресс платит монеты за хлам. Поставь сеть, пусть море работает на тебя." },
 		{ id = "poisoncove_pirate", x = 442, y = 80, from = { "early_first_building" }, src = "urgent", art = "cage",
 			gives = "житель", givesArt = "person", when = "когда покажется остров", say = "На острове держат человека. Подойди тихо, пират не должен тебя заметить." },
 		{ id = "story_assign_fisher", x = 572, y = 80, from = { "poisoncove_pirate" }, src = "radio", art = "fishing",

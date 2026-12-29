@@ -7,33 +7,16 @@ local E = require("../src/ReplicatedStorage/EarlyStart")
 -- ── лестница целей ──
 local done = {}
 local order = {}
-for _, step in { "intro", "intro", "intro", "farm", "tavern" } do
+for _, step in { "intro", "farm", "tavern" } do
 	local g = E.next(done, step)
 	table.insert(order, g.id)
 	done[g.id] = true
 end
-assert(table.concat(order, " ") == "net1 net2 fishing farm tavern", table.concat(order, " "))
+assert(table.concat(order, " ") == "fishing farm tavern", table.concat(order, " "))
 assert(E.next(done, "done") == nil)
 assert(E.next(E.restore(nil, "tavern").done, "tavern").id == "tavern", "старый сейв сразу видит таверну")
 assert(E.next(E.restore(nil, "farm").done, "farm").id == "farm" and E.restore(nil, "farm").map)
-assert(E.next(E.restore(nil, "intro").done, "intro").id == "net1" and not E.restore(nil, "intro").map)
-
--- ── ко второй минуте: 3 бревна, потом хлам в пресс (3 монеты, 3.35 с на штуку) ──
-local function firstBuy(rate, learn)
-	local caught, pressed, free = 0, 0, 0
-	for t = 0, 600, .05 do
-		if t > learn then caught += rate * .05 end
-		if math.floor(caught) - 3 > pressed and t >= free then
-			pressed += 1 free = t + 3.35
-			if pressed * 3 >= E.byId.net1.price then return free end
-		end
-	end
-end
-for name, c in { ["новичок"] = { .26, 45 }, ["обычный"] = { .36, 30 }, ["ловкий"] = { .46, 20 } } do
-	local t = firstBuy(c[1], c[2])
-	print(("%s: первая постройка на %d:%02d"):format(name, t // 60, t % 60))
-	assert(t < 130, "первая постройка позже второй минуты")
-end
+assert(E.next(E.restore(nil, "intro").done, "intro").id == "fishing" and not E.restore(nil, "intro").map)
 
 -- ── клетки станции ──
 local floor = {}
@@ -122,24 +105,17 @@ local function run(W, ...)
 	return table.unpack(out, 1, out.n)
 end
 
-do -- один игрок: сеть, потом жилец
+do -- один игрок: у пресса сетей нет, приходит жилец
 	local W = world()
 	local p = W.add("A")
 	W.step(2)
-	assert(W.ws.a.EarlyGoal == "net1" and not W.quest)
+	assert(W.ws.a.EarlyGoal == "fishing" and not W.quest)
 	p.q.permanentlyCompleted.onboarding_logs = true
 	W.step()
 	assert(W.quest == "early_first_building")
-	assert(not run(W, p, "buy", "net1", 2, 0), "без монет нельзя")
 	W.coins = 26
-	assert(not run(W, p, "buy", "net1", 0, 0) and W.coins == 26, "занятая клетка денег не берёт")
-	assert(not run(W, p, "buy", "net1", "2", {}) and W.coins == 26)
-	W.fail = true
-	assert(not run(W, p, "buy", "net1", 2, 0) and W.coins == 26, "не встала — деньги вернулись")
-	W.fail = nil
-	assert(not run(W, p, "buy", "net2", 2, 0), "вторую раньше первой нельзя")
-	assert(run(W, p, "buy", "net1", 2, 0) and W.coins == 2 and #W.tiles == 1)
-	assert(table.find(W.log, "bought:EarlyNet") and W.ws.a.EarlyGoal == "net2")
+	assert(not run(W, p, "buy", "net1", 2, 0) and not run(W, p, "buy", "fishing") and W.coins == 26 and #W.tiles == 0, "сеть у пресса не продаётся")
+	assert(run(W, p, "cells", "net") == nil)
 	assert(not run(W, p, "place", 2, 1), "без сцены клетку не выбрать")
 	assert(run(W, p, "cells", "gift") == nil)
 	W.ws.a.CoveCaptiveFreed, W.ws.a.CoveCaptiveFreedBy = true, 1
@@ -151,16 +127,17 @@ do -- один игрок: сеть, потом жилец
 	assert(W.scene() == p and select(2, W.scene()) == "CaptiveThanks")
 	assert(#run(W, p, "cells", "gift") == 12)
 	W.dry = true
-	assert(not run(W, p, "place", 2, 1) and W.tiles[2].gone, "нет воды — клетка убрана")
+	assert(not run(W, p, "place", 2, 1) and W.tiles[1].gone, "нет воды — клетка убрана")
 	W.dry = nil
 	assert(run(W, p, "place", 2, 1))
 	assert(W.st.stage == "farm" and W.granted[2] == "captive" and W.st.early.map and W.ws.a[E.MAP_ATTR])
-	assert(W.ws.a.EarlyGoal == "net2", "вторая сеть остаётся целью: " .. W.ws.a.EarlyGoal)
+	assert(W.ws.a.EarlyGoal == "farm", W.ws.a.EarlyGoal)
+	assert(not run(W, p, "buy", "farm"), "без монет нельзя")
 	assert(not run(W, p, "place", 2, 1), "второй раз не поселить")
 	W.coins = 1000
-	assert(run(W, p, "buy", "net2", 2, 1) and run(W, p, "buy", "farm") and run(W, p, "buy", "tavern"))
-	assert(W.ws.a.EarlyGoal == "" and W.coins == 1000 - 45 - 150 - 400)
-	assert(#W.log == 1, table.concat(W.log, "; "))
+	assert(run(W, p, "buy", "farm") and run(W, p, "buy", "tavern"))
+	assert(W.ws.a.EarlyGoal == "" and W.coins == 1000 - 150 - 400)
+	assert(#W.log == 0, table.concat(W.log, "; "))
 end
 do -- вдвоём: первым выбирает освободивший; вышел — сцену получает другой
 	local W = world()

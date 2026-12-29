@@ -54,10 +54,10 @@ local function refresh()
 	if early.map then workspace:SetAttribute(E.MAP_ATTR, true) end
 end
 
-local function cellsFor(kind)
+local function cellsFor()
 	if typeof(_G.RaftFreeCells) ~= "function" then return {} end
 	local free, floor = _G.RaftFreeCells()
-	return kind == "gift" and E.stationCells(free, floor) or free
+	return E.stationCells(free, floor)
 end
 
 -- ═══ покупка у пресса ═══
@@ -68,7 +68,7 @@ local function nearPress(player)
 end
 
 local buying = false
-local function buy(player, id, gx, gz)
+local function buy(player, id)
 	local st, early = story()
 	if not st or not player:GetAttribute("RaftSaveApplied") then return false, "Подожди секунду" end
 	local g = E.next(early.done, st.stage)
@@ -77,18 +77,6 @@ local function buy(player, id, gx, gz)
 	if buying then return false, "Подожди секунду" end
 	buying = true
 	local ok, res, why = pcall(function()
-		if g.kind == "net" then
-			if typeof(gx) ~= "number" or typeof(gz) ~= "number" or not E.has(cellsFor("net"), gx, gz) then
-				return false, "Эта клетка занята"
-			end
-			-- сначала деньги, потом клетка: не встала — возвращаем
-			if not _G.SpendPirate(player, g.price) then return false, "Не хватает монет" end
-			if not _G.BuildRaftCell(player, "net", gx, gz) then
-				_G.AddPirate(player, g.price)
-				return false, "Сюда не встаёт, выбери другую клетку"
-			end
-			return true
-		end
 		return _G.MerchantStoryBuy(player, g.kind, function() return _G.SpendPirate(player, g.price) end)
 	end)
 	buying = false
@@ -96,9 +84,6 @@ local function buy(player, id, gx, gz)
 	if not res then return false, why end
 	early.done[g.id] = true
 	print(("%s %s купил «%s» за %d"):format(LOG, player.Name, g.name, g.price))
-	if g.id == "net1" and typeof(_G.OnQuestEvent) == "function" then
-		pcall(_G.OnQuestEvent, player, "bought:EarlyNet", 1)
-	end
 	refresh()
 	return true
 end
@@ -124,7 +109,7 @@ end
 local function settle(player, gx, gz)
 	local st, early = story()
 	if not st or st.stage ~= "intro" then return false, "Он уже устроился" end
-	if not E.has(cellsFor("gift"), gx, gz) then return false, "Сюда нельзя: нужна вода рядом" end
+	if not E.has(cellsFor(), gx, gz) then return false, "Сюда нельзя: нужна вода рядом" end
 	local tile = _G.BuildRaftCell(player, "raft", gx, gz)
 	if not tile then return false, "Сюда не встаёт, выбери другую клетку" end
 	task.wait(0.1)   -- клетка приварилась, поза станции считается от неё
@@ -182,22 +167,20 @@ local function choose()
 end
 
 local function autoSettle(player)
-	for _, c in ipairs(cellsFor("gift")) do
+	for _, c in ipairs(cellsFor()) do
 		if settle(player, c.gx, c.gz) then return true end
 	end
 	return false
 end
 
-call.OnServerInvoke = function(player, action, a, b, c)
+call.OnServerInvoke = function(player, action, a, b)
 	if action == "cells" then
 		local raft = raftNow()
 		if not raft then return nil end
-		local gift = a == "gift"
-		if gift and not (scene and scene.player == player) then return nil end
-		local free = cellsFor(gift and "gift" or "net")
-		return free
+		if not (scene and scene.player == player) then return nil end
+		return cellsFor()
 	elseif action == "buy" then
-		return buy(player, a, b, c)
+		return buy(player, a)
 	elseif action == "place" then
 		if not scene or scene.player ~= player or scene.busy then return false, "Подожди секунду" end
 		if typeof(a) ~= "number" or typeof(b) ~= "number" then return false, "Выбери клетку" end
@@ -235,8 +218,8 @@ task.spawn(function()
 			if early.arrived then hideOnIsland() end
 			continue
 		end
-		-- «Первое дерево» закрыто → зовём к прессу
-		if not early.done.net1 and typeof(_G.GetQuestState) == "function" then
+		-- «Первое дерево» закрыто → зовём ставить первую сеть
+		if typeof(_G.GetQuestState) == "function" then
 			for _, p in ipairs(Players:GetPlayers()) do
 				local q = _G.GetQuestState(p)
 				if q and q.permanentlyCompleted.onboarding_logs and not q.unlocked.early_first_building then

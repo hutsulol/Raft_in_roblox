@@ -276,21 +276,10 @@ prompt.Triggered:Connect(function()
 	paint()
 	local g = goal
 	local ok, err = pcall(function()
-		if g.kind ~= "net" then
-			local done, why = call:InvokeServer("buy", g.id)
-			notify(done and ("Куплено: " .. g.name) or (why or "Не получилось"), done and "Постройка в панели инструментов, поставь её на плот" or "")
-			return
-		end
-		local cells = call:InvokeServer("cells", "net")
-		hold()
-		black.BackgroundTransparency = 1
-		local done, why = pick(cells or {}, "Куда поставить сеть?", "Нажми на зелёную клетку", true, function(gx, gz)
-			return call:InvokeServer("buy", g.id, gx, gz)
-		end)
-		release()
-		if done then notify("Готово: " .. g.name, g.hint) elseif why then notify(why) end
+		local done, why = call:InvokeServer("buy", g.id)
+		notify(done and ("Куплено: " .. g.name) or (why or "Не получилось"), done and "Постройка в панели инструментов, поставь её на плот" or "")
 	end)
-	if not ok then warn("[Новое начало] покупка: " .. tostring(err)) release() end
+	if not ok then warn("[Новое начало] покупка: " .. tostring(err)) end
 	busy = false
 	paint()
 end)

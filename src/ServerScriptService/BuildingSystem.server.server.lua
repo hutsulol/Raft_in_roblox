@@ -1637,6 +1637,7 @@ local function onPlaceBlock(player, buildType, ...)
 			newPart.Parent = raft
 			weldToRaft(newPart, raft)
 		end)
+		if typeof(_G.OnQuestEvent) == "function" then pcall(_G.OnQuestEvent, player, "built:RaftNet", 1) end
 
 	elseif buildType == "beam" then
 		if not beamTemplate then return end
