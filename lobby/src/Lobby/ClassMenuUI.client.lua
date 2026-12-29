@@ -17,7 +17,7 @@ local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 local Figure = require(ReplicatedStorage:WaitForChild("ClassFigure"))
 local Aura = require(ReplicatedStorage:WaitForChild("ClassAura"))
 local Windows = require(ReplicatedStorage:WaitForChild("LobbyWindows"))
-local classRemote = ReplicatedStorage:WaitForChild("ClassAction")
+local Purchase = require(ReplicatedStorage:WaitForChild("ClassPurchase"))
 
 local player    = Players.LocalPlayer
 local camera    = workspace.CurrentCamera
@@ -63,21 +63,16 @@ end
 
 ---------------------------------------------------------------- состояние
 
-local actionMode
 function refreshAction()
 	local c = classes[selected]
-	local level = Config.classLevelOf(player, c.id)
-	actionMode = nil
-	if Config.selectedClassOf(player) == c.id then screenUI.setAction(Screen.STEEL, "ТВОЙ КЛАСС")
-	elseif level > 0 then
-		actionMode = "select"
-		screenUI.setAction(Screen.BLUE, "ВЫБРАТЬ")
-	elseif c.soon then
+	local state = Purchase.state(player, c)
+	if state == "mine" then screenUI.setAction(Screen.STEEL, "ТВОЙ КЛАСС")
+	elseif state == "select" then screenUI.setAction(Screen.BLUE, "ВЫБРАТЬ")
+	elseif state == "robux" then screenUI.setAction(Screen.GREEN, "КУПИТЬ  " .. Screen.ROBUX .. " " .. Screen.price(c.robux))
+	elseif state == "coins" then screenUI.setAction(Screen.GREEN, "КУПИТЬ", Config.classPriceFor(c, 0) or 0)
+	else
 		screenUI.setAction(c.robux and Screen.ORANGE:Lerp(Screen.STEEL, 0.45) or Screen.STEEL,
 			c.robux and (Screen.ROBUX .. " " .. Screen.price(c.robux) .. "  ·  СКОРО") or "СКОРО")
-	else
-		actionMode = "buy"
-		screenUI.setAction(Screen.GREEN, "КУПИТЬ", Config.classPriceFor(c, 0) or 0)
 	end
 end
 local function refreshCards()
@@ -99,16 +94,17 @@ end
 
 local busyClient = false
 function act()
-	if not actionMode then return screenUI.shake() end
+	local c = classes[selected]
+	local state = Purchase.state(player, c)
+	if state == "mine" or state == "soon" then return screenUI.shake() end
 	if busyClient then return end
 	busyClient = true
-	local ok, res = pcall(classRemote.InvokeServer, classRemote, actionMode, classes[selected].id)
+	local ok, err = Purchase.act(player, c)
 	busyClient = false
-	if ok and type(res) == "table" and res.ok then
+	if not ok then screenUI.fail(tostring(err or "ОШИБКА"))
+	elseif state ~= "robux" then   -- за Robux праздник начнётся, когда класс придёт
 		refreshAction()
 		screenUI.celebrate()
-	else
-		screenUI.fail(tostring(ok and type(res) == "table" and res.err or "ОШИБКА"))
 	end
 end
 player.AttributeChanged:Connect(function(n)

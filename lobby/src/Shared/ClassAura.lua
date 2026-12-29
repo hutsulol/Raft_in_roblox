@@ -33,7 +33,7 @@ end
 local function part(self, size, color, material, transparency, shape)
 	local p = Instance.new("Part")
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
-	p.Size, p.Color, p.Material, p.Transparency = size, color or rgb(255, 255, 255), material or SMOOTH, transparency or 0
+	p.Size, p.Color, p.Material, p.Transparency = size * self.scale, color or rgb(255, 255, 255), material or SMOOTH, transparency or 0
 	p.TopSurface, p.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 	if shape then p.Shape = shape end
 	p.Parent = self.folder
@@ -42,13 +42,20 @@ end
 -- невидимый источник частиц на постоянном месте
 local function source(self, size, offset)
 	local p = part(self, size, nil, nil, 1)
-	self.fixed[p] = offset
+	self.fixed[p] = offset.Rotation + offset.Position * self.scale
 	return p
 end
 local function emit(p, props, warm)
 	local e = Instance.new("ParticleEmitter")
 	e.LightInfluence, e.Rotation = 0, NumberRange.new(0, 360)
 	for k, v in pairs(props) do e[k] = v end
+	local s = p.Parent:GetAttribute("Scale")
+	if s ~= 1 then
+		local keys = {}
+		for i, k in ipairs(e.Size.Keypoints) do keys[i] = NumberSequenceKeypoint.new(k.Time, k.Value * s, k.Envelope * s) end
+		e.Size, e.Acceleration = NumberSequence.new(keys), e.Acceleration * s
+		e.Speed = NumberRange.new(e.Speed.Min * s, e.Speed.Max * s)
+	end
 	e.Parent = p
 	if warm then e:Emit(warm) end
 	return e
@@ -56,7 +63,7 @@ end
 -- подвижная деталь: место каждый кадр пишет step
 local function move(self, p, cf)
 	local n = self.count + 1
-	self.count, self.parts[n], self.cfs[n] = n, p, self.at * cf
+	self.count, self.parts[n], self.cfs[n] = n, p, self.at * (cf.Rotation + cf.Position * self.scale)
 end
 
 ---------------------------------------------------------------- шторм
@@ -111,6 +118,7 @@ function BUILD.storm(self)
 	end
 	local rng = Random.new()
 	local function segment(b, k, from, to)
+		from, to = from * self.scale, to * self.scale
 		local mid, len = (from + to) / 2, (to - from).Magnitude
 		local cf = CFrame.lookAt(mid, to)
 		for _, p in ipairs({ b.core[k], b.glow[k] }) do
@@ -140,7 +148,7 @@ function BUILD.storm(self)
 			end
 			at = goal
 		end
-		b.hit.CFrame = self.at * CF(to)
+		b.hit.CFrame = self.at * CF(to * self.scale)
 		b.sparks:Emit(7)
 	end
 	return function(now, age)
@@ -269,13 +277,13 @@ function BUILD.ghost(self)
 		for k = 1, 2 do
 			local w = Instance.new("WedgePart")
 			w.Anchored, w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow = true, false, false, false, false
-			w.Size, w.Color, w.Material, w.Transparency = V(0.07, 0.42, 0.5) * s, color, NEON, 0.3
+			w.Size, w.Color, w.Material, w.Transparency = V(0.07, 0.42, 0.5) * s * self.scale, color, NEON, 0.3
 			w.Parent = self.folder
 			f.tail[k] = w
 			f.eye[k] = part(self, V(0.12, 0.12, 0.12) * s, rgb(16, 60, 76), SMOOTH, 0, Enum.PartType.Ball)
 		end
 		local a, b = Instance.new("Attachment"), Instance.new("Attachment")
-		a.Position, b.Position = V(0, 0.2, 0.5) * s, V(0, -0.2, 0.5) * s
+		a.Position, b.Position = V(0, 0.2, 0.5) * s * self.scale, V(0, -0.2, 0.5) * s * self.scale
 		a.Parent, b.Parent = f.body, f.body
 		local t = Instance.new("Trail")
 		t.Attachment0, t.Attachment1, t.Lifetime, t.MinLength = a, b, 0.9, 0.05
@@ -370,12 +378,13 @@ end
 M.ids = { storm = true, magma = true, ghost = true, kraken = true }
 
 -- at: точка под подошвами, персонаж смотрит в −Z
-function M.new(id, parent, at)
+function M.new(id, parent, at, scale)
 	local build = BUILD[id]
 	if not build then return nil end
 	local folder = Instance.new("Folder")
 	folder.Name = "Aura_" .. id
-	local self = { folder = folder, at = at, fixed = {}, parts = {}, cfs = {}, count = 0 }
+	folder:SetAttribute("Scale", scale or 1)
+	local self = { scale = scale or 1, folder = folder, at = at, fixed = {}, parts = {}, cfs = {}, count = 0 }
 	folder.Parent = parent
 	local step = build(self)
 	local born = os.clock()

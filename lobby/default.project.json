@@ -71,6 +71,9 @@
       "ClassAura": {
         "$path": "src/Shared/ClassAura.lua"
       },
+      "ClassPurchase": {
+        "$path": "src/Shared/ClassPurchase.lua"
+      },
       "ShowcaseScreen": {
         "$path": "src/Shared/ShowcaseScreen.lua"
       }

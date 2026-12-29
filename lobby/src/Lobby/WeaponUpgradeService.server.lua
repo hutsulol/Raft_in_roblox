@@ -943,6 +943,39 @@ local function doClassSelect(player, class)
 	return { ok = true, selected = class.id }
 end
 
+-- Класс за Robux: сразу все три бонуса. Зовёт только LobbyProducts по чеку.
+-- true — лишь когда запись дошла до базы: иначе Roblox пришлёт чек ещё раз.
+do
+	local grant = Instance.new("BindableFunction")
+	grant.Name = "GrantClass"
+	grant.OnInvoke = function(player, classId)
+		local class = Config.ClassById[classId]
+		if not (class and class.robux and store) then return false end
+		local ok, err = pcall(function()
+			store:UpdateAsync(keyFor(player.UserId), function(old)
+				old = type(old) == "table" and old or {}
+				local oc = type(old.class) == "table" and old.class or {}
+				local ol = type(oc.levels) == "table" and oc.levels or {}
+				ol[classId] = Config.MAX_CLASS_LEVEL
+				oc.levels, oc.selected = ol, classId
+				old.class = oc
+				old.savedAt = os.time()
+				return old
+			end)
+		end)
+		if not ok then warn(LOG_TAG .. " класс " .. classId .. " не записан: " .. tostring(err)) return false end
+		local st = cache[player]
+		if st then
+			st.class.levels[classId], st.class.selected = Config.MAX_CLASS_LEVEL, classId
+			appliedSavedAt[player] = os.time()
+		end
+		player:SetAttribute(Config.CLASS_LEVEL_PREFIX .. classId, Config.MAX_CLASS_LEVEL)
+		player:SetAttribute(Config.CLASS_SELECTED_ATTR, classId)
+		return true
+	end
+	grant.Parent = script.Parent
+end
+
 classRemote.OnServerInvoke = function(player, action, classId)
 	if action == "get" then
 		local levels = {}

@@ -19,6 +19,22 @@ for _, c in Config.Classes do
 	assert(c.soon, c.id .. ": эффекты появились — уберите soon и эту проверку")
 end
 assert(paid == 4)
+-- покупка: без товара «скоро», с товаром окно Robux, купленный выбирается, выбранный ничего не делает
+do
+	local asked, sent = nil, nil
+	local remote = { InvokeServer = function(_, a, id) sent = a .. ":" .. id return { ok = true } end }
+	local RS = { WaitForChild = function(_, n) return n == "ClassAction" and remote or n end }
+	local Market = { PromptProductPurchase = function(_, _, id) asked = id end }
+	local P = load("lobby/src/Shared/ClassPurchase.lua", { game = { GetService = function(_, n) return n == "MarketplaceService" and Market or RS end }, require = function() return Config end })
+	local attrs = {}
+	local me = { GetAttribute = function(_, n) return attrs[n] end }
+	local k = table.clone(Config.ClassById.kraken)
+	assert(P.state(me, k) == "soon" and P.act(me, k) == false and not asked)
+	k.soon = false assert(P.state(me, k) == "soon", "без номера товара продавать нечего")
+	k.productId = 77 assert(P.state(me, k) == "robux" and P.act(me, k) and asked == 77)
+	attrs.ClassLvl_kraken = 3 assert(P.state(me, k) == "select" and P.act(me, k) and sent == "select:kraken")
+	attrs.ClassSelected = "kraken" sent = nil assert(P.state(me, k) == "mine" and not P.act(me, k) and not sent)
+end
 -- окна
 local G, open = {}, {}
 for _, k in { "Weapons", "Classes", "Rewards", "Load", "Pirates", "Party" } do
