@@ -76,7 +76,7 @@ local function text(parent, at, size, value)
 	l.TextColor3, l.Text = Color3.new(1, 1, 1), value
 	l.Position, l.Size = at, size
 	l.Parent = parent
-	stroke(l, 3, INK, Enum.ApplyStrokeMode.Contextual)
+	stroke(l, 1.5, INK, Enum.ApplyStrokeMode.Contextual)
 	return l
 end
 text(gui, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.4), class.name)
@@ -89,7 +89,7 @@ button.Parent = gui
 local round = Instance.new("UICorner")
 round.CornerRadius = UDim.new(0.26, 0)
 round.Parent = button
-stroke(button, 3, INK, Enum.ApplyStrokeMode.Border)
+stroke(button, 2, Color3.new(1, 1, 1), Enum.ApplyStrokeMode.Border)
 local caption = text(button, UDim2.fromScale(0.05, 0.1), UDim2.fromScale(0.9, 0.8), "")
 
 local prompt = Instance.new("ProximityPrompt")

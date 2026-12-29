@@ -49,6 +49,12 @@ local function opener(menuKey)
 	return typeof(fn) == "function" and fn or nil
 end
 
+-- тот же путь, что у кнопки нижней панели: закрытый раздел покажет плашку
+local function press(menuKey)
+	local fn = _G["PressLobbyMenu_" .. menuKey]
+	if fn then fn() else Windows.open(menuKey) end
+end
+
 -- деталь, на которой промпт может показаться
 local function anchorFor(prompt)
 	local parent = prompt.Parent
@@ -108,7 +114,7 @@ local function setup(prompt)
 				:format(spec.menu, prompt.Name))
 			return
 		end
-		Windows.open(spec.menu)
+		press(spec.menu)
 	end)
 
 	print(("[ЛавкиUI] промпт %q → меню %s (зажать E, %d студов), деталь %s в %s")
@@ -143,6 +149,60 @@ end
 workspace.DescendantAdded:Connect(function(d)
 	if d:IsA("ProximityPrompt") then
 		task.defer(setup, d)
+	end
+end)
+
+--------------------------------------------------------------------
+-- Цветные коврики: зашёл на красный — арсенал, на синий — магазин.
+-- Меню открывается один раз за заход: закрыл — стой сколько угодно,
+-- снова откроется, когда сойдёшь с коврика и вернёшься.
+--------------------------------------------------------------------
+local PADS = { GunShop_stall = "Weapons", GeneralShop_stall = "Shop" }
+
+-- коврик — полупрозрачная плоская деталь в Model лавки (рядом лежит совсем невидимая)
+local function padOf(stall)
+	local best
+	for _, p in ipairs(stall:GetDescendants()) do
+		if p:IsA("BasePart") and p.Size.Y < 0.1 and p.Transparency > 0.3 and p.Transparency < 0.95
+			and p.Size.X * p.Size.Z > 40 and (not best or p.Size.X * p.Size.Z > best.Size.X * best.Size.Z) then
+			best = p
+		end
+	end
+	return best
+end
+
+local Prompts = game:GetService("ProximityPromptService")
+local pads, inside = {}, {}
+task.spawn(function()
+	while true do
+		task.wait(0.15)
+		-- поверх открытого окна «E Арсенал» и «E Купить» не нужны
+		local free = _G.LobbyCameraOwner == nil
+		if Prompts.Enabled ~= free then Prompts.Enabled = free end
+		local char = player.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		for name, key in pairs(PADS) do
+			local pad = pads[name]
+			if not pad or not pad:IsDescendantOf(workspace) then
+				local stall = workspace:FindFirstChild(name)
+				pad = stall and padOf(stall)
+				pads[name] = pad
+			end
+			local on = false
+			if root and pad then
+				local at = pad.CFrame:PointToObjectSpace(root.Position)
+				on = math.abs(at.X) < pad.Size.X / 2 and math.abs(at.Z) < pad.Size.Z / 2 and math.abs(at.Y) < 8
+			end
+			if on and not inside[name] then
+				-- пока открыто другое окно или меню ещё собирается, ждём
+				if _G.LobbyCameraOwner == nil and opener(key) then
+					inside[name] = true
+					press(key)
+				end
+			elseif not on then
+				inside[name] = nil
+			end
+		end
 	end
 end)
 

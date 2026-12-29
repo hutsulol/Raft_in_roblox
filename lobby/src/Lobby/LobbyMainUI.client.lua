@@ -503,7 +503,7 @@ for i, spec in ipairs(MENU) do
 	btn.MouseLeave:Connect(function()
 		TweenService:Create(lift, HOVER, { Scale = 1 }):Play()
 	end)
-	btn.Activated:Connect(function()
+	local function press()
 		-- закрытый раздел: показываем плашку и выходим, не трогая чужие окна
 		if spec.closed then
 			showNotice(spec.closed)
@@ -511,7 +511,10 @@ for i, spec in ipairs(MENU) do
 		end
 		-- сначала закрываем соседние окна, потом открываем своё (LobbyWindows)
 		Windows.open(spec.key)
-	end)
+	end
+	btn.Activated:Connect(press)
+	-- коврики лавок открывают то же, что кнопка, вместе с плашкой «закрыт»
+	_G["PressLobbyMenu_" .. spec.key] = press
 
 	menuItems[i] = { btn = btn, icon = icon, cap = cap, capFit = capFit,
 		capStroke = capStroke, badge = badge, badgeLbl = badgeLbl,

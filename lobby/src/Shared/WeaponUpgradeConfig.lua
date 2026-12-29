@@ -60,7 +60,7 @@ Config.Weapons = {
 	{
 		id = "Cannon", name = "ПУШКА",
 		rarity = "gray", rarityName = "ОБЫЧНЫЙ", color = "#9a9a9a",
-		icon = "rbxassetid://118236242385241",
+		icon = "rbxassetid://82170829164218",
 		baseStars = 0.5,
 		baseDmgPct = 45, baseRofPct = 35, basePrice = 120,
 		statDmg = 100,
@@ -68,7 +68,7 @@ Config.Weapons = {
 	{
 		id = "Deffender", name = "ПВО",
 		rarity = "green", rarityName = "НЕОБЫЧНЫЙ", color = "#4fc94f",
-		icon = "rbxassetid://86928740553428",
+		icon = "rbxassetid://77234231788978",
 		baseStars = 0.5,
 		baseDmgPct = 30, baseRofPct = 55, basePrice = 150,
 		-- урона не наносит: прокачка реально даёт +3% точности и
@@ -77,7 +77,7 @@ Config.Weapons = {
 	{
 		id = "MagmaCannon", name = "МАГМА-ПУШКА",
 		rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8",
-		icon = "rbxassetid://97658619335375",
+		icon = "rbxassetid://93257131768588",
 		baseStars = 0.5,
 		baseDmgPct = 60, baseRofPct = 35, basePrice = 200,
 		statDmg = 100, -- + поджог 12/с (тоже растёт с прокачкой)
@@ -85,7 +85,7 @@ Config.Weapons = {
 	{
 		id = "Big_Magma_Cannon", name = "БОЛЬШАЯ МАГМА-ПУШКА",
 		rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7",
-		icon = "rbxassetid://90669361199026",
+		icon = "rbxassetid://102632607913287",
 		baseStars = 2,
 		baseDmgPct = 90, baseRofPct = 25, basePrice = 300,
 		statDmg = 200, -- + поджог 24/с и взрыв по площади
@@ -94,7 +94,7 @@ Config.Weapons = {
 	{
 		id = "Pulemet_lvl_1", name = "ПУЛЕМЁТ",
 		rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8",
-		icon = "rbxassetid://106277044945645",
+		icon = "rbxassetid://107790728666996",
 		baseStars = 1.5,
 		baseDmgPct = 35, baseRofPct = 95, basePrice = 220,
 		statDmg = 15, -- 100 × DmgMult 0.15
@@ -102,7 +102,7 @@ Config.Weapons = {
 	{
 		id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II",
 		rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7",
-		icon = "rbxassetid://79105833790080",
+		icon = "rbxassetid://130045149146928",
 		baseStars = 3,
 		baseDmgPct = 70, baseRofPct = 95, basePrice = 350,
 		statDmg = 35, -- 100 × DmgMult 0.35
@@ -131,10 +131,10 @@ Config.UNLOCK_ATTR_PREFIX = "WUnlock_" -- WUnlock_<id> = 1, если разбл�
 Config.WEAPON_SELECTED_ATTR = "WeaponSelected"
 
 Config.Unlocks = {
-	{ id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II", icon = "rbxassetid://79105833790080",
+	{ id = "Pulemet_lvl_2", name = "ПУЛЕМЁТ II", icon = "rbxassetid://130045149146928",
 	  rarity = "epic", rarityName = "ЭПИЧЕСКИЙ", color = "#e86bc7", price = 10000,
 	  description = "Эпическая турель: тот же Гатлинг, но урон вдвое выше." },
-	{ id = "MagmaCannon", name = "МАГМА-ПУШКА", icon = "rbxassetid://97658619335375",
+	{ id = "MagmaCannon", name = "МАГМА-ПУШКА", icon = "rbxassetid://93257131768588",
 	  rarity = "blue", rarityName = "РЕДКИЙ", color = "#3fa7e8", price = 30000,
 	  description = "Стреляет раскалённой магмой." },
 }
