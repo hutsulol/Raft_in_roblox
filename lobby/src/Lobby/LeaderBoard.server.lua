@@ -147,7 +147,8 @@ local function fillPodium(rows)
 	for i = 1, 3 do
 		if not list[i] and #here > 0 then
 			local p = table.remove(here, 1)
-			list[i] = { u = p.UserId, n = p.DisplayName }
+			local record = tonumber(p:GetAttribute(Config.DAYS_RECORD_ATTR)) or 0
+			list[i] = { u = p.UserId, n = p.DisplayName, d = record > 0 and record or nil }
 		end
 		stand(i, list[i] and list[i].u)
 		if list[i] then caption(i, list[i].n, list[i].d) end

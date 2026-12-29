@@ -142,8 +142,7 @@ for _, class in ipairs(order()) do
 		local gui = Instance.new("BillboardGui")
 		gui.Name = "ClassLabel"
 		gui.Size = UDim2.fromScale(8, 3)
-		gui.StudsOffsetWorldSpace = Vector3.new(0, 10.6, 0)
-		gui.Adornee = model.PrimaryPart
+		gui.StudsOffsetWorldSpace = Vector3.new(0, 6.1, 0)
 		gui.MaxDistance = 90
 		gui.LightInfluence = 0
 		gui.Parent = model
@@ -168,6 +167,7 @@ for _, class in ipairs(order()) do
 		zone.CFrame = at * CFrame.new(0, 4.5, 0)
 		zone.Anchored, zone.CanCollide, zone.CanTouch, zone.CastShadow = true, false, false, false
 		zone.Parent = model
+		gui.Adornee = zone   -- не подставка: она лежачий цилиндр, и смещение вверх уходит вбок
 		local click = Instance.new("ClickDetector")
 		click.MaxActivationDistance = 60
 		click.Parent = zone
