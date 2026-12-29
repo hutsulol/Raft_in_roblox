@@ -1657,6 +1657,16 @@ local savedTouchControls
 local guiService = game:GetService("GuiService")
 local function recheckMenus()
 	local other = anyMenuOpen()
+	-- пока открыто меню, панель выше его затемнения: из любого окна сразу переходят в другое
+	-- (окна до панели не достают — Layout.modal заканчивает их над navTop)
+	barScreen.DisplayOrder = other and 122 or 55
+	-- классы и арсенал занимают весь экран: панель не закрывает персонажа и пушку
+	local full = false
+	for _, name in ipairs({ "ClassMenuGui", "WeaponUpgradeGui" }) do
+		local g = playerGui:FindFirstChild(name)
+		if g and g:FindFirstChild("Root") and g.Root.Visible then full = true end
+	end
+	bar.Visible = not full
 	playerGui:SetAttribute("LobbyWindowBusy", other or modal.Visible)
 	local want = other or playerGui:GetAttribute("StarterOfferOpen") == true
 	if want ~= playHidden then

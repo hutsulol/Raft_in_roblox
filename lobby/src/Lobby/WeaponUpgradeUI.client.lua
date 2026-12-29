@@ -1,10 +1,8 @@
 --------------------------------------------------------------------
 -- WeaponUpgradeUI.client.lua — АРСЕНАЛ (витрина пушек)
 --
--- Меню собрано по хендоффу «Roblox Camera Shop.dc.html»: слева список
--- карточек (иконка, имя, звёзды, редкость, цена или «Куплено»), справа —
--- уровень и полосы характеристик, снизу — «Купить» / «Улучшить» /
--- «Макс. уровень» и «Закрыть».
+-- Слева пушка на носу боевого катера, справа имя, звёзды, характеристики «было → станет»
+-- и одна кнопка: «Купить» / «Улучшить» / «Максимум», ниже карточки. Вид — ShowcaseScreen.
 --
 -- ⚠️ ЭТО НЕ ОКНО ПОВЕРХ ЛОББИ, А ВИТРИНА. Как в меню классов: камера уезжает
 -- на парт Camera_Arsenal, персонаж замирает, а сама пушка — НАСТОЯЩАЯ модель
@@ -27,83 +25,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService        = game:GetService("RunService")
 
 local Layout = require(ReplicatedStorage:WaitForChild("LobbyLayout"))
-local Theme = require(ReplicatedStorage:WaitForChild("LobbyMenuTheme"))
-local Framing = require(ReplicatedStorage:WaitForChild("WeaponShowcaseFraming"))
+local Screen = require(ReplicatedStorage:WaitForChild("ShowcaseScreen"))
 local Config        = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 local upgradeRemote = ReplicatedStorage:WaitForChild("WeaponUpgradeAction")
 
 local player = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
 local camera = workspace.CurrentCamera
-local C = {
-	white = Theme.white, black = Color3.fromHex("081728"), gold = Theme.gold,
-	starOff = Color3.fromHex("496074"), barBg = Color3.fromHex("203547"),
-	dmgFill = Theme.success, rofFill = Theme.gold, nameMuted = Theme.secondary,
-	itemBg = Theme.card, itemSel = Theme.selected, blueLabel = Theme.title,
-	footerBg = Theme.panelBottom, greenOwned = Theme.success,
-}
-local FONT_DISPLAY = Theme.numberFont
-local FONT_BOLD = Theme.bodyFont
-local STAR_FULL = "rbxassetid://128165533748650"
-local STAR_HALF = "rbxassetid://104758515646132"
-local COIN_IMG  = "rbxassetid://91804834134790"
-
 ---------------------------------------------------------------- мелкие помощники
-
-local function new(class, props, parent)
-	local o = Instance.new(class)
-	for k, v in pairs(props) do o[k] = v end
-	if parent then o.Parent = parent end
-	return o
-end
-
---[[ ⚠️ РЕЖИМ ОБВОДКИ ВЫБИРАЕТСЯ ПО КЛАССУ. ОБЕ КРАЙНОСТИ УЖЕ ПРОБОВАЛИ.
-     Border у TextLabel обводит ПРЯМОУГОЛЬНИК метки, а не буквы — каждая
-     надпись оказывалась в рамке, и меню выглядело сеткой из коробочек.
-     Contextual у КНОПКИ с пустым текстом обводить нечего — и кнопка осталась
-     вовсе без чёрной рамки, из-за чего не совпадала с такой же в меню классов.
-     Поэтому: тексту — Contextual (обводка по буквам), всему остальному —
-     Border (рамка по краю). Ровно так же устроен помощник в ClassMenuUI. ]]
-local function stroke(inst, thickness, color)
-	return new("UIStroke", {
-		Thickness = thickness, Color = color,
-		ApplyStrokeMode = inst:IsA("TextLabel") and Enum.ApplyStrokeMode.Contextual
-			or Enum.ApplyStrokeMode.Border,
-	}, inst)
-end
-
---[[ ⚠️ ПЕРЕНЕСЕНО ИЗ ClassMenuUI КАК ЕСТЬ (там это displayText).
-     Текст с чёрной обводкой и жёсткой тенью: в Roblox нет text-shadow,
-     поэтому тень — отдельная копия метки на N пикселей ниже, под основной.
-     Копия, а не своя реализация: большая кнопка арсенала должна выглядеть
-     ровно как кнопка классов, а любые «почти такие же» отличия видно сразу. ]]
-local function displayText(parent, cfg)
-	local main = new("TextLabel", {
-		BackgroundTransparency = 1, FontFace = cfg.font, Text = cfg.text,
-		TextSize = cfg.textSize, TextColor3 = cfg.color,
-		Size = cfg.size, Position = cfg.pos,
-		AnchorPoint = cfg.anchor or Vector2.new(0, 0),
-		TextXAlignment = cfg.xAlign or Enum.TextXAlignment.Center,
-		TextYAlignment = cfg.yAlign or Enum.TextYAlignment.Center,
-		TextWrapped = cfg.wrapped or false, ZIndex = cfg.zIndex or 4,
-	})
-	if cfg.scaled then
-		main.TextScaled = true
-		new("UITextSizeConstraint", { MaxTextSize = cfg.textSize }, main)
-	end
-	if cfg.shadowY and cfg.shadowY > 0 then
-		local sh = main:Clone()
-		sh.Name = "Shadow"
-		sh.TextColor3 = C.black
-		sh.Position = cfg.pos + UDim2.fromOffset(0, cfg.shadowY)
-		sh.ZIndex = main.ZIndex - 1
-		if cfg.strokeT then stroke(sh, cfg.strokeT, C.black) end
-		sh.Parent = parent
-	end
-	if cfg.strokeT then stroke(main, cfg.strokeT, C.black) end
-	main.Parent = parent
-	return main
-end
 
 local ARSENAL_MODEL = "Arsenal_Circle"   -- модель-подставка со всеми пушками
 local CAMERA_PART   = "Camera_Arsenal"   -- парт-ориентир: позиция И угол камеры
@@ -194,9 +122,22 @@ local function findShowcase()
 	return best
 end
 
+local cameraRest, deckAt, deckWidth   -- ракурс и точка пушки в покое
+-- точка под пушку на носу катера
+local function findDeck()
+	local spot = findFirstNamed("GunSpot")
+	return spot and spot:IsA("BasePart") and spot or nil
+end
 local function resolveWorldRefs()
 	arsenalRoot = findShowcase()
 	cameraPart = asPart(workspace:FindFirstChild(CAMERA_PART) or findFirstNamed(CAMERA_PART))
+	-- метка качается вместе с кругом; ракурс берём один раз, спокойный
+	cameraRest = cameraRest or (cameraPart and cameraPart.CFrame)
+	local deck = not deckAt and findDeck()
+	if deck then
+		deckAt = deck.Position
+		deckWidth = math.max(deck.Size.X, deck.Size.Y, deck.Size.Z)
+	end
 	if not arsenalRoot then
 		warn("[Арсенал] в Workspace нет модели «" .. ARSENAL_MODEL .. "» — показывать нечего")
 	end
@@ -591,207 +532,200 @@ local function selectedId()
 end
 selectedIdRef = selectedId
 
----------------------------------------------------------------- каркас
+---------------------------------------------------------------- экран
 
-local gui = new("ScreenGui", {
-		--[[ ⚠️ ИМЯ МЕНЯТЬ НЕЛЬЗЯ: ПО НЕМУ ЛОББИ ПРЯЧЕТ СВОЮ ПАНЕЛЬ.
-	     LobbyMainUI держит список MENU_GUIS и, увидев в нём видимый Root, убирает
-	     нижний ряд кнопок и «ИГРАТЬ». Переименовали ScreenGui — и меню стало
-	     открываться поверх них, наезжая на кнопки. ]]
-	Name = "WeaponUpgradeGui", ResetOnSpawn = false, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, SafeAreaCompatibility = Enum.SafeAreaCompatibility.None,
-	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 110,
-}, playerGui)
+--[[ Чем пушка хороша — теми же числами, по которым она стреляет в океане.
+     row: { что, база, единица, прибавка за уровень, потолок }. Без прибавки число
+     не растёт, и стрелки «станет» у строки нет.
+     buy: две причины купить, пока пушка закрыта. ]]
+local DMG = Config.DMG_PER_STAR
+local ABOUT = {
+	Cannon = { color = "ff6a5a", rows = { { "Урон ядром", 100, "", DMG }, { "Снаряд", "ядро" } } },
+	Deffender = { color = "35d6e8", rows = { { "Точность", 80, " %", 0.0375, 100 }, { "Радиус защиты", 120, "", 0.1 }, { "Заряды", 3 } } },
+	MagmaCannon = { color = "ff8a3a", rows = { { "Урон", 100, "", DMG }, { "Огонь в секунду", 12, "", DMG }, { "Горит", 5, " с" } },
+		buy = { { "100", "урона и пожар на борту" }, { "5 с", "горит всё, куда попал" } } },
+	Big_Magma_Cannon = { color = "ff5a2b", rows = { { "Урон", 200, "", DMG }, { "Огонь в секунду", 24, "", DMG }, { "Горит", 5, " с" } } },
+	Pulemet_lvl_1 = { color = "2fd3b4", rows = { { "Урон пули", 15, "", DMG }, { "Урон в секунду", 62.5, "", DMG }, { "Пуль в минуту", 250 } } },
+	Pulemet_lvl_2 = { color = "ffb13d", rows = { { "Урон пули", 35, "", DMG }, { "Урон в секунду", 291.7, "", DMG }, { "Пуль в минуту", 500 } },
+		buy = { { "500", "пуль в минуту" }, { "Вдвое", "больнее первого" } } },
+}
 
--- Root видим только когда меню открыто; центр экрана кликов не ловит — там 3D
-local root = new("Frame", {
-	Name = "Root", BackgroundTransparency = 1, Active = false,
-	Size = UDim2.fromScale(1, 1), Visible = false,
-}, gui)
-
-local chrome = new("Frame", {
-	Name = "Chrome", BackgroundTransparency = 1, Active = false,
-	Size = UDim2.fromScale(1, 1), Visible = false,
-}, gui)
-local CROSS_BASE = 62
-local CROSS_SIZE = CROSS_BASE
-local LEFT_W, PANEL_H, L_HEAD_H, ROW_H, ROW_GAP, FOOT_H = 354, 438, 58, 78, 10, 44
-local RIGHT_W = 304
-
-local panelHolder = new("Frame", {
-	Name = "PanelHolder", BackgroundTransparency = 1,
-	AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.fromOffset(LEFT_W, PANEL_H),
-}, chrome)
-local panelScale = new("UIScale", {}, panelHolder)
-local panel = new("Frame", {
-	Name = "Panel", Size = UDim2.fromScale(1, 1), BorderSizePixel = 0,
-}, panelHolder)
-Theme.panel(panel)
-Theme.heading(panel, "ОРУЖИЕ", 32, UDim2.fromOffset(8, 0), UDim2.fromOffset(LEFT_W - 16, L_HEAD_H))
-
-local listScroll = new("ScrollingFrame", {
-	Name = "Rows", BackgroundTransparency = 1, BorderSizePixel = 0,
-	Position = UDim2.fromOffset(10, L_HEAD_H + 2),
-	Size = UDim2.new(1, -20, 1, -(L_HEAD_H + FOOT_H + 10)),
-	CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	ScrollBarThickness = 6, ScrollBarImageColor3 = C.blueLabel, ZIndex = 3,
-}, panel)
-new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Vertical, SortOrder = Enum.SortOrder.LayoutOrder,
-	Padding = UDim.new(0, ROW_GAP),
-}, listScroll)
-new("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingBottom = UDim.new(0, 3),
-	PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 7) }, listScroll)
-
--- подвал с балансом — как в классах: он же подсказывает, хватает ли на покупку
-local footer = new("Frame", {
-	Name = "Footer", AnchorPoint = Vector2.new(0, 1),
-	Position = UDim2.new(0, 0, 1, 0), Size = UDim2.fromOffset(LEFT_W, FOOT_H),
-	BackgroundColor3 = C.footerBg, BorderSizePixel = 0, ZIndex = 3,
-}, panel)
-new("TextLabel", {
-	BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 0),
-	Size = UDim2.fromOffset(120, FOOT_H), FontFace = FONT_BOLD, TextSize = 16,
-	TextColor3 = C.blueLabel, TextXAlignment = Enum.TextXAlignment.Left,
-	Text = "БАЛАНС:", ZIndex = 4,
-}, footer)
-new("ImageLabel", {
-	Name = "Coin", BackgroundTransparency = 1, Image = COIN_IMG,
-	ScaleType = Enum.ScaleType.Fit, AnchorPoint = Vector2.new(1, 0.5),
-	Position = UDim2.new(1, -130, 0.5, 0), Size = UDim2.fromOffset(24, 24), ZIndex = 4,
-}, footer)
-local balanceLbl = new("TextLabel", {
-	Name = "Balance", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -16, 0, 0), Size = UDim2.fromOffset(120, FOOT_H),
-	FontFace = FONT_DISPLAY, TextSize = 20, TextColor3 = C.gold,
-	TextXAlignment = Enum.TextXAlignment.Right, Text = "0", ZIndex = 4,
-}, footer)
-stroke(balanceLbl, 2, C.black)
-
----------------------------------------------------------------- правая колонка
-
-local details = new("Frame", {
-	Name = "WeaponStats", AnchorPoint = Vector2.new(1, 0.5),
-	Size = UDim2.fromOffset(RIGHT_W, 190), BorderSizePixel = 0,
-}, chrome)
-local detailsScale = new("UIScale", {}, details)
-Theme.panel(details)
-Theme.heading(details, "ХАРАКТЕРИСТИКИ", 27, UDim2.fromOffset(12, 7), UDim2.fromOffset(RIGHT_W - 24, 46))
-local titleHolder = new("Frame", {
-	Name = "Title", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 48),
-	Size = UDim2.fromOffset(400, 62), BackgroundTransparency = 1,
-}, chrome)
-local titleScale = new("UIScale", {}, titleHolder)
-Theme.heading(titleHolder, "АРСЕНАЛ", 46, UDim2.fromScale(0, 0), UDim2.fromScale(1, 1))
-local nameLabel = Theme.heading(titleHolder, "", 34, UDim2.fromScale(0, 1), UDim2.new(1, 0, 0, 42), Theme.white)
-local levelRow = new("Frame", {
-	Name = "LevelRow", BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 64),
-	Size = UDim2.fromOffset(RIGHT_W - 32, 26), ZIndex = 3,
-}, details)
-new("TextLabel", {
-	BackgroundTransparency = 1, Size = UDim2.fromOffset(104, 26),
-	FontFace = FONT_BOLD, TextSize = 18, TextColor3 = Theme.secondary,
-	TextXAlignment = Enum.TextXAlignment.Left, Text = "Уровень",
-}, levelRow)
-local levelStars = new("Frame", {
-	BackgroundTransparency = 1, Position = UDim2.fromOffset(108, -1),
-	Size = UDim2.fromOffset(160, 28),
-}, levelRow)
-new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder,
-	VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 4),
-}, levelStars)
-
-local function makeStatBar(y, label, fill)
-	local holder = new("Frame", {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(16, y),
-		Size = UDim2.fromOffset(RIGHT_W - 32, 26), ZIndex = 3,
-	}, details)
-	new("TextLabel", {
-		BackgroundTransparency = 1, Size = UDim2.fromOffset(84, 26),
-		FontFace = Theme.headingFont, TextSize = 18, TextColor3 = C.white,
-		TextXAlignment = Enum.TextXAlignment.Left, Text = label,
-	}, holder)
-	local bg = new("Frame", {
-		Position = UDim2.fromOffset(76, 6), Size = UDim2.new(1, -126, 0, 14),
-		BackgroundColor3 = C.barBg, BorderSizePixel = 0,
-	}, holder)
-	new("UICorner", { CornerRadius = UDim.new(0, 7) }, bg)
-	local bar = new("Frame", {
-		Size = UDim2.fromScale(0, 1), BackgroundColor3 = fill, BorderSizePixel = 0,
-	}, bg)
-	new("UICorner", { CornerRadius = UDim.new(0, 7) }, bar)
-	local value = new("TextLabel", {
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.fromScale(1, 0),
-		Size = UDim2.fromOffset(46, 26), BackgroundTransparency = 1, FontFace = FONT_BOLD,
-		Text = "", TextSize = 15, TextColor3 = Theme.white, TextXAlignment = Enum.TextXAlignment.Right,
-	}, holder)
-	return { holder = holder, bar = bar, value = value }
+local RARITY = { gray = "common", green = "uncommon", blue = "rare", epic = "epic" }
+local list = {}
+for _, w in ipairs(Config.Weapons) do
+	if inArsenal(w.id) and ABOUT[w.id] then
+		table.insert(list, { id = w.id, color = ABOUT[w.id].color, rarity = RARITY[w.rarity], weapon = w })
+	end
 end
-local dmgBar = makeStatBar(104, "УРОН", C.dmgFill)
-local rofBar = makeStatBar(143, "ТЕМП", C.rofFill)
+local selected = ""
+local isOpen = false
+local openMenu, closeMenu, pick, refreshAll, act
 
----------------------------------------------------------------- кнопки
-
---[[ ⚠️ КНОПКА ОДНА НА ЧЕТЫРЕ СОСТОЯНИЯ И СТОИТ ТАМ ЖЕ, ГДЕ В МЕНЮ КЛАССОВ.
-     Там она давно найдена: широкая, по центру экрана, на 120 пикселей выше
-     нижней кромки — ровно над панелью лобби, ничего не перекрывая. Держим тот
-     же размер, цвет и посадку: два меню-витрины должны ощущаться одним экраном,
-     а не двумя разными игрушками.
-     Состояния: КУПИТЬ → УЛУЧШИТЬ → МАКС. УРОВЕНЬ. Отдельной кнопки «ВЫБРАТЬ»
-     нет — выбор делается щелчком по карточке, как и раньше.
-     Монета и подпись лежат в общем ряду: раньше монета висела в углу кнопки
-     поверх центрированного текста и налезала на длинные подписи. ]]
-local ACT_W, ACT_H = 360, 68
-
-local actionHolder = new("Frame", {
-	Name = "ActionHolder", AnchorPoint = Vector2.new(0.5, 1),
-	Size = UDim2.fromOffset(ACT_W, ACT_H),
-	BackgroundTransparency = 1, ZIndex = 6,
-}, chrome)
-local actionScale = new("UIScale", { Scale = 1 }, actionHolder)
-
-local actionBtn = new("TextButton", {
-	Name = "Action", Size = UDim2.fromOffset(ACT_W, ACT_H),
-	BackgroundColor3 = Theme.white, BorderSizePixel = 0, AutoButtonColor = false,
-	Text = "", ZIndex = 6,
-}, actionHolder)
--- ⚠️ БЕЗ UICorner: у кнопки в меню классов углы прямые, скругление сразу выдаёт
--- «другую» кнопку.
-local actionGradient = Theme.actionButton(actionBtn)
-
---[[ ⚠️ КЕГЛЬ ПОСТОЯННЫЙ, БЕЗ TextScaled — И ЭТО ОТЛИЧИЕ ОТ МЕНЮ КЛАССОВ.
-     Там подпись подгоняется под рамку: «УЛУЧШИТЬ — 50 000» длинная и ужимается,
-     а короткая «УЛУЧШИТЬ — 480» растягивается до потолка. В итоге одна и та же
-     кнопка в двух меню показывала БУКВЫ РАЗНОГО РАЗМЕРА — именно это и бросалось
-     в глаза при сравнении.
-     Поэтому кегль здесь фиксированный: цена меняет длину строки, а не её высоту.
-     Самая длинная реальная подпись («УЛУЧШИТЬ — 12 000») при 28 занимает около
-     250 пикселей из 320 доступных — запас есть. Появится цена длиннее — надо
-     расширять кнопку, а не мельчить шрифт. ]]
-local actionLabel = displayText(actionBtn, {
-	-- 32, а не 34: в классах TextScaled ужимает длинную «УЛУЧШИТЬ — 50 000»
-	-- примерно до этого размера, и на глаз кнопки совпадают. Поля по краям
-	-- уменьшены с 20 до 10 пикселей — так самая длинная цена влезает без подгонки.
-	text = "КУПИТЬ", font = Theme.headingFont, textSize = 32, color = C.white,
-	size = UDim2.fromOffset(ACT_W - 20, ACT_H - 18), pos = UDim2.fromOffset(10, 9),
-	strokeT = 2, shadowY = 4, zIndex = 7,
+local ui = Screen.create({
+	name = "WeaponUpgradeGui", key = "Weapons", closeIcon = Config.CLOSE_ICON,
+	rows = { { 66, 38 }, { 114, 44 }, { 160, 44 }, { 206, 44 } }, actionY = 266, cards = list,
+	onPick = function(i) pick(list[i].id) end,
+	onAction = function() act() end,
+	onClose = function() closeMenu() end,
+	refresh = function() refreshAll() end,
+	onLayout = function() if _G.LobbyCameraOwner == "Weapons" then frameSelectedWeapon(0.12) end end,
 })
 
----------------------------------------------------------------- эффект прокачки
+local STAR_FULL = "rbxassetid://128165533748650"
+local STAR_HALF = "rbxassetid://104758515646132"
+local GAIN = Color3.fromHex("7dff8a")
+local stars = {}
+for i = 1, Config.MAX_DISPLAY_STARS do
+	stars[i] = Screen.new("ImageLabel", {
+		BackgroundTransparency = 1, Position = UDim2.fromOffset((i - 1) * 42, 0), Size = UDim2.fromOffset(38, 38),
+		ScaleType = Enum.ScaleType.Fit, Image = STAR_FULL, ZIndex = 4,
+	}, ui.rows[1])
+end
+local lines = {}
+for i = 1, 3 do
+	local f = ui.rows[i + 1]
+	local W = Screen.WIDTH
+	local track = Screen.new("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.82, BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 34), Size = UDim2.new(1, 0, 0, 7), ZIndex = 3,
+	}, f)
+	Screen.round(track, 4)
+	local gain = Screen.new("Frame", { BackgroundColor3 = GAIN, BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), ZIndex = 4 }, track)
+	Screen.round(gain, 4)
+	local fill = Screen.new("Frame", { BorderSizePixel = 0, Size = UDim2.fromScale(0, 1), ZIndex = 5 }, track)
+	Screen.round(fill, 4)
+	lines[i] = {
+		frame = f, track = track, gain = gain, fill = fill,
+		what = Screen.text(f, 23, UDim2.fromOffset(0, 2), UDim2.fromOffset(W - 270, 30), Screen.LEFT),
+		now = Screen.text(f, 30, UDim2.fromOffset(W - 260, 0), UDim2.fromOffset(120, 32), Screen.RIGHT),
+		arrow = Screen.text(f, 22, UDim2.fromOffset(W - 136, 2), UDim2.fromOffset(32, 30), nil, GAIN),
+		next = Screen.text(f, 30, UDim2.fromOffset(W - 100, 0), UDim2.fromOffset(100, 32), Screen.RIGHT, GAIN),
+		-- тот же ряд для «почему купить»
+		value = Screen.text(f, 36, UDim2.fromOffset(0, 0), UDim2.fromOffset(150, 42), Screen.RIGHT),
+		why = Screen.text(f, 23, UDim2.fromOffset(168, 3), UDim2.fromOffset(W - 168, 36), Screen.LEFT),
+	}
+	lines[i].arrow.Text = ">"
+end
+
+local function valueAt(row, level)
+	if type(row[2]) == "string" then return row[2] end
+	local v = row[2] * (1 + (row[4] or 0) * level)
+	return row[5] and math.min(row[5], v) or v
+end
+local function show(v, unit)
+	if type(v) == "string" then return v end
+	local r = math.floor(v * 10 + 0.5) / 10
+	local s = r >= 1000 and Screen.price(r) or (r % 1 == 0 and tostring(math.floor(r)) or (("%.1f"):format(r):gsub("%.", ",")))
+	return s .. (unit or "")
+end
+
+-- в карточке стоит сама пушка с круга, отдельные картинки не нужны
+local pictured = {}
+local function pictureCards()
+	if not arsenalRoot then return end
+	for i, item in ipairs(list) do
+		local source = not pictured[i] and weaponModel(item.id)
+		if source then
+			pictured[i] = true
+			local view = Screen.new("ViewportFrame", {
+				BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4,
+				Ambient = Color3.fromRGB(190, 190, 200), LightColor = Color3.fromRGB(255, 244, 225), LightDirection = Vector3.new(-1, -1.2, -0.6),
+			}, ui.cards[i].clip)
+			local copy = source:Clone()
+			-- порядок потомков у копии тот же, что у оригинала: по нему берём родную прозрачность
+			local originals = source:GetDescendants()
+			for n, d in ipairs(copy:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = 0
+					local snap = visSnapshot[originals[n]]
+					if snap and snap.tr then d.Transparency = snap.tr end
+				elseif d:IsA("LuaSourceContainer") or d:IsA("LayerCollector") or d:IsA("ProximityPrompt") then
+					d:Destroy()
+				end
+			end
+			copy.Parent = view
+			local cf, size = copy:GetBoundingBox()
+			local cam = Screen.new("Camera", { FieldOfView = 30 }, view)
+			local main = copy:FindFirstChild("Main", true) or copy:FindFirstChildWhichIsA("BasePart", true)
+			local yaw = select(2, main.CFrame:ToOrientation())
+			local from = CFrame.Angles(0, yaw, 0) * Vector3.new(-1, 0.55, -1).Unit
+			cam.CFrame = CFrame.lookAt(cf.Position + from * size.Magnitude * 1.75, cf.Position)
+			view.CurrentCamera = cam
+		end
+	end
+end
+
+function refreshAll()
+	if selected == "" or not Config.ById[selected] then selected = selectedId() end
+	local w, about = Config.ById[selected], ABOUT[selected]
+	if not w or not about then return end
+	local owned, level, color = isOwned(w.id), levelsOf(w), Color3.fromHex(about.color)
+	local top = Config.maxLevelsFor(w)
+	for i, item in ipairs(list) do
+		if isOwned(item.id) then ui.badge(i, nil) else ui.badge(i, "+", Screen.GREEN) end
+	end
+	ui.title.Text = w.name
+	local lit = owned and starsOf(w) or 0
+	for i, star in ipairs(stars) do
+		star.Visible = owned
+		star.Image = (lit < i and lit >= i - 0.5) and STAR_HALF or STAR_FULL
+		star.ImageColor3 = lit >= i - 0.5 and Color3.new(1, 1, 1) or Color3.fromHex("55697d")
+	end
+	for i, l in ipairs(lines) do
+		local row, buy = owned and about.rows[i], not owned and about.buy and about.buy[i]
+		l.frame.Visible = (row or buy) ~= nil and (row or buy) ~= false
+		l.track.Visible = row and row[4] ~= nil or false
+		l.what.Text, l.now.Text, l.next.Text, l.arrow.Visible, l.value.Text, l.why.Text = "", "", "", false, "", ""
+		if row then
+			local now, nxt = valueAt(row, level), valueAt(row, level + 1)
+			local grows = row[4] ~= nil and level < top and nxt > now
+			l.what.Text, l.now.Text = row[1], show(now, row[3])
+			-- без «станет» число встаёт к правому краю
+			l.now.Position = UDim2.fromOffset(Screen.WIDTH - (grows and 260 or 120), 0)
+			l.arrow.Visible = grows
+			l.next.Text = grows and show(nxt, row[3]) or ""
+			if row[4] then
+				local full = valueAt(row, top)
+				l.fill.BackgroundColor3 = color
+				l.fill.Size = UDim2.fromScale(math.clamp(now / full, 0, 1), 1)
+				l.gain.Size = UDim2.fromScale(grows and math.clamp(nxt / full, 0, 1) or 0, 1)
+			end
+		elseif buy then
+			l.value.Text, l.why.Text, l.value.TextColor3 = buy[1], buy[2], color
+		end
+	end
+	if not owned then
+		ui.setAction(Screen.GREEN, "КУПИТЬ", Config.UnlockById[w.id].price)
+	elseif level < top then
+		ui.setAction(Screen.GREEN, "УЛУЧШИТЬ", Config.priceFor(w, starsOf(w)))
+	else
+		ui.setAction(Screen.STEEL, "МАКСИМУМ")
+	end
+end
+
+local busyClient = false
+local function invoke(action, id)
+	if busyClient then return end
+	busyClient = true
+	local ok, res = pcall(function() return upgradeRemote:InvokeServer(action, id) end)
+	busyClient = false
+	if not ok or type(res) ~= "table" then return { ok = false, err = "Сервер не ответил" } end
+	return res
+end
 
 --[[ ⚠️ ЗВУК ТОТ ЖЕ, ЧТО У ЕЖЕДНЕВНЫХ НАГРАД И СТАРОЙ ПРОКАЧКИ.
      Вариант выбирается атрибутом UpgradeSoundVariant: его переключает
      админ-панель («Level Up» против старого «дзыня»), и меню обязано его
      уважать — иначе тумблер в панели ни на что не влияет. ]]
-local levelUpSound = new("Sound", {
+local levelUpSound = Screen.new("Sound", {
 	Name = "UpgradeLevelUp", SoundId = "rbxassetid://6079105785", Volume = 0.6,
-}, gui)
-local chimeLow = new("Sound", {
+}, game:GetService("SoundService"))
+local chimeLow = Screen.new("Sound", {
 	SoundId = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.25, PlaybackSpeed = 0.7,
-}, gui)
-local chimeHigh = new("Sound", {
+}, game:GetService("SoundService"))
+local chimeHigh = Screen.new("Sound", {
 	SoundId = "rbxasset://sounds/electronicpingshort.wav", Volume = 0.3, PlaybackSpeed = 0.95,
-}, gui)
+}, game:GetService("SoundService"))
 
 local function playUpgradeSound()
 	if player:GetAttribute("UpgradeSoundVariant") == "chime" then
@@ -802,38 +736,6 @@ local function playUpgradeSound()
 	end
 end
 
---[[ Реакция на успешную прокачку: кнопка приседает и распрямляется, по ней
-     проходит белая вспышка, от неё расходится кольцо, а полученная звезда
-     подпрыгивает. Всё на твинах и без единого кадра ожидания: игрок должен
-     увидеть, что нажатие СРАБОТАЛО, даже если цифры на экране изменились
-     незаметно. ]]
-local flash = new("Frame", {
-	Name = "Flash", BackgroundColor3 = C.white, BackgroundTransparency = 1,
-	Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 9,
-}, actionBtn)
-
-local ring = new("Frame", {
-	Name = "Ring", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
-	Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(ACT_W, ACT_H),
-	Visible = false, ZIndex = 5,
-}, actionBtn)
-local ringStroke = stroke(ring, 4, C.white)
-
-local function punchStars()
-	-- подпрыгивает последняя зажжённая звезда: именно её игрок только что купил
-	local lit
-	for i = 1, Config.MAX_DISPLAY_STARS do
-		local icon = levelStars:FindFirstChild("Star" .. i)
-		if icon and icon.ImageColor3 == C.gold then lit = icon end
-	end
-	if not lit then return end
-	local base = lit.Size
-	TweenService:Create(lit, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Size = UDim2.fromOffset(base.X.Offset * 1.5, base.Y.Offset * 1.5) }):Play()
-	task.delay(0.14, function()
-		TweenService:Create(lit, TweenInfo.new(0.18), { Size = base }):Play()
-	end)
-end
 
 --[[ ⚠️ МОДЕЛЬ ПУЛЬСИРУЕТ ЧЕРЕЗ ScaleTo, А ScaleTo — НЕ СВОЙСТВО.
      Твинить его напрямую нельзя, поэтому твиним число в NumberValue и на каждое
@@ -875,366 +777,54 @@ local function pulseShownModel()
 	end)
 end
 
-local function playUpgradeFx()
-	playUpgradeSound()
-	pulseShownModel()
 
-	-- кнопка: короткое приседание и возврат
-	if actionScale then
-		local base = actionScale.Scale
-		TweenService:Create(actionScale, TweenInfo.new(0.08), { Scale = base * 0.94 }):Play()
-		task.delay(0.09, function()
-			TweenService:Create(actionScale,
-				TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-				{ Scale = base }):Play()
-		end)
-	end
-
-	-- белая вспышка по кнопке
-	flash.BackgroundTransparency = 0.35
-	TweenService:Create(flash, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
-
-	-- расходящееся кольцо
-	ring.Size = UDim2.fromOffset(ACT_W, ACT_H)
-	ringStroke.Transparency = 0
-	ring.Visible = true
-	TweenService:Create(ring, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = UDim2.fromOffset(ACT_W * 1.35, ACT_H * 2.1) }):Play()
-	TweenService:Create(ringStroke, TweenInfo.new(0.45), { Transparency = 1 }):Play()
-	task.delay(0.5, function() ring.Visible = false end)
-
-	punchStars()
-end
-
-local actionMode = "buy"   -- buy | upgrade | max
-
-actionBtn.MouseEnter:Connect(function()
-	if actionMode ~= "max" then actionBtn.BackgroundColor3 = Color3.fromRGB(238, 255, 218) end
-end)
-actionBtn.MouseLeave:Connect(function() actionBtn.BackgroundColor3 = Theme.white end)
-
-local closeBtn = new("ImageButton", {
-	Name = "Close", AnchorPoint = Vector2.new(1, 0),
-	Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(CROSS_SIZE, CROSS_SIZE),
-	BackgroundTransparency = 1, Image = Config.CLOSE_ICON,
-	ScaleType = Enum.ScaleType.Fit, AutoButtonColor = false, ZIndex = 8,
-}, chrome)
-local CROSS_HOVER = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-closeBtn.MouseEnter:Connect(function()
-	TweenService:Create(closeBtn, CROSS_HOVER,
-		{ Size = UDim2.fromOffset(CROSS_SIZE * 1.08, CROSS_SIZE * 1.08) }):Play()
-end)
-closeBtn.MouseLeave:Connect(function()
-	TweenService:Create(closeBtn, CROSS_HOVER,
-		{ Size = UDim2.fromOffset(CROSS_SIZE, CROSS_SIZE) }):Play()
-end)
-
-
--- всплывающая ошибка от сервера
-local toast = new("TextLabel", {
-	Name = "Toast", BackgroundColor3 = Theme.panelBottom, BackgroundTransparency = 0.05,
-	AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0, -8),
-	Size = UDim2.fromOffset(ACT_W, 44), TextWrapped = true, ZIndex = 10,
-	FontFace = FONT_BOLD, TextSize = 20, TextColor3 = C.white, Text = "", Visible = false,
-}, actionHolder)
-new("UIStroke", { Thickness = 2, Color = Theme.error, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, toast)
-
-local toastToken = 0
-local function showToast(text)
-	toastToken += 1
-	local my = toastToken
-	toast.Text = text
-	toast.Visible = true
-	task.delay(2.5, function()
-		if toastToken == my then toast.Visible = false end
-	end)
-end
-
----------------------------------------------------------------- карточки
-
-local cards = {}   -- [id] = { frame, stroke, stars, priceLabel, ownedLabel, coin }
-
-local function makeStarRow(parent, size)
-	local row = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromOffset(size * 5 + 12, size) }, parent)
-	new("UIListLayout", {
-		FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder,
-		VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 3),
-	}, row)
-	local icons = {}
-	for i = 1, Config.MAX_DISPLAY_STARS do
-		icons[i] = new("ImageLabel", {
-			LayoutOrder = i, BackgroundTransparency = 1, Image = STAR_FULL,
-			ScaleType = Enum.ScaleType.Fit, Size = UDim2.fromOffset(size, size),
-			ImageColor3 = C.starOff,
-		}, row)
-	end
-	return { row = row, icons = icons }
-end
-
--- ⚠️ ПОЛОВИНКИ ЗВЁЗД НАСТОЯЩИЕ: шаг прокачки — 0.5 звезды (STARS_PER_UPGRADE),
--- и округление до целых врало бы игроку на каждом втором уровне.
-local function paintStars(starRow, value)
-	for i, icon in ipairs(starRow.icons) do
-		if value >= i then
-			icon.Image = STAR_FULL
-			icon.ImageColor3 = C.gold
-		elseif value >= i - 0.5 then
-			icon.Image = STAR_HALF
-			icon.ImageColor3 = C.gold
-		else
-			icon.Image = STAR_FULL
-			icon.ImageColor3 = C.starOff
-		end
-	end
-end
-
-local selected = ""
-
---[[ ⚠️ СТРОКА СОБРАНА ПО МЕНЮ КЛАССОВ: тёмный корпус, чёрная рамка, у
-     выбранной — белая; слева квадрат с иконкой на тёмной подложке, справа
-     звёзды в углу, под именем «КУПЛЕНО» зелёным или цена с монетой.
-     Высота 78 как там же; на телефоне выше — список листается пальцем, и на
-     низких строках промах по соседней случается постоянно. ]]
-local function buildCard(w, order)
-	local rowH = ROW_H
-	local card = new("TextButton", {
-		Name = w.id, LayoutOrder = order, AutoButtonColor = false, Text = "",
-		Size = UDim2.new(1, 0, 0, rowH),
-		BackgroundColor3 = C.itemBg, BorderSizePixel = 0, ZIndex = 4,
-	}, listScroll)
-	local rim = stroke(card, 2, Theme.cardEdge)
-
-	local iconBox = new("Frame", {
-		Position = UDim2.fromOffset(8, (rowH - 56) / 2), Size = UDim2.fromOffset(56, 56),
-		BackgroundColor3 = Theme.panelBottom, BorderSizePixel = 0, ZIndex = 5,
-	}, card)
-	Theme.artTile(iconBox, Color3.fromHex(w.color or "9a9a9a"))
-
-	if w.icon and w.icon ~= "" then
-		new("ImageLabel", {
-			BackgroundTransparency = 1, Image = w.icon, ScaleType = Enum.ScaleType.Fit,
-			Position = UDim2.fromOffset(4, 4), Size = UDim2.fromOffset(48, 48), ZIndex = 6,
-		}, iconBox)
-	else
-		-- иконки в каталоге может не быть — рисуем первые буквы, а не пустоту
-		new("TextLabel", {
-			BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
-			FontFace = FONT_DISPLAY, TextSize = 22, TextColor3 = C.nameMuted,
-			Text = string.sub(w.name, 1, 2), ZIndex = 6,
-		}, iconBox)
-	end
-
-	local nameLbl = new("TextLabel", {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(76, 10),
-		Size = UDim2.new(1, -179, 0, 26), FontFace = FONT_DISPLAY, TextSize = 18,
-		TextColor3 = C.white, TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = true, TextWrapped = true, Text = w.name, ZIndex = 5,
-	}, card)
-	new("UITextSizeConstraint", { MaxTextSize = 18 }, nameLbl)
-	stroke(nameLbl, 2, C.black)
-
-	-- звёзды в правом верхнем углу строки, как у классов
-	local starRow = makeStarRow(card, 16)
-	starRow.row.AnchorPoint = Vector2.new(1, 0)
-	starRow.row.Position = UDim2.new(1, -10, 0, 10)
-	starRow.row.ZIndex = 5
-
-	local rarity = new("TextLabel", {
-		BackgroundTransparency = 1, Position = UDim2.fromOffset(76, 40),
-		Size = UDim2.fromOffset(150, 24), FontFace = FONT_BOLD, TextSize = 15,
-		TextColor3 = Color3.fromHex(w.color or "9a9a9a"),
-		TextXAlignment = Enum.TextXAlignment.Left, Text = w.rarityName or "", ZIndex = 5,
-	}, card)
-
-	local ownedLbl = new("TextLabel", {
-		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 42), Size = UDim2.fromOffset(150, 22),
-		FontFace = FONT_BOLD, TextSize = 15, TextColor3 = C.greenOwned,
-		TextXAlignment = Enum.TextXAlignment.Right, Text = "КУПЛЕНО",
-		Visible = false, ZIndex = 5,
-	}, card)
-
-	local priceLbl = new("TextLabel", {
-		BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -10, 0, 40), Size = UDim2.fromOffset(110, 24),
-		FontFace = FONT_DISPLAY, TextSize = 18, TextColor3 = C.gold,
-		TextXAlignment = Enum.TextXAlignment.Right, Text = "", Visible = false, ZIndex = 5,
-	}, card)
-	stroke(priceLbl, 2, C.black)
-
-	local priceCoin = new("ImageLabel", {
-		BackgroundTransparency = 1, Image = COIN_IMG, ScaleType = Enum.ScaleType.Fit,
-		AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -122, 0, 41),
-		Size = UDim2.fromOffset(20, 20), Visible = false, ZIndex = 5,
-	}, card)
-
-	cards[w.id] = {
-		frame = card, rim = rim, stars = starRow,
-		owned = ownedLbl, price = priceLbl, coin = priceCoin,
-	}
-	return card
-end
-
----------------------------------------------------------------- обновление
-
-local refreshAll
-
-local busyClient = false
-local function invoke(action, id)
-	if busyClient then return end
-	busyClient = true
-	local ok, res = pcall(function() return upgradeRemote:InvokeServer(action, id) end)
-	busyClient = false
-	if not ok or type(res) ~= "table" then
-		showToast("Сервер не ответил")
-		return
-	end
-	if not res.ok and res.err then showToast(res.err) end
-	refreshAll()
-	return res
-end
-
-local function selectWeapon(id)
-	-- ⚠️ ПОВТОРНЫЙ КЛИК ПО ТОЙ ЖЕ КАРТОЧКЕ ТОЖЕ ПЕРЕРИСОВЫВАЕТ ВИТРИНУ.
-	-- Раньше он выходил сразу: «уже выбрано». Но если модель к тому моменту
-	-- почему-то погашена (её скрыли до того, как она догрузилась), игроку нечем
-	-- было её вернуть — клик молчал. Дешевле показать ещё раз, чем объяснять.
-	if selected == id then
-		showOnly(id)
-		return
-	end
-	--[[ ⚠️ НЕКУПЛЕННУЮ ПУШКУ МОЖНО РАССМАТРИВАТЬ.
-	     Раньше клик по ней отвечал «сначала купи её» — то есть магазин прятал
-	     товар от покупателя. Теперь выбор в меню = ПРОСМОТР: модель встаёт на
-	     круг, показываются её характеристики и цена. На сервер выбор уходит
-	     только для купленных (см. ниже) — витрина в лобби у остальных игроков
-	     и пушка в бою от разглядывания не меняются. ]]
+--[[ ⚠️ НЕКУПЛЕННУЮ ПУШКУ МОЖНО РАССМАТРИВАТЬ: она встаёт на круг, видны её сила
+     и цена. На сервер выбор уходит только для купленных. ]]
+function pick(id)
 	selected = id
+	for i, item in ipairs(list) do if item.id == id then ui.select(i) end end
+	ui.dragX = 0
 	showOnly(id)
 	refreshAll()
-	if isOwned(id) then
-		task.spawn(invoke, "select", id)
-	end
+	ui.slideIn()
+	pulseShownModel()
+	if isOwned(id) then task.spawn(invoke, "select", id) end
 end
 
-function refreshAll()
-	if selected == "" or not Config.ById[selected] then selected = selectedId() end
-
-	for _, w in ipairs(Config.Weapons) do
-		local c = cards[w.id]
-		if c then
-			local owned = isOwned(w.id)
-			local isSel = (w.id == selected)
-			-- выбранная строка: светлее корпус и белая рамка (как в меню классов)
-			c.frame.BackgroundColor3 = isSel and C.itemSel or C.itemBg
-			c.rim.Color = isSel and Theme.rim or Theme.cardEdge
-			paintStars(c.stars, owned and starsOf(w) or 0)
-			c.owned.Visible = owned
-			c.price.Visible = not owned
-			c.coin.Visible = not owned
-			if not owned then
-				local unlock = Config.UnlockById[w.id]
-				c.price.Text = tostring(unlock and unlock.price or 0)
-			end
-		end
-	end
-
-	balanceLbl.Text = tostring(balance())
-
+function act()
 	local w = Config.ById[selected]
 	if not w then return end
-
-	nameLabel.Text = w.name
-	-- звёзды уровня справа: собираем ряд один раз, дальше только перекрашиваем
-	if not levelStars:FindFirstChild("Star1") then
-		for i = 1, Config.MAX_DISPLAY_STARS do
-			new("ImageLabel", {
-				Name = "Star" .. i, LayoutOrder = i, BackgroundTransparency = 1,
-				Image = STAR_FULL, ScaleType = Enum.ScaleType.Fit,
-				Size = UDim2.fromOffset(28, 28), ImageColor3 = C.starOff,
-			}, levelStars)
-		end
-	end
-	local stars = isOwned(w.id) and starsOf(w) or 0
-	for i = 1, Config.MAX_DISPLAY_STARS do
-		local icon = levelStars:FindFirstChild("Star" .. i)
-		if icon then
-			if stars >= i then
-				icon.Image = STAR_FULL; icon.ImageColor3 = C.gold
-			elseif stars >= i - 0.5 then
-				icon.Image = STAR_HALF; icon.ImageColor3 = C.gold
-			else
-				icon.Image = STAR_FULL; icon.ImageColor3 = C.starOff
-			end
-		end
-	end
-
-	-- полосы: базовый процент × множитель за уровни, но не выше сотни
-	local levels = levelsOf(w)
-	local dmgPct = math.min(100, (w.baseDmgPct or 0) * Config.multFor(levels))
-	dmgBar.bar.Size = UDim2.fromScale(dmgPct / 100, 1)
-	dmgBar.value.Text = ("%d%%"):format(math.round(dmgPct))
-	local hasRof = (w.baseRofPct or 0) > 0
-	rofBar.holder.Visible = hasRof
-	details.Size = UDim2.fromOffset(RIGHT_W, hasRof and 190 or 150)
-	if hasRof then
-		local rofPct = math.min(100, w.baseRofPct * Config.rofMultFor(levels))
-		rofBar.bar.Size = UDim2.fromScale(rofPct / 100, 1)
-		rofBar.value.Text = ("%d%%"):format(math.round(rofPct))
-	end
-
-	-- одна кнопка на три состояния: купить → улучшить → макс
-	local owned = isOwned(w.id)
-	local maxLevels = Config.maxLevelsFor(w)
-	if not owned then
-		actionMode = "buy"
-		local unlock = Config.UnlockById[w.id]
-		actionLabel.Text = "КУПИТЬ — " .. tostring(unlock and unlock.price or 0)
-	elseif levels < maxLevels then
-		actionMode = "upgrade"
-		actionLabel.Text = "УЛУЧШИТЬ — " .. tostring(Config.priceFor(w, starsOf(w)))
-	else
-		actionMode = "max"
-		actionLabel.Text = "МАКС. УРОВЕНЬ"
-	end
-	local aShadow = actionBtn:FindFirstChild("Shadow")
-	if aShadow then aShadow.Text = actionLabel.Text end
-	actionGradient.Color = actionMode == "max" and Theme.inactive or Theme.action
-	actionBtn.BackgroundColor3 = Theme.white
+	local action = not isOwned(w.id) and "unlock" or levelsOf(w) < Config.maxLevelsFor(w) and "upgrade" or nil
+	if not action then return ui.shake() end
+	-- радуемся только после ответа сервера: покупку он мог и отклонить
+	local res = invoke(action, w.id)
+	if not res then return end
+	if not res.ok then return ui.fail(tostring(res.err or "ОШИБКА")) end
+	refreshAll()
+	ui.celebrate()
+	playUpgradeSound()
+	pulseShownModel()
 end
 
 ---------------------------------------------------------------- открытие и закрытие
 
-local previewCenter, previewSize
+-- Кадр строим по точке на носу, а не по пушке: у всех пушек он один, поэтому при выборе
+-- камера не прыгает, а пушка всегда стоит на своём месте слева.
 frameSelectedWeapon = function(duration)
-	if not cameraPart or not previewSize then return end
-	local marker = cameraPart.CFrame * CFrame.Angles(0, math.rad(-10), 0)
-	local viewport, center = Layout.projection(previewCenter)
-	local target = Framing.cameraFrame(marker, shownModel, viewport, camera.FieldOfView, center, previewSize)
+	if not cameraRest or not deckAt then return end
+	local viewport, center = Layout.projection(ui.previewPoint)
+	local perUnit = 2 * math.tan(math.rad(camera.FieldOfView / 2)) / viewport.Y   -- студов на пиксель в метре от камеры
+	-- пушка во всю свою половину
+	local distance = deckWidth * 1.3 / (math.min(ui.previewSize.X * 1.2, ui.previewSize.Y * 1.5) * perUnit)
+	local px = perUnit * distance
+	local turn = cameraRest.Rotation
+	local focus = deckAt + Vector3.new(0, deckWidth * 0.3, 0)
+	local target = CFrame.new(focus) * turn
+		* CFrame.new((viewport.X / 2 - center.X) * px, (center.Y - viewport.Y / 2) * px, distance)
 	if camTween then camTween:Cancel() end
 	camTween = TweenService:Create(camera, TweenInfo.new(duration, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { CFrame = target })
 	camTween:Play()
 end
-
-local function fitScale()
-	if gui.AbsoluteSize.X < 2 or gui.AbsoluteSize.Y < 2 then return end
-	local d = Layout.showcase(gui.AbsoluteSize, true)
-	panelScale.Scale = d.panelScale
-	detailsScale.Scale = d.panelScale
-	titleScale.Scale = d.scale
-	actionScale.Scale = d.scale
-	panelHolder.Position = UDim2.fromOffset(d.left.X, d.left.Y)
-	details.Position = UDim2.fromOffset(d.right.X, d.right.Y)
-	titleHolder.Position = UDim2.fromOffset(d.axis, d.titleY)
-	actionHolder.Position = UDim2.fromOffset(d.axis, d.actionY)
-	CROSS_SIZE = d.closeSize
-	closeBtn.Size = UDim2.fromOffset(CROSS_SIZE, CROSS_SIZE)
-	closeBtn.Position = UDim2.new(1, -d.closeInset, 0, d.closeInset)
-	previewCenter, previewSize = d.previewCenter, d.previewSize
-	if _G.LobbyCameraOwner == "Weapons" then frameSelectedWeapon(0.12) end
-end
-
-local isOpen = false
 
 --[[ Торговец у лавки арсенала реагирует на меню: машет, слушает, прощается.
      ⚠️ ЛОКАЛЬНО, БЕЗ СЕРВЕРА: у каждого игрока свой торговец, и на твоё меню
@@ -1247,63 +837,38 @@ local function tellMerchant(action)
 	if signal then signal:Fire(action) end
 end
 
-local function openMenu()
+function openMenu()
 	if isOpen then return end
 	isOpen = true
 	tellMerchant("Open")
 	resolveWorldRefs()
-	fitScale()
-	selected = selectedId()
-	root.Visible = true
-	chrome.Visible = true
+	pictureCards()
+	ui.setVisible(true)
 	freezePlayer()
-	showOnly(selected)
 	moveCameraToDisplay()
-	refreshAll()
+	pick(selectedId())
 end
 
-local function closeMenu()
+function closeMenu()
 	if not isOpen then return end
 	isOpen = false
 	tellMerchant("Close")
-	root.Visible = false
-	chrome.Visible = false
+	ui.setVisible(false)
 	restoreCamera()
-	-- на помосте снова видны все пушки; на старом круге остаётся выбранная
+	selected = selectedId()
 	applySelectionToWorld()
 	unfreezePlayer()
 end
 
-closeBtn.Activated:Connect(closeMenu)
-actionBtn.Activated:Connect(function()
-	local w = Config.ById[selected]
-	if not w then return end
-	--[[ ⚠️ ЭФФЕКТ ИГРАЕМ ТОЛЬКО НА УСПЕХ, И ТОЛЬКО ПОСЛЕ ОТВЕТА СЕРВЕРА.
-	     Сыграть его сразу по нажатию — значит поздравить игрока с покупкой,
-	     которую сервер отклонил (не хватило пиратов, уже максимум, чужая
-	     разблокировка). Ответ приходит быстро, а честность дороже. ]]
-	local action = (actionMode == "buy") and "unlock"
-		or (actionMode == "upgrade") and "upgrade" or nil
-	if not action then return end
-	local res = invoke(action, w.id)
-	if res and res.ok then playUpgradeFx() end
-end)
-
-for i, w in ipairs(Config.Weapons) do
-	if inArsenal(w.id) then
-		local card = buildCard(w, i)
-		card.Activated:Connect(function() selectWeapon(w.id) end)
-	end
-end
-
 -- реактивность без опроса: сервер меняет атрибуты — меню перерисовывается само
-player:GetAttributeChangedSignal(Config.BALANCE_ATTR):Connect(function()
-	if isOpen then refreshAll() end
-end)
-player:GetAttributeChangedSignal(Config.WEAPON_SELECTED_ATTR):Connect(function()
-	selected = selectedId()
-	applySelectionToWorld()
-	if isOpen then refreshAll() end
+player.AttributeChanged:Connect(function(n)
+	if n == Config.WEAPON_SELECTED_ATTR and not isOpen then
+		selected = selectedId()
+		applySelectionToWorld()
+	elseif isOpen and (string.sub(n, 1, #Config.ATTR_PREFIX) == Config.ATTR_PREFIX
+		or string.sub(n, 1, #Config.UNLOCK_ATTR_PREFIX) == Config.UNLOCK_ATTR_PREFIX) then
+		refreshAll()
+	end
 end)
 
 --[[ ⚠️ ВИТРИНУ НАСТРАИВАЕМ И БЕЗ ОТКРЫТИЯ МЕНЮ.
@@ -1320,25 +885,10 @@ task.spawn(function()
 		task.wait(1)
 	end
 end)
-for _, w in ipairs(Config.Weapons) do
-	player:GetAttributeChangedSignal(Config.ATTR_PREFIX .. w.id):Connect(function()
-		if isOpen then refreshAll() end
-	end)
-	if Config.UnlockById[w.id] then
-		player:GetAttributeChangedSignal(Config.UNLOCK_ATTR_PREFIX .. w.id):Connect(function()
-			if isOpen then refreshAll() end
-		end)
-	end
-end
 
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitScale)
-gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(fitScale)
-Layout.gamepad(chrome, function() return cards[selected] and cards[selected].frame or closeBtn end, closeMenu, "Weapons")
+ui.relayout()
 
---[[ ⚠️ ВХОД РОВНО ОДИН, И ИМЯ ЕГО МЕНЯТЬ НЕЛЬЗЯ.
-     Нижняя панель лобби зовёт _G["OpenLobbyMenu_" .. key], а у кнопки «АРСЕНАЛ»
-     key = "Weapons" (LobbyMainUI). Переименуешь — кнопка перестанет открывать
-     что-либо, молча. ]]
+--[[ ⚠️ ВХОД РОВНО ОДИН, И ИМЯ ЕГО МЕНЯТЬ НЕЛЬЗЯ: у кнопки «АРСЕНАЛ» ключ "Weapons". ]]
 _G.OpenLobbyMenu_Weapons = openMenu
 _G.CloseLobbyMenu_Weapons = closeMenu
 
@@ -1398,6 +948,26 @@ task.spawn(function()
 		end
 	end
 
+	--[[ Катер — четыре сотни деталей: двигаем их одним вызовом BulkMoveTo.
+	     Пушки идут следом через PivotTo — их в это время может растягивать
+	     pulseShownModel. Пока меню открыто, пушку можно покрутить на тумбе. ]]
+	local deck, boat = findDeck(), root:FindFirstChild("Boat")
+	if not deck or not boat then return end
+	local spot = deck.Position
+	local middle = boat:GetBoundingBox().Position
+	local parts, rest, guns = {}, {}, {}
+	for _, d in ipairs(boat:GetDescendants()) do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			table.insert(parts, d)
+			table.insert(rest, d.CFrame)
+		end
+	end
+	for _, w in ipairs(Config.Weapons) do
+		local gun = root:FindFirstChild(w.id)
+		if gun then table.insert(guns, { model = gun, rest = gun:GetPivot() }) end
+	end
+	local moved = table.create(#parts)
+	local spin = 0
 	local t0 = os.clock()
 	RunService.RenderStepped:Connect(function()
 		if not root.Parent then return end
@@ -1406,8 +976,15 @@ task.spawn(function()
 		local roll  = math.sin(t * (2 * math.pi / ROLL_TIME)) * math.rad(ROLL_DEG)
 		local pitch = math.sin(t * (2 * math.pi / PITCH_TIME)) * math.rad(PITCH_DEG)
 		local yaw   = math.sin(t * (2 * math.pi / YAW_TIME)) * math.rad(YAW_DEG)
-		root:PivotTo(base
-			* CFrame.new(0, bob, 0)
-			* CFrame.Angles(pitch, yaw, roll))
+		if ui.dragging() then spin = ui.dragX * 0.012
+		else
+			spin *= 0.94
+			ui.dragX = spin / 0.012
+		end
+		local sway = CFrame.new(middle + Vector3.new(0, bob, 0)) * CFrame.Angles(pitch, yaw, roll) * CFrame.new(-middle)
+		for i, cf in ipairs(rest) do moved[i] = sway * cf end
+		workspace:BulkMoveTo(parts, moved, Enum.BulkMoveMode.FireCFrameChanged)
+		local turn = sway * CFrame.new(spot) * CFrame.Angles(0, spin, 0) * CFrame.new(-spot)
+		for _, g in ipairs(guns) do g.model:PivotTo(turn * g.rest) end
 	end)
 end)

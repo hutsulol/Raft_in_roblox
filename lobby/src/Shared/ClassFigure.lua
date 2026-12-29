@@ -15,6 +15,9 @@ local ROOT_HEIGHT = 3      -- центр Root над подошвами при �
 local BLEND = 0.22
 local STERN = { magma = true, kraken = true }
 
+-- лица, которые уже скачаны: незагруженное на модели выглядит серой маской
+local loaded = {}
+
 -- ключи клипа → CFrame, один раз на модуль
 local baked = {}
 local function clipsOf(module)
@@ -68,6 +71,8 @@ function M.new(id, scale)
 	for limb, name in pairs(JOINT) do motors[limb] = model:FindFirstChild(name, true) end
 	for _, v in ipairs(model.FaceTextures:GetChildren()) do faces[v.Name] = v.Value end
 	local plate = model:FindFirstChild("FacePlate")
+	loaded[id] = loaded[id] or {}
+	local ready = loaded[id]
 	local self = { model = model, id = id }
 	local name, startAt = "Show_Idle", os.clock()
 	local last, from, blendAt
@@ -109,7 +114,7 @@ function M.new(id, scale)
 			if now > nextBlink + 0.13 then nextBlink = now + 2.5 + math.random() * 3 end
 			want = now > nextBlink and "Idle_3" or "Idle_0"
 		end
-		if plate and want ~= face and faces[want] then
+		if plate and want ~= face and faces[want] and ready[want] then
 			face = want
 			plate.TextureID = faces[want]
 		end
@@ -118,18 +123,62 @@ function M.new(id, scale)
 	return self
 end
 
+--[[ Скачать текстуру мало: в видеопамять движок поднимает её, только когда деталь
+     рисуется, и выгружает, когда не рисуется. Поэтому все фигуры и все лица стоят
+     в почти прозрачном ViewportFrame в углу — как пушки в LobbyLoadingScreen. ]]
+local function keepWarm(folder)
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset, gui.DisplayOrder = "LobbyWarmClasses", false, true, -1000
+	local view = Instance.new("ViewportFrame")
+	view.Size, view.BackgroundTransparency = UDim2.fromOffset(160, 80), 1
+	view.ImageTransparency = 0.99   -- ровно 1 не рисуется вовсе
+	view.Parent = gui
+	local plates = 0
+	for i, m in ipairs(folder:GetChildren()) do
+		local copy = m:Clone()
+		copy.Show:Destroy()
+		copy:PivotTo(CFrame.new((i - 5.5) * 7, 4, 0))
+		copy.Parent = view
+		for _, v in ipairs(m.FaceTextures:GetChildren()) do
+			local plate = m.FacePlate:Clone()
+			plate.TextureID = v.Value
+			plate.CFrame = CFrame.new((plates % 20 - 9.5) * 3.4, -4 - plates // 20 * 2, 0)
+			plate.Parent = view
+			plates += 1
+		end
+	end
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 40
+	cam.CFrame = CFrame.lookAt(Vector3.new(0, 0, -52), Vector3.zero)   -- лица смотрят в -Z
+	cam.Parent = view
+	view.CurrentCamera = cam
+	gui.Parent = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+end
+
 -- картинки заранее: иначе при первом показе лица и карточки моргнут пустыми
 function M.preload()
 	local folder = ReplicatedStorage:WaitForChild("ClassFigures", 30)
 	if not folder then warn("[Классы] в плейсе нет ReplicatedStorage.ClassFigures") return end
-	local list = {}
+	keepWarm(folder)
+	local CP = game:GetService("ContentProvider")
+	local base = {}
 	for _, m in ipairs(folder:GetChildren()) do
-		table.insert(list, m)
+		loaded[m.Name] = loaded[m.Name] or {}
+		table.insert(base, m)
 		local bust = m:GetAttribute("Bust")
-		if bust then table.insert(list, bust) end
-		for _, v in ipairs(m.FaceTextures:GetChildren()) do table.insert(list, v.Value) end
+		if bust then table.insert(base, bust) end
 	end
-	pcall(function() game:GetService("ContentProvider"):PreloadAsync(list) end)
+	pcall(CP.PreloadAsync, CP, base)
+	for _, m in ipairs(folder:GetChildren()) do
+		for _, v in ipairs(m.FaceTextures:GetChildren()) do
+			-- деталь с этой картинкой: так движок грузит её именно как текстуру модели
+			local probe = m.FacePlate:Clone()
+			probe.TextureID = v.Value
+			pcall(CP.PreloadAsync, CP, { probe })
+			probe:Destroy()
+			loaded[m.Name][v.Name] = true
+		end
+	end
 end
 
 return M

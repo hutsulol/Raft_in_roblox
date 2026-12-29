@@ -2,34 +2,25 @@
 -- ClassMenuUI.client.lua (лобби)
 -- Экран классов: слева живой персонаж по пояс, справа имя, три коротких
 -- бонуса и одна кнопка, ниже карточки всех классов в два ряда.
--- Персонаж стоит в самом лобби (SpawnHero), камера подлетает к нему.
+-- Персонаж стоит в самом лобби на левом островке: туда игроки не ходят,
+-- за спиной пальмы, камни и море. Камера подлетает к нему.
 -- Кто есть и что даёт — WeaponUpgradeConfig.Classes; фигуры — ClassFigure.
 
 local Players           = game:GetService("Players")
 local TweenService      = game:GetService("TweenService")
 local RunService        = game:GetService("RunService")
-local UserInputService  = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Layout = require(ReplicatedStorage:WaitForChild("LobbyLayout"))
-local Theme = require(ReplicatedStorage:WaitForChild("LobbyMenuTheme"))
+local Screen = require(ReplicatedStorage:WaitForChild("ShowcaseScreen"))
 local Config = require(ReplicatedStorage:WaitForChild("WeaponUpgradeConfig"))
 local Figure = require(ReplicatedStorage:WaitForChild("ClassFigure"))
+local Aura = require(ReplicatedStorage:WaitForChild("ClassAura"))
 local Windows = require(ReplicatedStorage:WaitForChild("LobbyWindows"))
 local classRemote = ReplicatedStorage:WaitForChild("ClassAction")
 
 local player    = Players.LocalPlayer
-local playerGui = player:WaitForChild("PlayerGui")
 local camera    = workspace.CurrentCamera
-
-local COIN_IMG = "rbxassetid://91804834134790"
-local ROBUX    = "\u{E002}"          -- значок Robux в шрифте Roblox
-local WHITE    = Color3.new(1, 1, 1)
-local NAVY     = Color3.fromHex("16324f")
-local RIM      = Color3.fromHex("2f5478")
-local INK      = Color3.fromHex("0a1a2c")
-local GREEN, BLUE, ORANGE = Color3.fromHex("35b93f"), Color3.fromHex("2a8fe0"), Color3.fromHex("f2a01d")
-local STEEL    = Color3.fromHex("4a6076")
 
 local classes = Config.Classes
 local selected = 1
@@ -37,211 +28,89 @@ local isOpen = false
 
 ---------------------------------------------------------------- хелперы
 
-local function new(class, props, parent)
-	local o = Instance.new(class)
-	for k, v in pairs(props) do o[k] = v end
-	o.Parent = parent
-	return o
-end
-local function edge(parent, thickness, color, isText)
-	return new("UIStroke", {
-		Thickness = thickness, Color = color, LineJoinMode = Enum.LineJoinMode.Round,
-		ApplyStrokeMode = isText and Enum.ApplyStrokeMode.Contextual or Enum.ApplyStrokeMode.Border,
-	}, parent)
-end
-local function round(parent, r) new("UICorner", { CornerRadius = UDim.new(0, r) }, parent) end
-local function text(parent, size, pos, box, align, color)
-	local l = new("TextLabel", {
-		BackgroundTransparency = 1, FontFace = Theme.numberFont, TextColor3 = color or WHITE,
-		TextScaled = true, Position = pos, Size = box, ZIndex = 4, Text = "",
-		TextXAlignment = align or Enum.TextXAlignment.Center,
-	}, parent)
-	new("UITextSizeConstraint", { MaxTextSize = size }, l)
-	edge(l, math.max(2, size / 14), INK, true)
-	return l
-end
-local function price(n)
-	local s = tostring(math.floor(n)):reverse():gsub("(%d%d%d)", "%1 "):reverse()
-	return (s:gsub("^ ", ""))
-end
 local function findFirstNamed(root, name)
 	return root:FindFirstChild(name, true)
 end
 
 ---------------------------------------------------------------- экран
 
-local gui = new("ScreenGui", {
-	Name = "ClassMenuGui", ResetOnSpawn = false, DisplayOrder = 110,
-	ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
--- затемнение под текстом лежит ниже нижней панели (её порядок 55), чтобы не гасить кнопки
-local shadeGui = new("ScreenGui", {
-	Name = "ClassMenuShade", ResetOnSpawn = false, DisplayOrder = 54, Enabled = false,
-	ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-}, playerGui)
-local shade = new("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromHex("08182c"), BorderSizePixel = 0 }, shadeGui)
-local shadeGrad = new("UIGradient", {}, shade)
-
-local root = new("Frame", { Name = "Root", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, Visible = false }, gui)
-
--- персонажа можно крутить пальцем или мышью
-local spinArea = new("TextButton", { Name = "Spin", Text = "", BackgroundTransparency = 1, AutoButtonColor = false, Selectable = false, ZIndex = 1 }, root)
-
--- правая колонка в эталонных пикселях, под экран её тянет один UIScale
-local COL_W, COL_H = 560, 454
-local column = new("Frame", { Name = "Column", BackgroundTransparency = 1, Size = UDim2.fromOffset(COL_W, COL_H) }, root)
-local columnScale = new("UIScale", {}, column)
-local LEFT = Enum.TextXAlignment.Left
-
-local info = {}   -- строки, которые влетают по очереди
-local function slot(y, h)
-	local f = new("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(COL_W, h) }, column)
-	table.insert(info, { frame = f, y = y })
-	return f
-end
-local title = text(slot(0, 62), 54, UDim2.new(), UDim2.new(1, -56, 1, 0), LEFT)
+local openMenu, closeMenu, pick, refreshAction, frameClass, act
+local screenUI = Screen.create({
+	name = "ClassMenuGui", key = "Classes", closeIcon = Config.CLOSE_ICON,
+	rows = { { 70, 42 }, { 115, 42 }, { 160, 42 } }, actionY = 216, cards = classes,
+	onPick = function(i) pick(i, true) end,
+	onAction = function() act() end,
+	onClose = function() closeMenu() end,
+	refresh = function() refreshAction() end,
+	onLayout = function() if _G.LobbyCameraOwner == "Classes" then frameClass(0.12) end end,
+})
 local perks = {}
-for i = 1, 3 do
-	local f = slot(70 + (i - 1) * 45, 42)
+for i, f in ipairs(screenUI.rows) do
 	perks[i] = {
-		value = text(f, 36, UDim2.new(), UDim2.fromOffset(170, 42), Enum.TextXAlignment.Right),
-		what = text(f, 23, UDim2.fromOffset(188, 3), UDim2.fromOffset(COL_W - 188, 36), LEFT),
+		value = Screen.text(f, 36, UDim2.new(), UDim2.fromOffset(170, 42), Screen.RIGHT),
+		what = Screen.text(f, 23, UDim2.fromOffset(188, 3), UDim2.fromOffset(Screen.WIDTH - 188, 36), Screen.LEFT),
 	}
 end
-
-local actionSlot = slot(216, 62)
-local action = new("TextButton", {
-	Name = "Action", Text = "", AutoButtonColor = false, Size = UDim2.new(1, 0, 1, -6), BackgroundColor3 = GREEN, ZIndex = 3,
-}, actionSlot)
-round(action, 15)
-local actionScale = new("UIScale", {}, action)
-local under = new("Frame", { Position = UDim2.fromOffset(0, 6), Size = UDim2.new(1, 0, 1, -6), BorderSizePixel = 0, ZIndex = 2 }, actionSlot)
-round(under, 15)
-local actionRow = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 4 }, action)
-new("UIListLayout", {
-	FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-	VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder,
-}, actionRow)
-local coin = new("ImageLabel", { BackgroundTransparency = 1, Image = COIN_IMG, Size = UDim2.fromOffset(36, 36), ZIndex = 4 }, actionRow)
-local actionText = new("TextLabel", {
-	BackgroundTransparency = 1, FontFace = Theme.numberFont, TextSize = 30, TextColor3 = WHITE, LayoutOrder = 2,
-	AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), ZIndex = 4, Text = "",
-}, actionRow)
-edge(actionText, 2.4, INK, true)
-
--- карточки
-local CARD_W, CARD_H, PER_ROW = 84, 69, 6
-local cards = {}
-for i, c in ipairs(classes) do
-	local color = Color3.fromHex(c.color)
-	local col, row = (i - 1) % PER_ROW, (i - 1) // PER_ROW
-	local card = new("TextButton", {
-		Name = c.id, Text = "", AutoButtonColor = false, BackgroundColor3 = NAVY, ZIndex = 3,
-		AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(CARD_W, CARD_H),
-		Position = UDim2.fromOffset(CARD_W / 2 + col * (COL_W - CARD_W) / (PER_ROW - 1), 300 + CARD_H / 2 + row * (CARD_H + 16)),
-	}, column)
-	round(card, 12)
-	local border = edge(card, 2.5, RIM)
-	local scale = new("UIScale", {}, card)
-	-- портрет обрезан до лица
-	local clip = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ClipsDescendants = true, ZIndex = 4 }, card)
-	local face = new("ImageLabel", {
-		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 1),
-		Size = UDim2.fromOffset(104, 104), ScaleType = Enum.ScaleType.Fit, ZIndex = 4,
-	}, clip)
-	local badge
-	if c.robux then
-		badge = new("TextLabel", {
-			AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 7, 1, 7), Size = UDim2.fromOffset(26, 26),
-			BackgroundColor3 = ORANGE, FontFace = Theme.numberFont, Text = ROBUX, TextSize = 18, TextColor3 = WHITE, ZIndex = 6,
-		}, card)
-		round(badge, 13)
-	end
-	cards[i] = { button = card, border = border, scale = scale, face = face, badge = badge, color = color }
+-- портреты в карточках обрезаны до лица
+local faces = {}
+for i, k in ipairs(screenUI.cards) do
+	faces[i] = Screen.new("ImageLabel", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5),
+		Size = UDim2.fromOffset(108, 108), ScaleType = Enum.ScaleType.Fit, ZIndex = 4,
+	}, k.clip)
+	if classes[i].robux then screenUI.badge(i, Screen.ROBUX) end
 end
-
-local closeBtn = new("ImageButton", {
-	Name = "Close", AnchorPoint = Vector2.new(1, 0), BackgroundTransparency = 1, Image = Config.CLOSE_ICON,
-	ScaleType = Enum.ScaleType.Fit, AutoButtonColor = false, ZIndex = 8,
-}, root)
 
 ---------------------------------------------------------------- состояние
 
 local actionMode
-local function refreshAction()
+function refreshAction()
 	local c = classes[selected]
 	local level = Config.classLevelOf(player, c.id)
-	coin.Visible = false
-	local color, label
-	if Config.selectedClassOf(player) == c.id then actionMode, color, label = nil, STEEL, "ТВОЙ КЛАСС"
-	elseif level > 0 then actionMode, color, label = "select", BLUE, "ВЫБРАТЬ"
+	actionMode = nil
+	if Config.selectedClassOf(player) == c.id then screenUI.setAction(Screen.STEEL, "ТВОЙ КЛАСС")
+	elseif level > 0 then
+		actionMode = "select"
+		screenUI.setAction(Screen.BLUE, "ВЫБРАТЬ")
 	elseif c.soon then
-		actionMode, color = nil, c.robux and ORANGE:Lerp(STEEL, 0.45) or STEEL
-		label = c.robux and (ROBUX .. " " .. price(c.robux) .. "  ·  СКОРО") or "СКОРО"
+		screenUI.setAction(c.robux and Screen.ORANGE:Lerp(Screen.STEEL, 0.45) or Screen.STEEL,
+			c.robux and (Screen.ROBUX .. " " .. Screen.price(c.robux) .. "  ·  СКОРО") or "СКОРО")
 	else
-		actionMode, color, label = "buy", GREEN, price(Config.classPriceFor(c, 0) or 0)
-		coin.Visible = true
+		actionMode = "buy"
+		screenUI.setAction(Screen.GREEN, "КУПИТЬ", Config.classPriceFor(c, 0) or 0)
 	end
-	action.BackgroundColor3 = color
-	under.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.45)
-	actionText.Text = label
 end
 local function refreshCards()
-	for i, k in ipairs(cards) do
-		local on = i == selected
-		k.button.BackgroundColor3 = on and k.color or NAVY
-		k.border.Color = on and WHITE or RIM
-		k.border.Thickness = on and 4 or 2.5
-		k.button.ZIndex = on and 5 or 3
-		k.face.ImageColor3 = on and WHITE or Color3.fromRGB(200, 208, 220)
-		if k.face.Image == "" then k.face.Image = Figure.portrait(classes[i].id) end
-		TweenService:Create(k.scale, TweenInfo.new(0.2, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Scale = on and 1.12 or 1 }):Play()
+	screenUI.select(selected)
+	for i, face in ipairs(faces) do
+		face.ImageColor3 = i == selected and Color3.new(1, 1, 1) or Color3.fromRGB(235, 238, 244)
+		if face.Image == "" then face.Image = Figure.portrait(classes[i].id) end
 	end
 end
-local function refreshInfo(animate)
+local function refreshInfo()
 	local c = classes[selected]
-	title.Text = c.name
+	screenUI.title.Text = c.name
 	for i, p in ipairs(perks) do
 		p.value.Text, p.what.Text = c.perks[i][1], c.perks[i][2]
 		p.value.TextColor3 = Color3.fromHex(c.color)
 	end
 	refreshAction()
-	for i, s in ipairs(info) do
-		local home = UDim2.fromOffset(0, s.y)
-		if s.tween then s.tween:Cancel() end
-		if animate then
-			s.frame.Position = UDim2.fromOffset(70, s.y)
-			s.tween = TweenService:Create(s.frame, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (i - 1) * 0.04), { Position = home })
-			s.tween:Play()
-		else
-			s.frame.Position = home
-		end
-	end
 end
 
 local busyClient = false
-local function invokeClass(what, id)
+function act()
+	if not actionMode then return screenUI.shake() end
 	if busyClient then return end
 	busyClient = true
-	task.spawn(function()
-		local ok, res = pcall(classRemote.InvokeServer, classRemote, what, id)
-		busyClient = false
-		if ok and type(res) == "table" and res.ok then return refreshAction() end
-		actionText.Text = tostring(ok and type(res) == "table" and res.err or "ОШИБКА")
-		task.delay(1.6, refreshAction)
-	end)
-end
-local function shake()
-	for i, x in ipairs({ -9, 8, -5, 0 }) do
-		task.delay((i - 1) * 0.06, function() action.Position = UDim2.fromOffset(x, 0) end)
+	local ok, res = pcall(classRemote.InvokeServer, classRemote, actionMode, classes[selected].id)
+	busyClient = false
+	if ok and type(res) == "table" and res.ok then
+		refreshAction()
+		screenUI.celebrate()
+	else
+		screenUI.fail(tostring(ok and type(res) == "table" and res.err or "ОШИБКА"))
 	end
 end
-action.Activated:Connect(function()
-	if actionMode then invokeClass(actionMode, classes[selected].id) else shake() end
-end)
-action.MouseButton1Down:Connect(function() actionScale.Scale = 0.97 end)
-action.MouseButton1Up:Connect(function() actionScale.Scale = 1 end)
-action.MouseLeave:Connect(function() actionScale.Scale = 1 end)
 player.AttributeChanged:Connect(function(n)
 	if isOpen and (n == Config.CLASS_SELECTED_ATTR or string.sub(n, 1, #Config.CLASS_LEVEL_PREFIX) == Config.CLASS_LEVEL_PREFIX) then
 		refreshAction()
@@ -251,7 +120,8 @@ end)
 ---------------------------------------------------------------- сцена
 
 local spawnHero, cameraClass
-local previewFolder = new("Folder", { Name = "ClassMenuPreview" }, workspace)
+local stage
+local previewFolder = Screen.new("Folder", { Name = "ClassMenuPreview" }, workspace)
 
 -- ─── ДЫМ ПРИ СМЕНЕ КЛАССА ───
 -- ⚠️ ЭТО ЧАСТИЦЫ, А НЕ КАРТИНКА-ФЛИПБУК. Не возвращать спрайт-лист.
@@ -293,7 +163,7 @@ local function ensureSmoke()
 	smokePart.CanQuery = false
 	smokePart.CanTouch = false
 	smokePart.CastShadow = false
-	smokePart.CFrame = CFrame.new(spawnHero.Position + Vector3.new(0, spawnHero.Size.Y / 2 + SMOKE_UP, 0))
+	smokePart.CFrame = stage() * CFrame.new(0, SMOKE_UP, 0)
 	smokePart.Parent = previewFolder
 
 	local e = Instance.new("ParticleEmitter")
@@ -349,8 +219,17 @@ local function playSmokePuff()
 end
 
 
--- место под персонажем: верх SpawnHero, лицом туда, где стояла камера витрины
-local function stage()
+-- место под персонажем: берег левого островка, лицом к камере. Высоту песка меряем лучом;
+-- островок ещё не догрузился — стоим по-старому, на SpawnHero в каюте
+local STAGE, STAGE_LOOK = Vector3.new(-9, -145, 47), Vector3.new(1, 0, 0.12).Unit
+local stageCF
+function stage()
+	if stageCF then return stageCF end
+	local hit = workspace:Raycast(STAGE, Vector3.new(0, -14, 0))
+	if hit then
+		stageCF = CFrame.lookAt(hit.Position, hit.Position + STAGE_LOOK)
+		return stageCF
+	end
 	local at = spawnHero.Position + Vector3.new(0, spawnHero.Size.Y / 2, 0)
 	local to = cameraClass and cameraClass.Position or at + spawnHero.CFrame.LookVector * 6
 	return CFrame.lookAt(at, Vector3.new(to.X, at.Y, to.Z))
@@ -359,17 +238,17 @@ end
 local FOV = 40
 local savedFov
 local camTween
-local portrait, previewPoint = false, Vector2.zero
 local heroYaw = 0      -- доворот к камере: она стоит чуть сбоку
-local function frameClass(duration)
+function frameClass(duration)
 	if not spawnHero then return end
-	local viewport, center = Layout.projection(previewPoint)
+	local portrait = screenUI.portrait
+	local viewport, center = Layout.projection(screenUI.previewPoint)
 	local floor = stage()
 	local slope = math.tan(math.rad(FOV / 2))
 	local aspect = viewport.X / viewport.Y
-	-- по высоте видно от бёдер до шляпы; по ширине персонаж не вылезает за свою половину
-	local distance = math.max(5.2 / 2 / slope, 5 / 2 / (slope * aspect * (portrait and 1 or 0.52)))
-	local focus = floor.Position + Vector3.new(0, portrait and 3.4 or 3.95, 0)
+	-- по высоте видно от пояса до шляпы; по ширине персонаж не вылезает за свою половину
+	local distance = math.max(4.7 / 2 / slope, 4.4 / 2 / (slope * aspect * (portrait and 1 or 0.52)))
+	local focus = floor.Position + Vector3.new(0, 4.05, 0)
 	local base = CFrame.lookAt(focus + floor.LookVector * distance, focus)
 	local perPixel = 2 * slope * distance / viewport.Y
 	local shift = (viewport.X / 2 - center.X) * perPixel
@@ -381,18 +260,30 @@ local function frameClass(duration)
 	camTween:Play()
 end
 
-local hero, heroConn
-local dragYaw, spinFrom, spinAt = 0, 0, 0
+-- солнце у персонажа за спиной: лицо подсвечивает мягкая лампа со стороны камеры
+local fill = Instance.new("Part")
+fill.Name, fill.Anchored, fill.CanCollide, fill.CanQuery, fill.CanTouch = "ClassFill", true, false, false, false
+fill.Transparency, fill.Size = 1, Vector3.one
+do
+	local lamp = Instance.new("PointLight")
+	lamp.Brightness, lamp.Range, lamp.Color, lamp.Shadows = 1.6, 13, Color3.fromRGB(255, 238, 214), false
+	lamp.Parent = fill
+end
+
+local hero, heroConn, aura
+local spinFrom, spinAt = 0, 0
 local SPIN_TIME = 0.5
 local function placeHero(now)
 	-- появляется с разворота: быстро в начале, мягко в конце
 	local u = math.clamp((now - spinAt) / SPIN_TIME, 0, 1)
-	hero.place(stage() * CFrame.Angles(0, heroYaw + dragYaw + spinFrom * (1 - u) ^ 3, 0))
+	hero.place(stage() * CFrame.Angles(0, heroYaw + screenUI.dragX * 0.012 + spinFrom * (1 - u) ^ 3, 0))
 end
 local function clearPreview()
 	stopSmokePuff()
 	if heroConn then heroConn:Disconnect() heroConn = nil end
 	if hero then hero.destroy() hero = nil end
+	if aura then aura.destroy() aura = nil end
+	fill.Parent = nil
 end
 local function spawnPreview(animate)
 	clearPreview()
@@ -400,32 +291,23 @@ local function spawnPreview(animate)
 	local id = classes[selected].id
 	hero = Figure.new(id)
 	if not hero then warn("[Классы] в ClassFigures нет модели " .. id) return end
-	dragYaw = 0
+	screenUI.dragX = 0
 	spinFrom, spinAt = animate and math.rad(230) or 0, os.clock()
 	placeHero(spinAt)
 	hero.model.Parent = previewFolder
+	fill.CFrame = stage() * CFrame.new(-1.5, 5.5, -6)
+	fill.Parent = previewFolder
 	hero.play("Show_Select")
+	-- аура за спиной: стоит на месте, даже когда персонажа крутят
+	aura = Aura.new(id, previewFolder, stage() * CFrame.Angles(0, heroYaw, 0))
 	if animate then playSmokePuff() end
 	heroConn = RunService.PreSimulation:Connect(function()
 		local now = os.clock()
 		placeHero(now)
 		hero.step(now)
+		if aura then aura.step(now) end
 	end)
 end
-
-local drag
-spinArea.InputBegan:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = i.Position.X end
-end)
-UserInputService.InputChanged:Connect(function(i)
-	if drag and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
-		dragYaw += (i.Position.X - drag) * 0.012
-		drag = i.Position.X
-	end
-end)
-UserInputService.InputEnded:Connect(function(i)
-	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then drag = nil end
-end)
 
 local savedCF
 local camTaken = false
@@ -478,7 +360,8 @@ local function restoreCamera(fast)
 	restoreToken += 1
 	local fov = savedFov or 70
 	savedFov = nil
-	if fast then camera.FieldOfView = fov return end   -- следующее меню само ведёт камеру
+	-- дальше другое меню: угол отдаём сразу, по нему оно строит свой кадр
+	if fast then camera.FieldOfView = fov end
 	local myToken = restoreToken
 	if savedCF then
 		camTween = TweenService:Create(camera,
@@ -563,28 +446,19 @@ local function setOrbVisible(visible)
 end
 
 
-local function pick(i, animate)
+function pick(i, animate)
 	selected = i
 	refreshCards()
-	refreshInfo(animate)
+	refreshInfo()
+	if animate then screenUI.slideIn() end
 	spawnPreview(animate)
 end
 local function indexOf(id)
 	for i, c in ipairs(classes) do if c.id == id then return i end end
 	return nil
 end
-for i, k in ipairs(cards) do
-	k.button.Activated:Connect(function() if i ~= selected then pick(i, true) end end)
-	k.button.MouseEnter:Connect(function()
-		if i ~= selected then TweenService:Create(k.scale, TweenInfo.new(0.12), { Scale = 1.05 }):Play() end
-	end)
-	k.button.MouseLeave:Connect(function()
-		if i ~= selected then TweenService:Create(k.scale, TweenInfo.new(0.12), { Scale = 1 }):Play() end
-	end)
-end
-
 -- id: открыть сразу на этом классе (нажали на персонажа в лобби)
-local function openMenu(id)
+function openMenu(id)
 	local wanted = type(id) == "string" and indexOf(id)
 	if isOpen then
 		if wanted and wanted ~= selected then pick(wanted, true) end
@@ -592,8 +466,7 @@ local function openMenu(id)
 	end
 	isOpen = true
 	resolveWorldRefs()
-	root.Visible = true
-	shadeGui.Enabled = true
+	screenUI.setVisible(true)
 	freezePlayer()
 	moveCameraToDisplay()
 	pick(wanted or indexOf(Config.selectedClassOf(player)) or selected, true)
@@ -601,18 +474,15 @@ local function openMenu(id)
 end
 
 -- fast = true: переходим в другое меню, камеру заберёт оно
-local function closeMenu(fast)
+function closeMenu(fast)
 	if not isOpen then return end
 	isOpen = false
-	drag = nil
-	root.Visible = false
-	shadeGui.Enabled = false
+	screenUI.setVisible(false)
 	clearPreview()
 	restoreCamera(fast == true)
 	unfreezePlayer()
 	setOrbVisible(true)
 end
-closeBtn.Activated:Connect(function() closeMenu() end)
 
 -- Нижняя панель, персонажи в лобби и орб открывают экран через LobbyWindows.
 _G.OpenLobbyMenu_Classes = openMenu
@@ -664,45 +534,9 @@ task.spawn(function()
 	end)
 end)
 
----------------------------------------------------------------- раскладка
-
-local function relayout()
-	local size = gui.AbsoluteSize
-	if size.X < 2 or size.Y < 2 then return end
-	local m = Layout.metrics(size)
-	local gap = 12 * math.max(m.scale, 0.6)
-	portrait = m.portrait
-	local top, bottom = m.pad + gap, m.navTop - gap
-	local scale
-	if portrait then
-		scale = math.min((m.width - 2 * gap) / COL_W, (bottom - top) * 0.56 / COL_H)
-		column.Position = UDim2.fromOffset(m.axis - COL_W * scale / 2, bottom - COL_H * scale)
-		previewPoint = Vector2.new(m.axis, top + (bottom - COL_H * scale - top) / 2)
-		spinArea.Size = UDim2.fromOffset(size.X, bottom - COL_H * scale)
-		shadeGrad.Rotation = 90
-	else
-		scale = math.min((m.width * 0.47 - gap) / COL_W, (bottom - top) / COL_H, 1.35)
-		column.Position = UDim2.fromOffset(size.X - m.pad - gap * 1.5 - COL_W * scale, top + (bottom - top - COL_H * scale) / 2)
-		previewPoint = Vector2.new(m.pad + m.width * 0.26, size.Y / 2)
-		spinArea.Size = UDim2.fromOffset(size.X * 0.5, m.navTop)
-		shadeGrad.Rotation = 0
-	end
-	shadeGrad.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.4, 1),
-		NumberSequenceKeypoint.new(0.62, 0.3), NumberSequenceKeypoint.new(1, 0.2),
-	})
-	columnScale.Scale = scale
-	local d = math.max(36, 62 * m.scale)
-	closeBtn.Size = UDim2.fromOffset(d, d)
-	closeBtn.Position = UDim2.new(1, -m.pad - 10 * m.scale, 0, m.pad + 10 * m.scale)
-	if _G.LobbyCameraOwner == "Classes" then frameClass(0.12) end
-end
-gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(relayout)
-gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(relayout)
-Layout.gamepad(root, function() return cards[selected].button end, closeMenu, "Classes")
-relayout()
+screenUI.relayout()
 refreshCards()
-refreshInfo(false)
+refreshInfo()
 task.spawn(function()
 	Figure.preload()
 	refreshCards()   -- портреты приходят вместе с моделями

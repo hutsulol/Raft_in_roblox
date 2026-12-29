@@ -67,6 +67,12 @@
       },
       "ClassFigure": {
         "$path": "src/Shared/ClassFigure.lua"
+      },
+      "ClassAura": {
+        "$path": "src/Shared/ClassAura.lua"
+      },
+      "ShowcaseScreen": {
+        "$path": "src/Shared/ShowcaseScreen.lua"
       }
     },
     "ServerScriptService": {
