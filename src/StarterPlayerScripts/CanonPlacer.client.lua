@@ -160,6 +160,14 @@ do
 		     ставить круги по её числам без поправок, включаем то же самое и у
 		     себя — иначе они сядут ниже ровно на высоту полосы. ]]
 		dialGui.IgnoreGuiInset = true
+		-- про мышь на телефоне говорить нечего
+		hint.Visible = false
+		if Hud.phoneLayout then
+			-- Новая панель: справа между верхней полосой и кнопкой «поставить» свободно,
+			-- по центру круг закрывал часы и самого игрока.
+			new("UIScale", { Scale = .75 }, dial)
+			dial.AnchorPoint, dial.Position = Vector2.new(.5, 0), UDim2.new(1, -120, 0, 68)
+		end
 
 		local function placeDial()
 			local slot = buildButtonFrame()
@@ -187,7 +195,7 @@ do
 		     есть в момент загрузки её может не быть вовсе. Кадр стоит дёшево,
 		     а «круги встали не туда, потому что мерили рано» — дорого. ]]
 		RunService.RenderStepped:Connect(function()
-			if dialGui.Enabled then placeDial() end
+			if dialGui.Enabled and not Hud.phoneLayout then placeDial() end
 		end)
 	end
 end

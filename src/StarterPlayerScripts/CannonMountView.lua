@@ -38,7 +38,7 @@ local function button(text,x,y,size,color)
 end
 local fire=button("",.85,.64,72,red)
 local exit=button("",.93,.44,48,Color3.fromRGB(21,46,74))
-local kick=button("≈",.075,.42,44,Color3.fromRGB(21,46,74))
+local kick=button("≈",.93,.27,44,Color3.fromRGB(21,46,74))
 -- Знаки рисуем рамками: стрелки в шрифте нет, вместо неё был пустой квадрат.
 local Glyph=require(RS:WaitForChild("HudGlyph"))
 Glyph.draw(fire,"aim",40,white)

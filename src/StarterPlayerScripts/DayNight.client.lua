@@ -171,6 +171,11 @@ task.spawn(function()
 		if not mounted and player:GetAttribute("CanSetDayTime") then
 			mounted = true
 			slider.mount(gui, timeRow, timeLbl, remote)
+			-- в узкой строке телефона стрелка ложилась на цифры; часы открываются тапом и без неё
+			if require(ReplicatedStorage:WaitForChild("HudScale")).phoneLayout then
+				local arrow = timeLbl:FindFirstChild("Time control toggle")
+				if arrow then arrow.Visible = false end
+			end
 		end
 	end
 	player:GetAttributeChangedSignal("CanSetDayTime"):Connect(updateAccess)

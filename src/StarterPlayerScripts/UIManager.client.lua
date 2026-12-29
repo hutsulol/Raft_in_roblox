@@ -725,13 +725,17 @@ if thin then
 		Name = "BalanceGui", DisplayOrder = 15, ResetOnSpawn = false,
 		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets,
 	}, playerGui)
+	topGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	balanceRow.Parent = topGui
+	-- Подложка в своём нижнем слое: шестерёнка живёт в слое 8, и плашка темнила её.
+	local barGui = new("ScreenGui", { Name = "MenuBarGui", DisplayOrder = 7, ResetOnSpawn = false,
+		ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets }, playerGui)
 	-- Одна прямоугольная панель справа сверху (образец владельца): значки меню
 	-- через тонкие линии, справа деньги. Сами кнопки живут в своих слоях, здесь
 	-- только подложка.
 	local Glyph = require(ReplicatedStorage:WaitForChild("HudGlyph"))
 	local menuBar = new("Frame", { Name = "MenuBar", BorderSizePixel = 0,
-		BackgroundColor3 = Glyph.DISC, BackgroundTransparency = Glyph.BAR_ALPHA }, topGui)
+		BackgroundColor3 = Glyph.DISC, BackgroundTransparency = Glyph.BAR_ALPHA }, barGui)
 	balanceRow.ZIndex = 2
 	balanceLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	balanceLayout.Padding = UDim.new(0, 6)
