@@ -1,19 +1,15 @@
 --------------------------------------------------------------------
 -- ClassStandBuild (лобби): подставка под персонажа класса.
 -- Чистая сборка деталей, без игры: ею же рисуется предпросмотр.
--- Места стоят по бокам дорожки от причала, лицом к тем, кто сходит с него.
+-- Платные классы стоят в стороне от дорожки: за лавкой арсенала, лицом к ней.
 --------------------------------------------------------------------
 local M = {}
 local rgb = Color3.fromRGB
 local GROUND = -153.9
 
--- место, поворот; первые два ближе к дорожке
+-- x, z, поворот: ряд вдоль правого берега, лицом к середине острова
 M.SPOTS = {
-	{ 45, 52, -14 }, { 73, 52, 14 }, { 36, 56, -22 }, { 82, 56, 22 }, { 28, 62, -30 }, { 90, 62, 30 },
-}
-M.LOOK = {
-	diver = { color = rgb(40, 150, 230), models = { "StarterCharacter" } },
-	survivor = { color = rgb(232, 120, 40), models = { "survivor", "survivor_NPC" } },
+	{ 106, 81.5, 90 }, { 106, 92, 90 }, { 106, 102.5, 90 }, { 106, 113, 90 },
 }
 M.SCALE = 1.25
 
@@ -29,10 +25,10 @@ local function part(parent, name, size, cf, color, material, shape)
 end
 local UP = CFrame.Angles(0, 0, math.rad(90))   -- цилиндр лежит вдоль X, ставим его
 
-function M.build(id, index)
+function M.build(id, index, color)
 	local spot = M.SPOTS[index]
 	if not spot then return nil end
-	local color = (M.LOOK[id] or {}).color or rgb(150, 90, 220)
+	color = color or rgb(150, 90, 220)
 	local model = Instance.new("Model")
 	model.Name = "ClassStand_" .. id
 	local base = CFrame.new(spot[1], GROUND, spot[2]) * CFrame.Angles(0, math.rad(spot[3]), 0)

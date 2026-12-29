@@ -230,9 +230,32 @@ Config.CLASS_SELECTED_ATTR = "ClassSelected"  -- id выбранного кла�
 Config.CLASS_LEVEL_PREFIX  = "ClassLvl_"      -- ClassLvl_<id> = уровень 0..3
 Config.MAX_CLASS_LEVEL     = 3
 
+-- Дайвер и Выживший убраны владельцем 2026-12-29. Их уровни в базе у игроков
+-- остаются (запись класса сливается, а не затирается), просто их больше не продаём.
+-- soon = true: эффектов в океане и товара Robux ещё нет, сервер такую покупку
+-- не проводит, а меню пишет «СКОРО». perks — короткие строки «число, что даёт».
+local COMMON = { 10000, 20000, 50000 }
 Config.Classes = {
-	{ id = "diver",    name = "ДАЙВЕР",   levelPrices = { 10000, 20000, 50000 } },
-	{ id = "survivor", name = "ВЫЖИВШИЙ", levelPrices = { 10000, 20000, 50000 } },
+	{ id = "harpooner", name = "ГАРПУНЩИК",  color = "ffd84a", levelPrices = COMMON, soon = true,
+	  perks = { { "100 %", "острога вернётся" }, { "+40 %", "урон остроги" }, { "2", "врага одним броском" } } },
+	{ id = "carpenter", name = "ПЛОТНИК",    color = "ffa04d", levelPrices = COMMON, soon = true,
+	  perks = { { "−15 %", "цена построек" }, { "×2", "скорость ремонта" }, { "+20 %", "прочность бортов" } } },
+	{ id = "gunner", name = "КАНОНИР",       color = "ff7a55", levelPrices = COMMON, soon = true,
+	  perks = { { "+20 %", "урон пушек" }, { "−15 %", "перезарядка" }, { "×3", "ядро бьёт соседей" } } },
+	{ id = "cook", name = "КОК",             color = "ffe08a", levelPrices = COMMON, soon = true,
+	  perks = { { "+50 %", "сытость от еды" }, { "+10 %", "бег после обеда" }, { "1", "блюдо в день даром" } } },
+	{ id = "medic", name = "ВРАЧ",           color = "6ff08c", levelPrices = COMMON, soon = true,
+	  perks = { { "45 с", "на спасение друга" }, { "100 %", "скорость с раненым" }, { "70 %", "здоровья после сна" } } },
+	{ id = "smuggler", name = "КОНТРАБАНДИСТ", color = "c08bff", levelPrices = COMMON, soon = true,
+	  perks = { { "+10 %", "монет с продажи" }, { "Видит", "тайники за стеной" }, { "Чаще", "ночное судно" } } },
+	{ id = "storm", name = "КАПИТАН ШТОРМА", color = "6fb4ff", robux = 799, soon = true,
+	  perks = { { "5-й", "удар бьёт молнией" }, { "+25 %", "урон в шторм" }, { "−30 %", "скорость мокрых" } } },
+	{ id = "magma", name = "МАГМА-КОРСАР",   color = "ff6a2b", robux = 699, soon = true,
+	  perks = { { "Огонь", "от каждого удара" }, { "0", "урона от огня" }, { "+", "монеты с горящих" } } },
+	{ id = "ghost", name = "ПРИЗРАК МОРЯ",   color = "4dffd2", robux = 599, soon = true,
+	  perks = { { "−30 %", "заметность" }, { "1", "спасение за ночь" }, { "10 с", "ходит по воде" } } },
+	{ id = "kraken", name = "ЗОВ КРАКЕНА",   color = "e36bff", robux = 999, soon = true,
+	  perks = { { "Держит", "врага у борта" }, { "+20 %", "урон по катерам" }, { "1", "сундук со дна в день" } } },
 }
 
 Config.ClassById = {}
@@ -242,7 +265,8 @@ end
 
 -- цена перехода на следующий уровень (currentLevel 0..2 → цена уровня +1)
 function Config.classPriceFor(class, currentLevel)
-	return class.levelPrices[(tonumber(currentLevel) or 0) + 1]
+	-- у класса за Robux монетной цены нет
+	return class.levelPrices and class.levelPrices[(tonumber(currentLevel) or 0) + 1]
 end
 
 -- уровень класса у игрока (из атрибута), 0..MAX_CLASS_LEVEL

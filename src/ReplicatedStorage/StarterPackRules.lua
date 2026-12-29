@@ -25,7 +25,7 @@ function Rules.layout(w, h, navTop, pad, left)
 	local portrait = w < h
 	local top = pad + 54
 	local bottom = math.min(navTop - 12, h - pad - (h < 500 and 154 or 206))
-	local bw = math.clamp(math.min(w * .34, h * .36), 116, 232)
+	local bw = math.clamp(math.min(w * .2, h * .24), 90, 160)
 	local bh = math.min(math.floor(bw * 1.22), bottom - top)
 	local right = left and (pad + 14 + bw) or (w - pad - 14)
 	local y = math.clamp(h * (portrait and .52 or .42) - bh / 2, top, math.max(top, bottom - bh))

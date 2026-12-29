@@ -616,8 +616,16 @@ end)
 local OVERLAY_DIM = overlay.BackgroundTransparency
 local closing = false
 local closeTween, closeFade
-local function closeMenu()
-	if not overlay.Visible or closing then return end
+local function closeMenu(fast)
+	if not overlay.Visible then return end
+	if fast == true then   -- переходим в другое окно: без анимации
+		if closeTween then closeTween:Cancel() closeFade:Cancel() closeTween = nil end
+		closing = false
+		overlay.Visible = false
+		overlay.BackgroundTransparency = OVERLAY_DIM
+		return
+	end
+	if closing then return end
 	closing = true
 	local info = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	closeTween = TweenService:Create(uiScale, info, { Scale = 0 })
@@ -685,6 +693,7 @@ openEvent.OnClientEvent:Connect(openMenu)
 
 -- Вход один — кнопка «ЗАГРУЗИТЬ ИГРУ» на нижней панели лобби (LobbyMainUI).
 _G.OpenLobbyMenu_Load = openMenu
+_G.CloseLobbyMenu_Load = closeMenu
 
 -- ⚠️ БЕЗ ТАЙМАУТА ЗДЕСЬ ВИСНЕТ ВЕСЬ СКРИПТ.
 -- Ремоут создавала система старых комнат (StartRoomQueue), её больше нет.

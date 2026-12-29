@@ -471,9 +471,9 @@ local restoreToken = 0
 local function moveCameraToDisplay()
 	if not cameraPart then return end
 	camera = workspace.CurrentCamera
-	if camera.CameraType ~= Enum.CameraType.Scriptable then
-		savedCF = camera.CFrame
-	end
+	-- точка возврата общая с классами: пришли оттуда — вернёмся туда же, к персонажу
+	if camera.CameraType ~= Enum.CameraType.Scriptable then _G.LobbyCameraHome = camera.CFrame end
+	savedCF = _G.LobbyCameraHome
 	restoreToken += 1
 	camera.CameraType = Enum.CameraType.Scriptable
 	camTaken = true

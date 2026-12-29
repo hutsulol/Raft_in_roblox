@@ -854,6 +854,8 @@ local function doClassLevelUp(player, class)
 		return { ok = false, err = "Уже максимум" }
 	end
 	local price = Config.classPriceFor(class, level)
+	-- монеты не берём за то, чего в игре ещё нет, и за класс, который продаётся за Robux
+	if class.soon or not price then return { ok = false, err = "Скоро" } end
 	if st.pirate < price then
 		return { ok = false, err = "Не хватает пиратов" }
 	end

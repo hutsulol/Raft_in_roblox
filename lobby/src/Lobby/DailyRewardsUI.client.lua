@@ -357,8 +357,17 @@ resize()
      (по его Visible панель лобби прячет кнопку ИГРАТЬ, а здесь глушится
      цикл анимаций). Открытие посреди закрытия отменяет закрытие. ]]
 local menuClose = { dim = overlay.BackgroundTransparency, closing = false }
-function menuClose.run()
-	if not overlay.Visible or menuClose.closing then return end
+function menuClose.run(fast)
+	if not overlay.Visible then return end
+	if fast == true then   -- переходим в другое окно: два окна сразу на экране не нужны
+		if menuClose.tween then menuClose.tween:Cancel() menuClose.fade:Cancel() menuClose.tween = nil end
+		menuClose.closing = false
+		overlay.Visible = false
+		overlay.BackgroundTransparency = menuClose.dim
+		uiScale.Scale = fitScale()
+		return
+	end
+	if menuClose.closing then return end
 	menuClose.closing = true
 	local info = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 	local tw = TweenService:Create(uiScale, info, { Scale = 0 })
@@ -374,6 +383,7 @@ function menuClose.run()
 	overlay.BackgroundTransparency = menuClose.dim
 end
 
+_G.CloseLobbyMenu_Rewards = menuClose.run
 _G.OpenLobbyMenu_Rewards = function()
 	if menuClose.tween then -- открыли посреди закрытия: отменяем его
 		menuClose.tween:Cancel()

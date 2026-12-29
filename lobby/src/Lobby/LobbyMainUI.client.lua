@@ -36,6 +36,7 @@ local RunService        = game:GetService("RunService")
 local TextService       = game:GetService("TextService")
 
 local Layout = require(ReplicatedStorage:WaitForChild("LobbyLayout"))
+local Windows = require(ReplicatedStorage:WaitForChild("LobbyWindows"))
 local player    = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -508,25 +509,8 @@ for i, spec in ipairs(MENU) do
 			showNotice(spec.closed)
 			return
 		end
-		--[[ ⚠️ СНАЧАЛА ЗАКРЫВАЕМ СОСЕДЕЙ, ПОТОМ ОТКРЫВАЕМ СВОЁ.
-		     Меню друг о друге не знали: нажал КЛАССЫ, потом АРСЕНАЛ — и на экране
-		     висят оба, а камеру они делят между собой (одно возвращает её
-		     персонажу, второе держит на витрине).
-		     Закрываем только тех, кто сам объявил ручку CloseLobbyMenu_<key>:
-		     обычным окнам она не нужна, и трогать их вслепую нельзя. ]]
-		for _, other in ipairs(MENU) do
-			if other.key ~= spec.key then
-				local close = _G["CloseLobbyMenu_" .. other.key]
-				if typeof(close) == "function" then pcall(close) end
-			end
-		end
-		local fn = _G["OpenLobbyMenu_" .. spec.key]
-		if typeof(fn) == "function" then
-			pcall(fn)
-		else
-			warn(("[ЛоббиUI] меню %q не отозвалось: нет _G.OpenLobbyMenu_%s")
-				:format(spec.text, spec.key))
-		end
+		-- сначала закрываем соседние окна, потом открываем своё (LobbyWindows)
+		Windows.open(spec.key)
 	end)
 
 	menuItems[i] = { btn = btn, icon = icon, cap = cap, capFit = capFit,
@@ -1167,7 +1151,8 @@ local function openModal(pad)
 		{ Scale = 1 }):Play()
 end
 
-closeBtn.Activated:Connect(function()
+local function dismissModal()
+	if not modal.Visible then return end
 	--[[ ⚠️ ЗАКРЫЛ САМ — ВЫЛЕТАЕШЬ ИЗ ЗОНЫ.
 	     Иначе игрок остаётся стоять на плите с закрытым окном: зона занята им
 	     же, а открыть её заново он может только шагнув наружу и обратно.
@@ -1177,7 +1162,9 @@ closeBtn.Activated:Connect(function()
 	blockUntil = os.clock() + CLOSE_KICK_BLOCK
 	if currentPad then lobbyEvent:FireServer("releaseZone", currentPad, true) end
 	closeModal()
-end)
+end
+closeBtn.Activated:Connect(dismissModal)
+_G.CloseLobbyMenu_Party = dismissModal   -- открыли меню, стоя в зоне: окно пати уходит
 -- ⚠️ ИГРАТЬ НЕ ОТКРЫВАЕТ ОКНО САМА.
 -- Пати создаётся в конкретной зоне, поэтому кнопка просит сервер поставить нас
 -- в свободную; окно откроется оттуда обычным путём — тем же сообщением, что и
@@ -1642,7 +1629,9 @@ end
 RunService.Heartbeat:Connect(function()
 	--[[ Стоим в свободной зоне — окно должно быть открыто. Кулдаун после
 	     закрытия крестиком уважаем: иначе окно вернулось бы тем же кадром. ]]
-	if not modal.Visible and not inParty and os.clock() >= blockUntil then
+	-- поверх открытого меню окно пати не выскакивает: дождётся, пока меню закроют
+	if not modal.Visible and not inParty and os.clock() >= blockUntil
+		and playerGui:GetAttribute("LobbyMenuOpen") ~= true then
 		local z = zoneUnderPlayer()
 		if z and z.zone:GetAttribute("Free") ~= false then
 			openModal(z.pad)

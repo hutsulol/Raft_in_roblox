@@ -237,6 +237,7 @@ end)
 -- «Пиратов» в нижней панели нет: покупка валюты висит на плюсике кристалла.
 testBtn.Visible = false
 _G.OpenLobbyMenu_Pirates = function() overlay.Visible = true end
+_G.CloseLobbyMenu_Pirates = function() overlay.Visible = false end
 
 ---------------------------------------------------------------- панель
 

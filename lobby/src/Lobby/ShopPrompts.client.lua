@@ -26,6 +26,7 @@
 local Players = game:GetService("Players")
 
 local player = Players.LocalPlayer
+local Windows = require(game:GetService("ReplicatedStorage"):WaitForChild("LobbyWindows"))
 
 --[[ Имя промпта → какое меню открыть. Ключ меню тот же, что у кнопок
      нижней панели: меню сами выставляют _G.OpenLobbyMenu_<ключ>.
@@ -107,7 +108,7 @@ local function setup(prompt)
 				:format(spec.menu, prompt.Name))
 			return
 		end
-		open()
+		Windows.open(spec.menu)
 	end)
 
 	print(("[ЛавкиUI] промпт %q → меню %s (зажать E, %d студов), деталь %s в %s")
