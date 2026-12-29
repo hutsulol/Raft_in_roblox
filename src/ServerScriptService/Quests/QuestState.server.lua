@@ -42,6 +42,7 @@ local Radio = require(script.Parent:WaitForChild("PlanRadio"))
 local QuestRun = require(script.Parent:WaitForChild("QuestRun"))
 local Rewards = require(script.Parent:WaitForChild("QuestRewards"))
 local Director = require(script.Parent:WaitForChild("QuestDirector"))
+local QuestGraph = require(ReplicatedStorage:WaitForChild("QuestGraph"))
 local radioReady = {}
 
 -- Старые награды и история доступны без регистрации заданий в каталоге.
@@ -803,6 +804,7 @@ local function fixReward(player, s, def, entry, force)
 		end
 	end
 	entry.reward = Rewards.predict(def, ctx)
+	entry.reward.find = Rewards.makeFind(ctx, math.random(1, 100))
 	markDirty(player)
 end
 
@@ -1443,6 +1445,24 @@ local function lookAhead(player, s, catalog, open)
 	return nextUp, { model = step.building, why = step.why, level = step.level + 1, have = have, need = step.coins }
 end
 
+-- Сеть заданий (QuestGraph): сделанное и подписи ещё не открытых узлов.
+local function doneList(s)
+	local list = {}
+	for id in pairs(QuestGraph.byId) do
+		if s.permanentlyCompleted[id] and not s.pendingRewards[id] then table.insert(list, id) end
+	end
+	return list
+end
+-- Тексты не меняются, поэтому едут только в ответ на getState.
+local function graphBook(catalog)
+	local book = {}
+	for id in pairs(QuestGraph.byId) do
+		local def = catalog.get(id)
+		if def then book[id] = { title = def.title, body = def.body, icon = def.icon, model = def.model } end
+	end
+	return book
+end
+
 local function buildSnapshot(player)
 	sweepExpiredChallenges(player)
 	local s = states[player]
@@ -1751,6 +1771,7 @@ local function buildSnapshot(player)
 		goal           = goal,
 		pendingRewards = s.pendingRewards,
 		historyLog     = history,
+		done           = doneList(s),
 	}
 end
 
@@ -1797,10 +1818,30 @@ local function grantPendingReward(player, questId)
 			end
 			if saved then saved.paidCoins = true end
 		end
+		-- Находка: та же проверка места, что у вещей, и своя отметка «выплачено».
+		local found = bundle.find and Rewards.openFind(bundle.find)
+		if found and not bundle.find.paid then
+			local ok, got = pcall(function()
+				if found.coins then return _G.AddPirate(player, found.coins) ~= nil end
+				if _G.GetInventoryCapacity(player, found.name) < found.count then return false end
+				return add(player, found.name, found.count, nil, true) == found.count
+			end)
+			if not ok or not got then
+				s.granting = nil
+				if not ok then warn("[QuestState] Находка не выдана: " .. tostring(got)) end
+				return false
+			end
+			bundle.find.paid = true
+			markDirty(player)
+		end
 		s.granting = nil
 		s.pendingRewards[questId] = nil
 		local shown = Rewards.view(bundle, ResourceNamesRu)
 		shown.quest, shown.title = questId, def.title
+		if found then
+			shown.found = { name = found.name or "Coins", count = found.count or found.coins, tier = found.tier, art = found.art,
+				label = found.name and ResourceNamesRu(found.name) or "Монеты", icon = Rewards.ICONS[found.name or "Coins"] }
+		end
 		event:FireClient(player, "reward", shown)
 	end
 
@@ -1978,6 +2019,7 @@ event.OnServerEvent:Connect(function(player, action, ...)
 		-- credit progress against. Calling it again here is a no-op
 		-- once the entries already exist (T11).
 		ensureStoryActiveEntries(player)
+		if _G.QuestCatalog then event:FireClient(player, "book", graphBook(_G.QuestCatalog)) end
 		fireSnapshot(player)
 
 	elseif action == "suggest" then

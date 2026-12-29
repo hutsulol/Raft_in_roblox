@@ -286,7 +286,9 @@ function Service.start(spot,options)
   end
   local tip=rodHeld:FindFirstChild("RodTipAuthored") or Instance.new("Attachment")
   local tipWorld=point(.6,5.3300682,-7.592633)
-  if rod.Name~="raft_fishing_rod" then
+  local authored=rod:GetAttribute("RodTip")   -- кончик в осях стержня: у новой станции катушка расширяет габарит
+  if typeof(authored)=="Vector3" then tipWorld=rod.CFrame*authored
+  elseif rod.Name~="raft_fishing_rod" then
    -- новый стержень: кончик — угол его габарита, дальний от хвата
    local best=-1
    for _,sx in ipairs({-.5,.5}) do for _,sy in ipairs({-.5,.5}) do for _,sz in ipairs({-.5,.5}) do

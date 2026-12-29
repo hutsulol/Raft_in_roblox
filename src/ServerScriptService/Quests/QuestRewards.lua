@@ -175,6 +175,37 @@ function Rewards.predict(def, ctx)
 	return out
 end
 
+--[[ НАХОДКА: к точной награде каждое дело добавляет одну случайную вещь. Шансы
+     игрок видит заранее, а что выпало, решается при выдаче задания и лежит в
+     сейве: перезаход бросок не меняет, клиент до награды его не знает.
+     Монеты — по тому же правилу, что выше: капитану и с COINS_FROM дня.
+     ⚠️ Оружия здесь нет, пока его нет в игре: обещать нечего. ]]
+Rewards.FINDS_ENABLED = true
+function Rewards.findTable(day, coins)
+	coins = coins and day >= Rewards.COINS_FROM
+	local few, many = 10 + 5 * (day // 5), 50 + 5 * (day // 2)   -- кратно пяти: всегда «монет»
+	return {
+		{ tier = "common", chance = 60, art = "rope", name = "Rope", count = 1 + day // 10, label = "Верёвка" },
+		coins and { tier = "good", chance = 25, art = "coin", coins = few, label = few .. " монет" }
+			or { tier = "good", chance = 25, art = "plastic", name = "Plastic", count = 3, label = "Пластик" },
+		{ tier = "rare", chance = 12, art = "crate", name = "Plank", count = 6 + day // 5, label = "Доски" },
+		coins and { tier = "gold", chance = 3, art = "chest", coins = many, label = many .. " монет" }
+			or { tier = "gold", chance = 3, art = "chest", name = "Plank", count = 15, label = "Склад досок" },
+	}
+end
+-- roll — целое 1…100
+function Rewards.makeFind(ctx, roll)
+	if not Rewards.FINDS_ENABLED then return nil end
+	return { day = ctx.day, coins = ctx.owner == true, roll = roll }
+end
+function Rewards.openFind(find)
+	local left = find.roll
+	for _, row in ipairs(Rewards.findTable(find.day, find.coins)) do
+		if left <= row.chance then return row end
+		left -= row.chance
+	end
+end
+
 -- Старая награда каталога (одна строка) в том же виде, что и новая.
 function Rewards.fromLegacy(rw)
 	if not (rw and rw.name) then return nil end
@@ -183,7 +214,7 @@ end
 
 -- Провал условия (QuestRewardHalf_<id>): половина от обещанного.
 function Rewards.half(bundle)
-	local out = { key = bundle.key, why = bundle.why, items = {}, paidCoins = bundle.paidCoins,
+	local out = { key = bundle.key, why = bundle.why, items = {}, paidCoins = bundle.paidCoins, find = bundle.find,   -- находку не режем
 		coins = bundle.coins // 2, originalCoins = bundle.coins }
 	for i, it in ipairs(bundle.items) do
 		out.items[i] = { name = it.name, paid = it.paid, originalCount = it.count,
@@ -210,7 +241,15 @@ function Rewards.view(bundle, translate)
 		table.insert(parts, { name = "Coins", label = "Монеты", count = bundle.coins,
 			originalCount = bundle.originalCoins, icon = Rewards.ICONS.Coins })
 	end
-	return { parts = parts, why = bundle.why }
+	local finds
+	if bundle.find and not bundle.find.paid then
+		finds = {}   -- только шансы: что выпало, клиент узнает вместе с наградой
+		for i, row in ipairs(Rewards.findTable(bundle.find.day, bundle.find.coins)) do
+			finds[i] = { tier = row.tier, chance = row.chance, art = row.art, label = row.label, count = row.count,
+				icon = Rewards.ICONS[row.name or "Coins"] }
+		end
+	end
+	return { parts = parts, why = bundle.why, finds = finds }
 end
 
 local function whole(n, limit)
@@ -231,6 +270,10 @@ function Rewards.clean(raw)
 		if count and #out.items < 4 then
 			table.insert(out.items, { name = it.name, count = count, paid = it.paid == true or nil })
 		end
+	end
+	local f = raw.find
+	if type(f) == "table" and whole(f.day, 100000) and whole(f.roll, 100) then
+		out.find = { day = whole(f.day, 100000), roll = whole(f.roll, 100), coins = f.coins == true, paid = f.paid == true or nil }
 	end
 	if #out.items == 0 and out.coins == 0 then return nil end
 	return out

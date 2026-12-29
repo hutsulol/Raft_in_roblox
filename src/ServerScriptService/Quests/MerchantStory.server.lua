@@ -34,7 +34,7 @@ local D = require(ReplicatedStorage:WaitForChild("SurvivorDefs"))
 local HammerTabs = require(ReplicatedStorage:WaitForChild("HammerTabs"))
 local Plan = require(script.Parent:WaitForChild("QuestPlan"))
 --[[ НОВОЕ НАЧАЛО (EarlyStart): торговец не приплывает. Рыбацкое место приносит
-     освобождённый с острова, а ферма и таверна продаются на табличке у пресса. ]]
+     освобождённый с острова, а ферма и таверна продаются у пресса. ]]
 local Early = require(ReplicatedStorage:WaitForChild("EarlyStart"))
 local LOG = "[Сюжет торговца]"
 

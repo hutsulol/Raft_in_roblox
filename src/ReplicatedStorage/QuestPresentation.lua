@@ -84,6 +84,7 @@ local function tick(parent, size, color)
 	end
 	return box
 end
+Presentation.tick = tick
 
 local function cutscene()
 	local camera = workspace.CurrentCamera
@@ -91,10 +92,24 @@ local function cutscene()
 		or workspace:GetAttribute("PoisonCoveCutscenePlaying") or _G.CutsceneScreenGui ~= nil
 end
 
--- Иконка задания: сама модель, если дело про неё (здание, острога), иначе рисунок.
+-- Своя картинка дела, находки или человека (QuestGraph.ART). Пустая — ещё не загружена.
+function Presentation.art(name)
+	local id = name and require(script.Parent.QuestGraph).ART[name]
+	return id ~= "" and id or nil
+end
+
+-- Иконка задания: своя картинка, иначе модель здания, иначе рисунок каталога.
 function Presentation.icon(parent, q, level)
 	for _, old in ipairs(parent:GetChildren()) do
 		if old.Name == "ModelIcon" or old.Name == "Picture" then old:Destroy() end
+	end
+	local node = q.id and require(script.Parent.QuestGraph).byId[q.id]
+	local own = q.art or Presentation.art(node and node.art)
+	if own then
+		local tilt = q.tilt or node and node.tilt
+		return make("ImageLabel", { Name = "Picture", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Rotation = tilt or 0,
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(tilt and 1.3 or 0.94, tilt and 1.3 or 0.94), ZIndex = 2,
+			ScaleType = Enum.ScaleType.Fit, Image = own }, parent)
 	end
 	if q.model then
 		local ok, shown = pcall(function()
@@ -230,11 +245,9 @@ function Presentation.new(player)
 	self.flyGui = make("ScreenGui", { Name = "QuestRewardFly", ResetOnSpawn = false, IgnoreGuiInset = false, DisplayOrder = 95 }, self.playerGui)
 	self.flyArea = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1 }, self.flyGui)
 
-	local function toggle()
+	card.Activated:Connect(function()
 		if not self.busy and self.q and not ALWAYS_OPEN[self.q.id] then self:SetOpen(not self.open) end
-	end
-	card.Activated:Connect(toggle)
-	if self.tap then self.tap.Activated:Connect(toggle) end
+	end)
 	self.updateLayout = require(script.Parent:WaitForChild("QuestHudPlacement")).bind(self.root, self.playerGui, WIDTH)
 	self:SetOpen(true, true)
 	return self
@@ -255,17 +268,12 @@ function Presentation:SetOpen(open, instant)
 	tween(self.track, s, { Position = UDim2.fromOffset(v.bar[1], v.bar[2]), Size = UDim2.fromOffset(v.bar[3], v.bar[4]) })
 	tween(self.counter, s, { Position = UDim2.fromOffset(v.count[1], v.count[2]), Size = UDim2.fromOffset(v.count[3], v.count[4]) })
 	self.counter.TextSize = v.count[5]
-	self.counter.TextXAlignment = (open or strip) and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-	self.objective.Visible, self.foot.Visible = open or strip, open
-	self.objective.Position = if strip then UDim2.fromOffset(34, 4) else UDim2.fromOffset(53, 5)
-	self.objective.TextWrapped = not strip
-	self.objective.TextTruncate = if strip then Enum.TextTruncate.AtEnd else Enum.TextTruncate.None
-	if self.tap then self.tap.Visible = strip end
+	self.counter.TextXAlignment = open and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
+	self.objective.Visible, self.foot.Visible = open, open
 	-- «?» есть только там, где есть подсказка: кнопка, которая молчит, хуже пустоты.
 	local help = self.q ~= nil and self.hasHelp ~= nil and self.hasHelp(self.q.id)
 	self.helpWrap.Visible = open and help
-	if self.strip then self.helpWrap.Position, self.helpWrap.Size = UDim2.fromOffset(192, -3), UDim2.fromOffset(56, 56) end
-	self.objective.Size = if strip then UDim2.fromOffset(136, 24) else UDim2.fromOffset(help and 146 or 186, 30)
+	self.objective.Size = UDim2.fromOffset(help and 146 or 186, 30)
 	if changed then self.updateLayout() end
 	if open then
 		local serial = self.serial
@@ -331,7 +339,6 @@ function Presentation:Fly(icon, name, delaySeconds)
 	local gui = self.playerGui:FindFirstChild(where[1])
 	local button = gui and gui.Enabled and gui:FindFirstChild(where[2], true)
 	local visible = button and button.Visible and button.AbsoluteSize.X > 0
-		and button.AbsolutePosition.Y > -100   -- значок спрятан в меню
 	-- Кнопки нет на экране (меню, сцена) — награда просто всплывает и тает.
 	local to = visible and button.AbsolutePosition + button.AbsoluteSize / 2 - origin or from + Vector2.new(0, -40)
 	-- Дуга вправо от прямой. От расстояния: на телефоне кнопка рядом, и дуга в
@@ -463,6 +470,16 @@ function Presentation:Celebrate(reward)
 	task.wait(1.1)
 	for i, icon in ipairs(icons) do self:Fly(icon, reward.parts[i].name, (i - 1) * 0.12) end
 	task.wait(0.75 + 0.12 * #icons)
+	local found = reward.found
+	if found then
+		-- Находка — отдельная золотая вспышка: её ждали, пока делали задание.
+		local part = { name = found.name, label = found.label, count = found.count, icon = Presentation.art(found.art) or found.icon }
+		Sounds.play("Quest_New", 1)
+		icons = self:Flash("new", "Находка!", nil, { parts = { part } })
+		task.wait(1.4)
+		if icons[1] then self:Fly(icons[1], found.name, 0) end
+		task.wait(0.8)
+	end
 	self:EndFlash()
 	task.wait(0.22)
 end

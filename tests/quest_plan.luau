@@ -1,5 +1,6 @@
 -- Запускаем настоящий каталог и QuestState. Вместо Roblox — часы, игроки,
 -- очередь отложенных вызовов, инвентарь и сохраняемые копии таблиц.
+require("../src/ServerScriptService/Quests/QuestRewards").FINDS_ENABLED = false   -- сверяем точную награду; находка — в quest_find
 local fs, luau = require("@lune/fs"), require("@lune/luau")
 local base = "src/ServerScriptService/Quests/"
 local plan = require("../src/ServerScriptService/Quests/QuestPlan")
@@ -93,7 +94,7 @@ local store = {
 	end,
 }
 local rs = { DayCount = clock, QuestState = event, FindFirstChild = child, WaitForChild = child,
-	ResourceNamesRu = function(name) return name end }
+	ResourceNamesRu = function(name) return name end, QuestGraph = require("../src/ReplicatedStorage/QuestGraph") }
 local game = {
 	GetService = child, BindToClose = noop, Players = players, ReplicatedStorage = rs,
 	RunService = { IsStudio = function() return false end },

@@ -1,5 +1,5 @@
 --------------------------------------------------------------------
--- EarlyStart (клиент): табличка цели над прессом, выбор клетки сверху и сцена
+-- EarlyStart (клиент): покупка у пресса, выбор клетки сверху и сцена
 -- освобождённого с чемоданом. Все решения принимает EarlyStart.server.
 --------------------------------------------------------------------
 local Players = game:GetService("Players")
@@ -19,8 +19,9 @@ local evt = RS:WaitForChild("EarlyStartEvent")
 local call = RS:WaitForChild("EarlyStartCall")
 local V = Vector3.new
 
-local FONT = Enum.Font.FredokaOne
-local NAVY, SKY, GREEN, GOLD = Color3.fromHex("0F2F4F"), Color3.fromHex("4FC3F7"), Color3.fromHex("49D36B"), Color3.fromHex("FFD34D")
+local FONT = Enum.Font.GothamBlack   -- во FredokaOne нет русских букв
+local Prompts = game:GetService("ProximityPromptService")
+local GREEN, GOLD = Color3.fromHex("49D36B"), Color3.fromHex("FFD34D")
 local WHITE = Color3.new(1, 1, 1)
 
 local function new(class, props, parent)
@@ -61,8 +62,8 @@ local headBody = label({ Position = UDim2.fromScale(.04, .58), Size = UDim2.from
 for _, l in ipairs({ headTitle, headBody }) do
 	new("UIStroke", { Thickness = 2.5, Color = Color3.fromHex("0B2238"), Transparency = .15 }, l)
 end
-local cancel = border(round(new("TextButton", { Name = "Cancel", AnchorPoint = Vector2.new(.5, 1), Position = UDim2.new(.5, 0, 1, -26),
-	Size = UDim2.fromOffset(170, 52), BackgroundColor3 = Color3.fromHex("E4574D"), Font = FONT, Text = "Отмена", TextSize = 24,
+local cancel = border(round(new("TextButton", { Name = "Cancel", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -24, 1, -24),
+	Size = UDim2.fromOffset(150, 52), BackgroundColor3 = Color3.fromHex("E4574D"), Font = FONT, Text = "Отмена", TextSize = 24,
 	TextColor3 = WHITE, Visible = false }, gui), 16), WHITE, 2)
 
 local function fade(to, sec)
@@ -76,7 +77,19 @@ local held = nil
 local function hold(keep)
 	if held then return end
 	local cam = workspace.CurrentCamera
-	held = { hidden = {}, fov = cam.FieldOfView, type = cam.CameraType, keep = keep or {}, prev = _G.CutsceneScreenGui }
+	local eye = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	held = { hidden = {}, fov = cam.FieldOfView, type = cam.CameraType, keep = keep or {}, prev = _G.CutsceneScreenGui,
+		prompts = Prompts.Enabled, view = eye and CFrame.new(eye.Position):ToObjectSpace(cam.CFrame) }
+	Prompts.Enabled = false   -- «Загрузить сырьё» висело поверх клеток
+	-- HUD включает свои экраны и сам (плашка задания, таблички): пока сцена идёт, гасим и их
+	held.watch = RunService.Heartbeat:Connect(function()
+		for _, g in ipairs(player.PlayerGui:GetChildren()) do
+			if g ~= gui and g.Enabled and not held.keep[g.Name] and (g:IsA("ScreenGui") or g:IsA("BillboardGui")) then
+				g.Enabled = false
+				held.hidden[g] = true
+			end
+		end
+	end)
 	for _, g in ipairs(player.PlayerGui:GetChildren()) do
 		if g:IsA("ScreenGui") and g.Enabled and g ~= gui and not held.keep[g.Name] then
 			g.Enabled = false
@@ -94,6 +107,8 @@ local function release()
 	local h = held
 	if not h then return end
 	held = nil
+	h.watch:Disconnect()
+	Prompts.Enabled = h.prompts
 	RunService:UnbindFromRenderStep("EarlyStartCamera")
 	CAS:UnbindAction("EarlyStartBlock")
 	for g in pairs(h.hidden) do if g.Parent then g.Enabled = true end end
@@ -102,6 +117,12 @@ local function release()
 	black.BackgroundTransparency = 1
 	gui.Enabled = false
 	local cam = workspace.CurrentCamera
+	-- обычная камера продолжает с того же взгляда, что был до сцены, а не сверху вниз
+	local eye = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	if eye and h.view then
+		cam.CFrame = CFrame.new(eye.Position) * h.view
+		cam.Focus = CFrame.new(eye.Position)
+	end
 	cam.CameraType = Enum.CameraType.Custom
 	cam.FieldOfView = h.fov
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
@@ -221,17 +242,7 @@ local function pick(cells, title, body, canCancel, onPick, alive)
 	return done, why
 end
 
--- ═══ табличка цели над прессом ═══
-local board = new("BillboardGui", { Name = "EarlyGoalBoard", ResetOnSpawn = false, Size = UDim2.fromScale(7.6, 3.1),
-	StudsOffsetWorldSpace = V(0, 3.7, 0), MaxDistance = 70, LightInfluence = 0, Enabled = false }, player.PlayerGui)
-local card = border(round(new("Frame", { Size = UDim2.fromScale(.96, .94), Position = UDim2.fromScale(.02, .03), BackgroundColor3 = NAVY,
-	BackgroundTransparency = .08 }, board), 16), SKY, 3)
-local goalName = label({ Position = UDim2.fromScale(.05, .06), Size = UDim2.fromScale(.9, .32) }, card)
-local goalHint = label({ Position = UDim2.fromScale(.05, .39), Size = UDim2.fromScale(.9, .19), TextColor3 = Color3.fromHex("CFEBFF") }, card)
-local bar = round(new("Frame", { Position = UDim2.fromScale(.05, .64), Size = UDim2.fromScale(.9, .27), BackgroundColor3 = Color3.fromHex("0A1F36") }, card), 12)
-local fill = round(new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = GOLD }, bar), 12)
-local barText = label({ Position = UDim2.fromScale(.03, .1), Size = UDim2.fromScale(.94, .8), ZIndex = 3 }, bar)
-new("UIStroke", { Color = NAVY, Thickness = 2 }, barText)
+-- ═══ покупка у пресса: обычная подсказка рядом, без таблички (решение владельца 29.12.2026) ═══
 local prompt = new("ProximityPrompt", { Name = "EarlyGoalPrompt", KeyboardKeyCode = Enum.KeyCode.F, GamepadKeyCode = Enum.KeyCode.ButtonY,
 	ActionText = "Купить", RequiresLineOfSight = false, HoldDuration = .25, MaxActivationDistance = 9, UIOffset = Vector2.new(0, -44), Enabled = false })
 
@@ -239,17 +250,9 @@ local goal, busy = nil, false
 local function money() return player:GetAttribute("Pirate") or 0 end
 local function paint()
 	goal = E.byId[workspace:GetAttribute(E.GOAL_ATTR) or ""]
-	board.Enabled = goal ~= nil and not held and board.Adornee ~= nil
 	if not goal then prompt.Enabled = false return end
-	goalName.Text, goalHint.Text = goal.name, goal.hint
-	bar.Visible = goal.price ~= nil
 	local ready = goal.price ~= nil and money() >= goal.price
-	if goal.price then
-		TweenService:Create(fill, TweenInfo.new(.3), { Size = UDim2.fromScale(math.clamp(money() / goal.price, 0, 1), 1),
-			BackgroundColor3 = ready and GREEN or GOLD }):Play()
-		barText.Text = ready and ("Купить за %d"):format(goal.price) or ("%d / %d монет"):format(math.min(money(), goal.price), goal.price)
-	end
-	prompt.ObjectText = goal.price and ("%s, %d монет"):format(goal.name, goal.price) or ""
+	prompt.ObjectText = goal.price and ("%s за %d"):format(goal.name, goal.price) or ""
 	prompt.Enabled = ready and not busy and not held
 end
 player:GetAttributeChangedSignal("Pirate"):Connect(paint)
@@ -261,7 +264,6 @@ task.spawn(function()
 		local intake = mill and mill.PrimaryPart and mill.PrimaryPart:FindFirstChild("Intake")
 		if intake and prompt.Parent ~= intake then
 			prompt.Parent = intake
-			board.Adornee = mill.PrimaryPart
 		end
 		paint()
 		task.wait(1)
@@ -274,21 +276,10 @@ prompt.Triggered:Connect(function()
 	paint()
 	local g = goal
 	local ok, err = pcall(function()
-		if g.kind ~= "net" then
-			local done, why = call:InvokeServer("buy", g.id)
-			notify(done and ("Куплено: " .. g.name) or (why or "Не получилось"), done and "Постройка в панели инструментов, поставь её на плот" or "")
-			return
-		end
-		local cells = call:InvokeServer("cells", "net")
-		hold()
-		black.BackgroundTransparency = 1
-		local done, why = pick(cells or {}, "Куда поставить сеть?", "Нажми на зелёную клетку", true, function(gx, gz)
-			return call:InvokeServer("buy", g.id, gx, gz)
-		end)
-		release()
-		if done then notify("Готово: " .. g.name, g.hint) elseif why then notify(why) end
+		local done, why = call:InvokeServer("buy", g.id)
+		notify(done and ("Куплено: " .. g.name) or (why or "Не получилось"), done and "Постройка в панели инструментов, поставь её на плот" or "")
 	end)
-	if not ok then warn("[Новое начало] покупка: " .. tostring(err)) release() end
+	if not ok then warn("[Новое начало] покупка: " .. tostring(err)) end
 	busy = false
 	paint()
 end)
@@ -297,7 +288,7 @@ end)
 local aborted = false
 local function say(key)
 	if typeof(_G.StartLocalDialogue) ~= "function" then return end
-	pcall(_G.StartLocalDialogue, key)
+	pcall(_G.StartLocalDialogue, key, true)
 	local t0 = os.clock()
 	task.wait(.3)
 	while typeof(_G.DialogueCurrentKey) == "function" and _G.DialogueCurrentKey() ~= nil and os.clock() - t0 < 60 do
@@ -363,6 +354,7 @@ local function play(key)
 	if not raft or not root then evt:FireServer("cancel") return end
 	aborted = false
 	hold({ DialogueGui = true, DialoguePortraitShelf = true })
+	if typeof(_G.DialogueScene) == "function" then _G.DialogueScene(true, { "CaptiveFollows" }) end
 	gui.DisplayOrder = 39   -- реплика выше затемнения сцены
 	fade(0, .5)
 	local rig = man and Rig.attach(man)
@@ -455,12 +447,15 @@ local function play(key)
 			cam.FieldOfView = 50
 		end)
 		headTitle.Text, headBody.Text = "Рыбак за работой", "Открыты команда и карта островов"
+		head.AnchorPoint, head.Position = Vector2.new(.5, 1), UDim2.new(.5, 0, 1, -28)   -- сверху табличка здания
 		head.Visible = true
 		fade(1, .4)
 		task.wait(4.2)
 		fade(0, .35)
 	end
 	release()
+	head.AnchorPoint, head.Position = Vector2.new(.5, 0), UDim2.new(.5, 0, 0, 24)
+	if typeof(_G.DialogueScene) == "function" then _G.DialogueScene(false) end
 	gui.DisplayOrder = 60
 	if not placed then evt:FireServer("cancel") end
 end
@@ -474,6 +469,7 @@ evt.OnClientEvent:Connect(function(action, key)
 			warn("[Новое начало] сцена: " .. tostring(err))
 			RunService:UnbindFromRenderStep("EarlyStartCamera")
 			release()
+			if typeof(_G.DialogueScene) == "function" then _G.DialogueScene(false) end
 			evt:FireServer("cancel")
 		end
 	elseif action == "close" then

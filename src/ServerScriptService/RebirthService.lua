@@ -157,7 +157,7 @@ local function enroll(p, m, previous)
 	accounts[p] = account
 	if p.Parent == Players then
 		benefits(p,m,grant and {} or nil)
-		push(p,grant and "start" or "state")
+		push(p,"state")
 	end
 end
 
@@ -366,7 +366,8 @@ local function act(p, action, id, expected)
 	local a, s = accounts[p], sessions[p]
 	if not s or not a then return end
 	if action == "ready" then
-		push(p,results[p] and "results" or dayOne() and not Service.ending() and "start" or "state")
+		-- Само окно на старте не открываем (решение владельца): бонусы — в настройках.
+		push(p,results[p] and "results" or "state")
 		return
 	end
 	if action == "lobby" and run.closed then leave(p) return end

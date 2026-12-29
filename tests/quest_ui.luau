@@ -3,6 +3,7 @@
      Это НЕ проверка вида: положение, шрифты и 3D видны только в игре. ]]
 local fs, luau, R = require("@lune/fs"), require("@lune/luau"), require("@lune/roblox")
 local Mock = require("./save_mock")
+local CATALOG = fs.readFile("src/ServerScriptService/Quests/QuestCatalog.server.lua")
 local task = Mock.clock()
 local sounds, sent, selected = {}, {}, { SelectedObject = nil }
 
@@ -102,13 +103,14 @@ for _, k in ipairs({ "UDim2", "UDim", "Color3", "Vector2", "ColorSequence", "Twe
 env.Enum = R.Enum
 env.TweenInfo = env.TweenInfo or { new = function() return true end }
 env.require = function(k) return assert(modules[k], k) end
-modules.HudScale = {}
+modules.QuestGraph = luau.load(fs.readFile("src/ReplicatedStorage/QuestGraph.lua"), { environment = env })()
 modules.QuestPresentation = luau.load(fs.readFile("src/ReplicatedStorage/QuestPresentation.lua"), { environment = env })()
 
 local function quest(id, progress, goal, extra)
 	local q = { id = id, title = "Дело " .. id, icon = "rbxassetid://1", objectives = { { label = "Цель " .. id, progress = progress, goal = goal } },
 		reward = { why = "на молоток", parts = { { name = "Log", label = "Бревно", count = 4, icon = "rbxassetid://2" },
 			{ name = "Coins", label = "Монеты", count = 140, icon = "rbxassetid://3" } } } }
+	q.reward.finds = require("../src/ServerScriptService/Quests/QuestRewards").findTable(10, true)
 	for k, v in pairs(extra or {}) do q[k] = v end
 	return q
 end
@@ -129,19 +131,6 @@ view:Render(quest("a", 1, 3))
 assert(not view.open and view.counter.Text == "1/3", "прогресс карточку не раскрывает")
 for _, fn in ipairs(view.card.Activated) do fn() end
 assert(view.open)
-
--- Телефон: свёрнутое задание — одна строка с названием, касание шире строки.
-modules.HudScale.phoneLayout = {}
-local strip = modules.QuestPresentation.new(player)
-strip:Render(quest("a", 0, 3))
-assert(strip.open and not strip.tap.Visible)
-task.step(7)
-assert(not strip.open and strip.root.Size.Y.Offset == 34 and strip.objective.Visible and not strip.foot.Visible)
-assert(strip.tap.Visible and strip.tap.Size.Y.Offset * .8 >= 44)
-for _, fn in ipairs(strip.tap.Activated) do fn() end
-assert(strip.open and strip.objective.Size.X.Offset == 186 and strip.foot.Visible)
-strip:Render(nil)
-modules.HudScale.phoneLayout = nil
 
 -- Награда и сразу следующий снимок: новое задание ждёт конца праздника.
 view:Complete({ quest = "a", title = "Дело a", parts = quest("a", 3, 3).reward.parts })
@@ -191,30 +180,114 @@ local function texts()
 	for _, d in ipairs(gui:GetDescendants()) do if d.ClassName == "TextLabel" then table.insert(all, d.Text) end end
 	return table.concat(all, "|")
 end
-state({ quests = { quest("a", 1, 3, { tracked = true }), quest("b", 0, 1), quest("done", 1, 1, { completed = true }) },
-	nextUp = { title = "Таверна", icon = "", model = "IslandHall" },
-	goal = { model = "Raft_fishing_spot", why = "на улучшение рыбацкого места", level = 1, have = 230, need = 400 } })
-press("J")
-assert(gui.Enabled and sent[#sent][1] == "getState")
-local shown = texts()
-for _, word in ipairs({ "Дело a", "Цель a", "1/3", "Таверна", "Улучшение рыбацкого места", "230/400", "на молоток" }) do
-	assert(shown:find(word, 1, true), word)
+local Graph = modules.QuestGraph
+local function click(name)
+	local b = assert(gui:FindFirstChild(name, true), name)
+	for _, fn in ipairs(b.Activated) do fn() end
 end
-assert(gui:FindFirstChild("b", true) and not gui:FindFirstChild("done", true) and not gui:FindFirstChild("a", true))
-selected.SelectedObject = gui:FindFirstChild("b", true)
-for _, fn in ipairs(selected.SelectedObject.Activated) do fn() end
-assert(sent[#sent][1] == "track" and sent[#sent][2] == "b")
-state({ quests = { quest("b", 0, 1, { tracked = true }), quest("a", 1, 3) }, nextUp = { title = "Новое дело на рассвете", icon = "" } })
-assert(selected.SelectedObject and selected.SelectedObject.Name == "Close", "выделение геймпада не теряется")
+local names = {}
+for id in pairs(Graph.byId) do names[id] = { title = "Узел " .. id, body = "Описание " .. id, icon = "rbxassetid://9" } end
+for _, fn in ipairs(remote) do fn("book", names) end
+local snap = { done = { "onboarding_logs" }, quests = { quest("early_first_building", 1, 3, { tracked = true }), quest("onboarding_raft", 0, 1),
+	quest("order_deck", 0, 3), quest("onboarding_logs", 1, 1, { completed = true }) },
+	goal = { model = "Raft_fishing_spot", why = "на улучшение рыбацкого места", level = 1, have = 230, need = 400 } }
+for _, size in ipairs({ { 844, 390, true }, { 667, 375, true }, { 1280, 720 }, { 1920, 1080 } }) do
+	camera.ViewportSize = R.Vector2.new(size[1], size[2])
+	state(snap)
+	press("J")
+	assert(gui.Enabled and sent[#sent][1] == "getState")
+	local shown = texts()
+	for _, word in ipairs({ "Глава 1", "Дело early_first_building", "Цель early_first_building", "1/3", "Незнакомец", "на молоток", "Узел onboarding_beet", "житель", "Награда точно", "И одна находка", "60%", "20 монет", "Ещё дела" }) do
+		assert(shown:find(word, 1, true), size[1] .. " " .. word)
+	end
+	if not size[3] then assert(shown:find("230/400", 1, true) and shown:find("1 из 10", 1, true)) end
+	-- окно на экране, узлы внутри карты и не налезают друг на друга
+	local window, map = gui:FindFirstChild("Window"), gui:FindFirstChild("Map", true)
+	local k = window:FindFirstChildOfClass("UIScale").Scale
+	assert(window.Size.X.Offset * k <= size[1] and window.Size.Y.Offset * k <= size[2], "окно не влезло " .. size[1])
+	for number, chapter in ipairs(Graph.CHAPTERS) do
+		click("Chapter" .. number)
+		map = gui:FindFirstChild("Map", true)
+		local rects = {}
+		for _, node in ipairs(chapter.nodes) do
+			local b = assert(map:FindFirstChild(node.id))
+			local x, y, s = b.Position.X.Offset, b.Position.Y.Offset, b.Size.X.Offset
+			assert(x - s / 2 >= 8 and x + s / 2 <= map.Size.X.Offset - 4 and y - s / 2 >= 42 and y + s / 2 + 26 <= map.Size.Y.Offset, size[1] .. " край " .. node.id)
+			assert(s * k >= 36, "мелкий узел")
+			for id, r in pairs(rects) do
+				assert(math.abs(r[1] - x) >= (r[3] + s) / 2 + 8 or math.abs(r[2] - y) >= (r[3] + s) / 2 + 14, size[1] .. " налезли " .. id .. " " .. node.id)
+			end
+			rects[node.id] = { x, y, s }
+		end
+		-- настоящие названия: подпись не заходит на соседний узел, его значок и соседнюю подпись
+		local low = size[3]
+		local font, wide = low and 11 or 13, low and 116 or 138
+		local caps = {}
+		for id, r in pairs(rects) do
+			local at = assert(CATALOG:find('"' .. id .. '"', 1, true) , id)
+			local title = assert(CATALOG:match('title%s*=%s*"([^"]+)"', at), id)
+			local long = utf8.len(title) * font * 0.64
+			local lines = long > wide and 2 or 1
+			caps[id] = { math.min(long, wide) / 2, r[2] + r[3] / 2 + 5, r[2] + r[3] / 2 + 5 + lines * font * 1.1 + (id == "onboarding_logs" and 0 or low and 15 or 18) } -- у первого узла строка «что получишь» узкая
+		end
+		for id, c in pairs(caps) do
+			for other, r in pairs(rects) do
+				local x = math.abs(rects[id][1] - r[1])
+				assert(id == other or x >= c[1] + r[3] / 2 or c[2] > r[2] + r[3] / 2 or c[3] <= r[2] - r[3] / 2 + 2, size[1] .. " подпись " .. id .. " на узле " .. other)
+				local o = caps[other]
+				assert(id == other or x >= c[1] + o[1] or c[2] >= o[3] or o[2] >= c[3], size[1] .. " подписи " .. id .. " " .. other)
+			end
+		end
+	end
+	-- чужая глава: закрытый узел объясняет, когда откроется
+	click("plan_harpoon")
+	assert(texts():find("Откроется с третьего дня", 1, true) and not gui:FindFirstChild("Track", true))
+	click("Chapter1")
+	click("onboarding_raft")
+	click("Track")
+	assert(sent[#sent][1] == "track" and sent[#sent][2] == "onboarding_raft")
+	click("order_deck")
+	assert(gui:FindFirstChild("Track", true) and texts():find(Graph.DEFAULT_SAY, 1, true))
+	click("onboarding_logs")
+	assert(texts():find("Сделано", 1, true))
+	press("J")
+	assert(not gui.Enabled)
+end
+-- «Показать путь»
+local shownWay
+env._G.QuestHintAvailable = function(id) return id == "early_first_building" end
+env._G.QuestHintShow = function(id) shownWay = id end
+press("DPadLeft")
+assert(gui.Enabled)
+click("Way")
+assert(shownWay == "early_first_building" and not gui.Enabled)
+press("J")
+selected.SelectedObject = gui:FindFirstChild("onboarding_raft", true)
+state(snap)
+assert(selected.SelectedObject.Name == "onboarding_raft" and selected.SelectedObject:IsDescendantOf(gui), "выделение геймпада не теряется")
 press("ButtonB")
 assert(not gui.Enabled)
 selected.SelectedObject = nil
-press("DPadLeft")
-assert(gui.Enabled)
-state({ quests = {}, nextUp = { title = "Новое дело на рассвете", icon = "" } })
-assert(texts():find("Все дела сделаны", 1, true))
+state({ quests = {}, done = {} })
 press("J")
-assert(not gui.Enabled)
+press("J")
+
+-- ── Сеть и каталог: каждый узел существует, связи без кругов, реплики короткие ──
+local catalog = fs.readFile("src/ServerScriptService/Quests/QuestCatalog.server.lua")
+for id, node in pairs(Graph.byId) do
+	assert(catalog:find('"' .. id .. '"', 1, true), "нет в каталоге " .. id)
+	assert(node.say and #string.split(node.say, " ") <= 14, "длинная реплика " .. id)
+	assert(not node.art or Graph.ART[node.art] ~= nil, "нет картинки " .. id)
+	local seen, queue = {}, { id }
+	while #queue > 0 do
+		local at = table.remove(queue)
+		for _, from in ipairs(Graph.byId[at].from or {}) do
+			assert(from ~= id and Graph.byId[from], "круг " .. id)
+			assert(Graph.byId[from].chapter == node.chapter)
+			if not seen[from] then seen[from] = true table.insert(queue, from) end
+		end
+	end
+end
 
 -- ── Макет и код держат одни размеры и цвета ──
 local html = fs.readFile("docs/quests/quests.html")
