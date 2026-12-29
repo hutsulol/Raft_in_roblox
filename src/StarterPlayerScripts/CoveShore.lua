@@ -93,7 +93,7 @@ local function reserve(mesh,count)
 end
 
 local function setup(island)
-    if not atlases[island.Name] or not island:IsA("Model") then return end
+    if not atlases[island.Name] or not island:IsA("Model") or island:GetAttribute("LivingIsland") then return end
     local surfaces = island:WaitForChild("Surfaces",30)
     local datum = surfaces and surfaces:WaitForChild("Datum",10)
     if not datum then return end

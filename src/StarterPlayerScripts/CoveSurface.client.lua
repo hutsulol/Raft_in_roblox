@@ -132,7 +132,7 @@ local function mount(island, state)
 end
 
 local function register(island)
-	if not atlases[island.Name] or not island:IsA("Model") then return end
+	if not atlases[island.Name] or not island:IsA("Model") or island:GetAttribute("LivingIsland") then return end
 	local surfaces = island:WaitForChild("Surfaces",30)
 	local datum = surfaces and surfaces:WaitForChild("Datum",10)
 	if not datum or island.Parent ~= workspace or states[island] then return end

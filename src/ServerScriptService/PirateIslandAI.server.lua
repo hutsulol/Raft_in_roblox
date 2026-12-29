@@ -546,6 +546,7 @@ local function obey(s, now, crew)
 end
 
 local function step(enemies, now)
+	if enemies.Parent and enemies.Parent:GetAttribute("LivingIsland") then return end -- такт в LivingShift
 	local crew, bodies, players, skip = {}, {}, {}, { enemies }
 	for _, npc in enemies:GetChildren() do sample(npc, crew, bodies) end
 	if #crew == 0 then return end

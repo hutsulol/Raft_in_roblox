@@ -240,6 +240,7 @@ local function runRebel(model, home, set)
 end
 
 local function spawnRebels(island)
+	if island:GetAttribute("LivingIsland") then return end -- охранник уже есть
 	if not island or live[island] then return end
 	local pts, source = garrisonPoints(island)
 	if #pts == 0 then

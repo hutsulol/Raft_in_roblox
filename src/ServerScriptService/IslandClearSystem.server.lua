@@ -676,6 +676,7 @@ local function normalizeOne(model)
 end
 
 local function setupIsland(islandModel)
+	if islandModel:GetAttribute("LivingIsland") then return end -- без второй награды
 	if setupDone[islandModel] or islandModel:GetAttribute("Cleared") == true then return end
 	local enemies = islandModel:FindFirstChild(ENEMIES_FOLDER)
 	if not enemies or not enemies:IsA("Folder") then return end

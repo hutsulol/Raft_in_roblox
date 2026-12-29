@@ -467,6 +467,7 @@ end
 local done = setmetatable({}, { __mode = "k" })
 
 local function setupIsland(island)
+	if island:GetAttribute("LivingIsland") then return end -- свой состав смены
 	local spec = ISLANDS[island.Name]
 	if not spec or done[island] then return end
 	if spec.prisoners and (island:GetAttribute("PrisonersFreed") or island:GetAttribute("Cleared")) then

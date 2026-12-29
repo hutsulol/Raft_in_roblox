@@ -355,6 +355,12 @@ local function spawnIsland(raft, opts)
 	local template = (spec.findTemplate and spec.findTemplate())
 		or AssetFind.find(table.unpack(spec.names or { spec.name }))
 		or ReplicatedStorage:FindFirstChild(spec.name)
+	-- Два клыка. Без установленного комплекта остаётся старый остров.
+	local living
+	if spec.name == "FangsIsle_SCENE" and require(ReplicatedStorage.LivingIsland).ENABLED then
+		living = game:GetService("ServerStorage"):FindFirstChild("FangsAlive")
+		if living then template = living end
+	end
 	if not template then
 		warn("[WorldEventSpawner] island template not in ReplicatedStorage: " .. spec.name)
 		return nil, "нет модели " .. spec.name .. " в ReplicatedStorage"
@@ -387,7 +393,7 @@ local function spawnIsland(raft, opts)
 	     папку врагов сносим до того, как остров попадёт в мир, иначе
 	     IslandClearSystem вооружит его заново, а игрок получит вторую зачистку
 	     и вторую награду. Атрибут Cleared читают карта и заселение. ]]
-	if opts.cleared then
+	if opts.cleared or (living and Workspace:GetAttribute("FangsFreed")) then
 		if enemies then enemies:Destroy(); enemies = nil end
 		island:SetAttribute("Cleared", true)
 	end
@@ -467,7 +473,12 @@ local function spawnIsland(raft, opts)
 	island:SetAttribute("MapIsland", true)
 	-- Удаляем после PivotTo, чтобы не сместить центр шаблона.
 	for _, crop in ipairs(burnt or {}) do crop:Destroy() end
-	if anchor and anchor.Parent then HouseSearch.populate(island, anchor.CFrame * authored) end
+	if living then
+		island:SetAttribute("LivingIsland", true)
+		require(script.Parent.LivingService).mount(island)
+	elseif anchor and anchor.Parent then
+		HouseSearch.populate(island, anchor.CFrame * authored)
+	end
 	island.Parent = Workspace -- direct child of Workspace → IslandClearSystem's ChildAdded picks it up
 
 	-- След острова — по СУШЕ, а не по пивоту и не по полному габариту: по нему

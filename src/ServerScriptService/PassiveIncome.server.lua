@@ -89,7 +89,16 @@ local function payHour(quiet)
 	-- A shared lighthouse pays once on the same clock boundary as the farm and rig.
 	local cape = Workspace:FindFirstChild("LightkeepIsle_SCENE")
 	local rate = cape and cape:GetAttribute("BeaconIncome")
-	for _, plr in ipairs(Players:GetPlayers()) do
+	local crew = Players:GetPlayers()
+	local quarry = ReplicatedStorage.LivingIsland and Workspace:GetAttribute("FangsFreed") and require(ReplicatedStorage.LivingIsland)
+	if quarry and quarry.ENABLED then
+		-- Одна ставка на плот без умножения на персональный бонус.
+		table.sort(crew, function(a,b) return a.UserId < b.UserId end)
+		for index, plr in ipairs(crew) do
+			pool(plr).money += quarry.share(quarry.RATE, #crew, index)
+		end
+	end
+	for _, plr in ipairs(crew) do
 		if rate and rate > 0 then _G.PassiveIncomeAdd(plr, rate, 0, cape) end
 		flush(plr, quiet)
 	end

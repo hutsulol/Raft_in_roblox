@@ -514,6 +514,7 @@ local function collectWorldData(player)
 	return {
 		raftPos = { rp.X, rp.Y, rp.Z },
 		islands = islands, houses = houses, rigs = rigs, farms = farms,
+		fangs = workspace:GetAttribute("FangsFreed") and require(ReplicatedStorage.LivingIsland).save(true) or nil,
 		villagers = tonumber(player:GetAttribute("Villagers")),
 		seed = typeof(_G.GetWorldSeed) == "function" and _G.GetWorldSeed() or nil,
 	}
@@ -545,6 +546,9 @@ end
 
 local function restoreWorldData(player, world, flags)
 	if type(world) ~= "table" then return end
+	if world.fangs and require(ReplicatedStorage.LivingIsland).restore(world.fangs) then
+		workspace:SetAttribute("FangsFreed", true)
+	end
 	flags = flags or {}
 	local session = sessions[player]
 	restoreInBackground(player, function()

@@ -333,7 +333,7 @@ local function snapshot(player)
 			if beacon then
 				isle.owned, isle.seen = true, true
 			end
-			local income = beacon or incomeOf(isle)
+			local income = isle.model:GetAttribute("QuarryIncome") or beacon or incomeOf(isle)
 			totalIncome += income
 			if isle.type == "oil" then oilIncome += income end
 			table.insert(list, {
