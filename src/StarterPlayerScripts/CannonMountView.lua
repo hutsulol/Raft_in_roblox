@@ -36,9 +36,27 @@ local function button(text,x,y,size,color)
 	stroke.ApplyStrokeMode,stroke.Color,stroke.Thickness,stroke.Parent=Enum.ApplyStrokeMode.Border,white,2,b
 	return b
 end
-local fire=button("◎",.85,.64,72,red)
-local exit=button("↥",.93,.44,48,Color3.fromRGB(21,46,74))
+local fire=button("",.85,.64,72,red)
+local exit=button("",.93,.44,48,Color3.fromRGB(21,46,74))
 local kick=button("≈",.075,.42,44,Color3.fromRGB(21,46,74))
+-- Знаки рисуем рамками: стрелки в шрифте нет, вместо неё был пустой квадрат.
+local Glyph=require(RS:WaitForChild("HudGlyph"))
+Glyph.draw(fire,"aim",40,white)
+Glyph.draw(exit,"exit",22,white)
+-- На компьютере кнопок нет, только короткая подсказка.
+local hint=Instance.new("TextLabel")
+hint.Name,hint.AnchorPoint,hint.Position,hint.Size="Hint",Vector2.new(.5,1),UDim2.new(.5,0,1,-22),UDim2.fromOffset(300,26)
+hint.BackgroundTransparency,hint.Font,hint.TextSize,hint.TextColor3=1,Enum.Font.GothamBold,18,white
+hint.Text="ЛКМ — огонь     E — выйти"
+local ring=Instance.new("UIStroke")
+ring.Thickness,ring.Transparency,ring.Parent=1.5,.35,hint
+hint.Parent=gui
+local function byDevice()
+	local touch=Input.TouchEnabled
+	fire.Visible,exit.Visible,kick.Visible,hint.Visible=touch,touch,touch,not touch and Input.MouseEnabled
+end
+byDevice()
+Input:GetPropertyChangedSignal("TouchEnabled"):Connect(byDevice)
 local current,d,original,film,held,finger,trigger
 local yaw,pitch,goalY,goalP,ready,last,started=0,0,0,0,0,0,0
 local cycle,hot=1,false
@@ -81,7 +99,9 @@ local function reset()
 	if not original then return end
 	local cam=workspace.CurrentCamera
 	cam.CameraType,cam.FieldOfView=original.kind,original.fov
-	Input.MouseBehavior,Input.MouseIconEnabled=original.mouse,original.icon
+	-- Всегда отпускаем мышь: сохранённое состояние само бывало «заперто», и курсор застревал в центре.
+	-- От первого лица её тут же запрёт сама камера.
+	Input.MouseBehavior,Input.MouseIconEnabled=Enum.MouseBehavior.Default,true
 	for _,p in dots do p.Parent=nil end
 	gui.Enabled=false
 	current,FX.current,original,film,held,finger,trigger=nil,nil,nil,false,false,nil,nil
@@ -150,7 +170,7 @@ ctrl.OnClientEvent:Connect(function(action,m,y,p,remaining)
 	if action~="gunEnter" and action~="film" then return end
 	if not m or not m.PrimaryPart then return end
 	local cam=workspace.CurrentCamera
-	original=original or {kind=cam.CameraType,fov=cam.FieldOfView,mouse=Input.MouseBehavior,icon=Input.MouseIconEnabled}
+	original=original or {kind=cam.CameraType,fov=cam.FieldOfView}
 	current,FX.current,d=m,m,Guns.byId[m:GetAttribute("GunId")]
 	film,held,started=action=="film",false,os.clock()
 	yaw,pitch,goalY,goalP=y or 0,p or 0,y or 0,p or 0

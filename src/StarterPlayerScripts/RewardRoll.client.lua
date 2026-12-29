@@ -128,7 +128,8 @@ end
 
 -- roll panel: near the TOP of the screen
 local panel = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 14),
+	-- ниже часов: с верхней панелью они стоят по центру, и приз налезал на них
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 104),
 	Size = UDim2.fromOffset(340, 250), BackgroundTransparency = 1, Visible = false,
 }, screen)
 

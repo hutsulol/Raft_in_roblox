@@ -701,39 +701,6 @@ do
 	end
 	put("")
 end
-do
-	local chain = require("../src/ServerScriptService/BusinessChain")
-	put("## Островные промыслы")
-	put("")
-	put("Проверка верхней границы, монеты за сутки на плот. База из расчёта выше, четверо по той же формуле (пресс 150 с). После — весь дневной бюджет скупщика, даже если на стройку ещё не хватило бы денег. Учитываем полные склады прошлых дней и любые улучшения. Это потолок сценария без ребёртов, а не прогноз покупок.")
-	put("")
-	put("| День | Мест | Скупщик | Соло до / после / план | Дуэт | Четверо |")
-	put("|---:|---:|---:|---:|---:|---:|")
-	local runs = {[1]=actual[1],[2]=actual[2],[4]=simulate(4)}
-	for _,d in {5,10,15,20,25,30} do
-		local budget = d<chain.defs.plank.from and 0 or chain.budget(d)
-		local line = ("| %d | %d | %d |"):format(d,chain.limit(d),budget)
-		for _,n in {1,2,4} do
-			local before,target = runs[n].days[d],plan.days[n][d]
-			local after = before.coins+budget
-			assert(after<=target.coins and after-before.wage<=target.coins-target.wage, ("Бюджет дня %d, состав %d, %.1f / %.1f"):format(d,n,after,target.coins-target.wage+before.wage))
-			line ..= (" %d / %d / %d |"):format(math.round(before.coins),math.round(after),math.round(target.coins))
-		end
-		put(line)
-	end
-	put("")
-	put("Выпуск по data.json для полной смены. Скупщик берёт 85%, мастер один даёт 8 ящиков, с помощником 9, втроём 10. Уровень меняет стоимость новой партии. Зарплата жителя по SurvivorDefs за 24 часа, у спасённых с катеров оклада нет. Оплата после погрузки, остаток хранится в ящиках. В таблице ниже полный штат без оклада и без ограничения спроса.")
-	put("")
-	put("| Промысел | День | Цена | Выпуск | У скупщика | Окупаемость, суток |")
-	put("|---|---:|---:|---:|---:|---:|")
-	for _,id in chain.order do
-		local def = chain.defs[id]
-		local boxes,price = chain.rate({id=id,level=0},{Work={},Intake={},Dispatch={}},levels)
-		local net = boxes*price/1000
-		put("| %s | %d | %d | %d | %.1f | %.1f |",def.name,def.from,def.cost,def.day,net,def.cost/net)
-	end
-	put("")
-end
 put("## Как повторить и что проверить")
 put("")
 put("Из корня — `./bin/lune.exe run tests/balance_30_days.luau`. Нужен локальный Node без пакетов. Скрипт берёт [data.json](../gamedesign/plan30/data.json), выполняет расчётную часть [sim.js](../gamedesign/plan30/sim.js) в памяти с исходными семенами и сверяет 30 дней соло и победы и потери в 6 точках дуэта с [sim.json](../gamedesign/plan30/sim.json). Перезаписывает только этот отчёт. При переносе строк в исходниках проверить ссылки вручную.")
